@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cabaneLink, useGameContext } from '../game/context';
 import { imageBlob } from '../game/images';
-import { appendLine, listConversations, listMessages, listRooms, readText, type ConversationRow, type Message } from '../source/api';
+import { appendLine, listAsks, listConversations, listMessages, listRooms, readText, type Ask, type ConversationRow, type Message } from '../source/api';
 import type { Source } from '../source/types';
 import type { Thing } from '../world/schema';
 import { Markdown } from './Markdown';
@@ -246,6 +246,39 @@ function UnknownPanel({ thing }: { thing: Of<'unknown'> }) {
   );
 }
 
+function MailboxPanel({ thing }: { thing: Of<'mailbox'> }) {
+  const { source } = useGameContext();
+  const state = useAsync(() => listAsks(source, thing.target), [thing.id]);
+  const base = source.workspace.url;
+  return (
+    <Loading state={state} empty="Nothing is waiting on you.">
+      {(asks: Ask[]) => (
+        <ul className="rows letters">
+          {asks.map((a) => (
+            <li key={a.id}>
+              <div className="letter">
+                {a.questions.map((q, i) => (
+                  <span key={i} className="row-title">
+                    {q}
+                  </span>
+                ))}
+                <span className="row-meta">
+                  {a.asker?.name ?? a.asker?.handle ?? 'An agent'} · {when(a.createdAt)} · in {a.conversationTitle ?? 'a conversation'}
+                </span>
+                {base && (
+                  <a className="out" href={`${base}?chat=1&chatConversation=${a.conversationId}&chatMessage=${a.messageId}`} target="_blank" rel="noopener noreferrer">
+                    Answer in Cabane ↗
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Loading>
+  );
+}
+
 // ---- activities ------------------------------------------------------------------
 
 const csv = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
@@ -463,6 +496,8 @@ export function Panel({ thing }: { thing: Thing }) {
       return <QuizPanel thing={thing} />;
     case 'page':
       return <PagePanel thing={thing} />;
+    case 'mailbox':
+      return <MailboxPanel thing={thing} />;
     case 'gallery':
       return <p className="muted">This gallery has no pictures.</p>;
     case 'unknown':
@@ -481,6 +516,7 @@ export const VERB: Record<Thing['type'], string> = {
   flashcards: 'Practise',
   quiz: 'Take',
   page: 'Look at',
+  mailbox: 'Check',
   gallery: 'Open',
   unknown: 'Open',
 };

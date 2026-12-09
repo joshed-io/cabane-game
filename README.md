@@ -1,8 +1,8 @@
-# Walkable Cabane
+# Cabane game
 
 A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room the things that room has: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else the room puts on show: paintings, a gauge, flashcards, a quiz.
 
-Working title. Nothing in the code names a room, a workspace or a subject: **the world is drawn from files kept in the workspace**, and the game only knows how to draw types of things.
+"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from files kept in the workspace**, and the game only knows how to draw types of things.
 
 ## Run it
 
@@ -50,11 +50,15 @@ workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layo
 
 ## What it reads and writes
 
-Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, and for images the MCP tool `read_binary` (Cabane's operations return no image bytes yet; `server/index.mjs` is the only place that knows).
+Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images the MCP tool `read_binary` (Cabane's operations return no image bytes yet; `server/index.mjs` is the only place that knows).
 
 Writes: one. An activity with a `results` path appends lines to that file.
 
-A running game reads the world again every two minutes and redraws only if it changed.
+A running game reads the world again every two minutes and redraws only if it changed. That is also when the mailbox's flag goes up and a door's lantern lights.
+
+## The hall
+
+The hall belongs to no room. It holds a welcome note, and a mailbox whose flag is up when exchanges are waiting on the person. Beside each door hangs a lantern, lit when a conversation in that room moved in the last 24 hours: standing in the hall shows where things are happening.
 
 ## Checks
 
@@ -69,5 +73,6 @@ node scripts/shots.mjs http://127.0.0.1:8787 shots demo
 ## Not there yet
 
 - Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results.
-- Agents in the rooms, and what's waiting on the person (exchanges).
+- Agents in the rooms, at work.
+- Answering an exchange from the mailbox: Cabane has no operation for it, so the mailbox links out.
 - Touch controls.

@@ -288,6 +288,23 @@
       }
     }
   ],
+  "asks": [
+    {
+      "id": "ask-1",
+      "state": "open",
+      "questions": [
+        "Should the shelf be oak or pine?"
+      ],
+      "createdAt": "2026-01-20T08:15:00.000Z",
+      "conversationId": "conv-workshop-1",
+      "conversationTitle": "A shelf for the hall",
+      "messageId": "m51",
+      "asker": {
+        "handle": "sage",
+        "name": "Sage"
+      }
+    }
+  ],
   "messages": {
     "chat-reading": [
       {

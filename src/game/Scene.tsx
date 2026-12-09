@@ -119,7 +119,7 @@ export function Scene({ layout, source }: { layout: Layout; source: Source }) {
       <Lamps layout={layout} />
       <Surfaces layout={layout} />
       {layout.plans.map((plan) => (
-        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} theme={THEME[plan.room.theme]} />
+        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} theme={THEME[plan.room.theme]} activeAt={plan.room.activeAt} />
       ))}
       {layout.placements.map((p) => (
         <ThingView key={p.thing.id} p={p} source={source} theme={THEME[p.zone === 0 ? HALL_THEME : layout.plans[p.zone - 1]!.room.theme]} />

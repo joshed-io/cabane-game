@@ -53,6 +53,13 @@ export type QuizQuestion = {
 };
 export type QuizThing = { type: 'quiz'; title?: string; questions: QuizQuestion[]; results?: string };
 export type PageThing = { type: 'page'; title?: string; path: string };
+export type MailboxThing = {
+  type: 'mailbox';
+  /** Whose mail: a person's `@handle`. Without it, every open exchange in the workspace. */
+  target?: string;
+  /** How many exchanges are waiting. Set by the loader, never by a file. */
+  count?: number;
+};
 export type UnknownThing = { type: 'unknown'; originalType: string; raw: unknown };
 
 export type ThingBody =
@@ -66,6 +73,7 @@ export type ThingBody =
   | FlashcardsThing
   | QuizThing
   | PageThing
+  | MailboxThing
   | UnknownThing;
 
 export type Thing = ThingBody & {
@@ -83,6 +91,8 @@ export type Room = {
   theme: ThemeName;
   /** The Cabane room this game room came from, when it came from one. */
   cabaneRoom?: string;
+  /** When something last happened in the room. Set by the loader, never by a file. */
+  activeAt?: string;
   things: Thing[];
 };
 
@@ -90,6 +100,8 @@ export type World = {
   version: number;
   name: string;
   rooms: Room[];
+  /** What hangs in the hall, which belongs to no room. */
+  hall: Thing[];
   /** Things the loader couldn't use, said once in the console and on the map. */
   warnings: string[];
 };
@@ -106,6 +118,7 @@ export const MOUNT: Record<ThingType, 'wall' | 'floor'> = {
   flashcards: 'floor',
   quiz: 'floor',
   page: 'floor',
+  mailbox: 'wall',
   unknown: 'floor',
 };
 
@@ -120,6 +133,7 @@ const DEFAULT_LABEL: Record<ThingType, string> = {
   flashcards: 'Flashcards',
   quiz: 'Quiz',
   page: 'Page',
+  mailbox: 'Mailbox',
   unknown: 'Crate',
 };
 
@@ -249,6 +263,8 @@ export function normalizeThing(raw: unknown, roomId: string, index: number): Thi
       if (!path) return unknown();
       return { type: 'page', id, label: label(DEFAULT_LABEL.page), title: str(o.title), path };
     }
+    case 'mailbox':
+      return { type: 'mailbox', id, label: label(DEFAULT_LABEL.mailbox), target: str(o.target) };
     default:
       return unknown();
   }

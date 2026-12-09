@@ -67,7 +67,7 @@ function installDebug(layout: Layout): () => void {
 }
 
 export function Game({ source, world, pixels, onExit }: { source: Source; world: World; pixels: PixelMode; onExit: () => void }) {
-  const layout = useMemo(() => buildLayout(world, [welcome(world)]), [world]);
+  const layout = useMemo(() => buildLayout(world, [welcome(world), ...world.hall]), [world]);
   const dpr = useDpr(pixels);
   const ctx = useMemo(() => ({ source, world, layout }), [source, world, layout]);
 

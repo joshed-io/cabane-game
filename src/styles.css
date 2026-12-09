@@ -150,3 +150,8 @@ a { color: var(--gold); }
 .feedback p { margin: 0; }
 .good { color: var(--good); font-weight: bold; }
 .bad { color: var(--bad); font-weight: bold; }
+
+.letter { display: grid; gap: 4px; padding: 10px 12px; background: var(--paper); color: var(--paper-ink); border: 2px solid #15100c; box-shadow: 4px 4px 0 rgba(0,0,0,.35); }
+.letter .row-title { color: var(--paper-ink); }
+.letter .row-meta { color: #7d705e; }
+.letter a { color: #7a3d0c; }

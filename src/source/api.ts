@@ -105,6 +105,22 @@ export async function listMessages(source: Source, conversationId: string, limit
   return [...r.messages].reverse();
 }
 
+export type Ask = {
+  id: string;
+  questions: string[];
+  createdAt: string;
+  conversationId: string;
+  conversationTitle: string | null;
+  messageId: string;
+  asker: { handle?: string; name?: string } | null;
+};
+
+/** The exchanges still waiting for an answer. */
+export async function listAsks(source: Source, target?: string): Promise<Ask[]> {
+  const r = await query<{ asks: Ask[] }>(source, 'asks.list', { state: 'open', limit: 50, ...(target ? { target } : {}) });
+  return r.asks;
+}
+
 /** Add one line to a text file, creating the file (with `header`) when it's missing. */
 export async function appendLine(source: Source, path: string, line: string, header?: string): Promise<void> {
   try {

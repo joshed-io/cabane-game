@@ -91,6 +91,9 @@ const data = {
     { id: 'conv-study-1', title: 'Exercise of the day', roomSlug: 'study', updatedAt: iso(0), messageCount: 2, summary: { text: 'The standing conversation for the daily French exercise.' }, lastMessage: { preview: 'Today: the verbs of movement.', createdAt: iso(0), author: { handle: 'sage' } } },
     { id: 'conv-workshop-1', title: 'A shelf for the hall', roomSlug: 'workshop', updatedAt: iso(2), messageCount: 2, summary: { text: 'Measurements and a cutting list for a shelf in the hall.' }, lastMessage: { preview: 'Cut the sides first.', createdAt: iso(2), author: { handle: 'sage' } } },
   ],
+  asks: [
+    { id: 'ask-1', state: 'open', questions: ['Should the shelf be oak or pine?'], createdAt: iso(0, 8), conversationId: 'conv-workshop-1', conversationTitle: 'A shelf for the hall', messageId: 'm51', asker: { handle: 'sage', name: 'Sage' } },
+  ],
   messages: {
     'chat-reading': [
       msg('m1', 'alex', 'user', 3, 'Has anyone seen the book with the green cover?'),

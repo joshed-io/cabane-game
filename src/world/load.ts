@@ -1,4 +1,4 @@
-import { listRooms, unwrap, type CabaneRoom, type ConversationRow, type FileRow } from '../source/api';
+import { listRooms, unwrap, type Ask, type CabaneRoom, type ConversationRow, type FileRow } from '../source/api';
 import type { OpCall, Source } from '../source/types';
 import { WORLD_VERSION, dedupe, normalizeRoom, normalizeThing, slugify, type Room, type Thing, type World } from './schema';
 
@@ -78,9 +78,12 @@ const prettyName = (file: string) =>
     .trim() || file;
 
 /** Replace each gallery with its paintings, and tell each table how many notebooks to hold. */
-async function hydrate(source: Source, rooms: Room[], opts: Required<LoadOptions>, warnings: string[]): Promise<Room[]> {
+async function hydrate(source: Source, input: Room[], hall: Thing[], opts: Required<LoadOptions>, warnings: string[]): Promise<{ rooms: Room[]; hall: Thing[] }> {
   const calls: OpCall[] = [];
   const slots: Array<{ thing: Thing; index: number }> = [];
+  // The hall is hydrated like a room, then taken back out.
+  const HALL = '\u0000hall';
+  const rooms: Room[] = [...input, { id: HALL, name: 'Hall', theme: 'cabin', things: hall }];
   for (const room of rooms) {
     for (const thing of room.things) {
       if (thing.type === 'gallery' && thing.folder) {
@@ -89,15 +92,19 @@ async function hydrate(source: Source, rooms: Room[], opts: Required<LoadOptions
       } else if (thing.type === 'notebooks') {
         slots.push({ thing, index: calls.length });
         calls.push({ op: 'conversations.list', args: { roomSlug: thing.conversations.room, limit: thing.conversations.limit ?? 12, summary: false } });
+      } else if (thing.type === 'mailbox') {
+        slots.push({ thing, index: calls.length });
+        calls.push({ op: 'asks.list', args: { state: 'open', limit: 50, ...(thing.target ? { target: thing.target } : {}) } });
       }
     }
   }
   const results = calls.length ? await source.batch(calls) : [];
   const byThing = new Map(slots.map((s) => [s.thing.id, results[s.index]]));
 
-  return rooms.map((room) => ({
-    ...room,
-    things: room.things.flatMap((thing): Thing[] => {
+  const out = rooms.map((room) => {
+    // A room is as recent as the newest conversation on its tables.
+    let activeAt: string | undefined;
+    const things = room.things.flatMap((thing): Thing[] => {
       if (thing.type === 'gallery') {
         const listed = unwrap<{ files: FileRow[] }>(byThing.get(thing.id))?.files ?? [];
         if (thing.folder && !listed.length && !thing.images?.length) warnings.push(`The gallery "${thing.label}" found no images in ${thing.folder}.`);
@@ -116,11 +123,18 @@ async function hydrate(source: Source, rooms: Room[], opts: Required<LoadOptions
       }
       if (thing.type === 'notebooks') {
         const convs = unwrap<{ conversations: ConversationRow[] }>(byThing.get(thing.id))?.conversations;
+        for (const c of convs ?? []) if (!activeAt || c.updatedAt > activeAt) activeAt = c.updatedAt;
         return [{ ...thing, count: convs?.length }];
       }
+      if (thing.type === 'mailbox') {
+        return [{ ...thing, count: unwrap<{ asks: Ask[] }>(byThing.get(thing.id))?.asks.length ?? 0 }];
+      }
       return [thing];
-    }),
-  }));
+    });
+    return { ...room, things, ...(activeAt ? { activeAt } : {}) };
+  });
+  const hallRoom = out.pop()!;
+  return { rooms: out, hall: hallRoom.things };
 }
 
 export async function loadWorld(source: Source, options: LoadOptions = {}): Promise<World> {
@@ -201,7 +215,9 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     }
   }
 
-  const hydrated = await hydrate(source, dedupe(rooms), opts, warnings);
+  // The hall holds a mailbox unless the index says what it holds.
+  const hallRaw: unknown[] = indexObj && Array.isArray(indexObj.hall) ? indexObj.hall : [{ type: 'mailbox', id: 'mailbox' }];
+  const { rooms: hydrated, hall } = await hydrate(source, dedupe(rooms), hallRaw.map((t, i) => normalizeThing(t, 'hall', i)), opts, warnings);
   for (const room of hydrated) {
     for (const t of room.things) {
       if (t.type === 'unknown') warnings.push(`"${room.name}" has a thing of type "${t.originalType}" the game doesn't draw yet: it's a crate.`);
@@ -212,12 +228,13 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     version: WORLD_VERSION,
     name: (indexObj && typeof indexObj.name === 'string' && indexObj.name) || source.workspace.name,
     rooms: hydrated,
+    hall,
     warnings,
   };
 }
 
 /** A string that changes when the world's definition does: what a refresh compares. */
-export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms]);
+export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms, world.hall]);
 
 // Kept for callers that build a thing outside a file (the hall's welcome note).
 export { normalizeThing };

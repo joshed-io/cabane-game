@@ -13,6 +13,7 @@ export type DemoData = {
   images: Record<string, string>;
   conversations: Array<Record<string, any>>;
   messages: Record<string, Array<Record<string, unknown>>>;
+  asks?: Array<Record<string, unknown>>;
 };
 
 const notFound = (message: string): OpResult => ({ ok: false, error: { kind: 'not_found', code: 'not_found', message } });
@@ -77,6 +78,8 @@ export class DemoSource implements Source {
         const newestFirst = [...all].reverse().slice(0, limit);
         return { ok: true, result: { messages: args.order === 'asc' ? newestFirst.reverse() : newestFirst, more: null } };
       }
+      case 'asks.list':
+        return { ok: true, result: { asks: this.data.asks ?? [], more: null } };
       default:
         return { ok: false, error: { kind: 'unknown_op', code: 'unknown_op', message: `The demo doesn't answer ${op}.` } };
     }

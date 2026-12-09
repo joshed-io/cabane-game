@@ -11,6 +11,7 @@ const demo = () => new DemoSource(JSON.parse(readFileSync('public/demo/workspace
 const worldOf = (rooms: Array<{ name: string; things: unknown[] }>): World => ({
   version: 1,
   name: 'test',
+  hall: [],
   warnings: [],
   rooms: rooms.map((r, i) => normalizeRoom(r, { id: `r${i}` })),
 });
@@ -68,6 +69,15 @@ describe('loadWorld on the demo workspace', () => {
   it('says what it could not draw', async () => {
     const world = await loadWorld(demo());
     expect(world.warnings.some((w) => w.includes('jukebox'))).toBe(true);
+  });
+
+  it('puts a mailbox in the hall, counting what is waiting, and dates each room by its newest conversation', async () => {
+    const world = await loadWorld(demo());
+    expect(world.hall).toMatchObject([{ type: 'mailbox', id: 'hall/mailbox', count: 1 }]);
+    expect(world.rooms.find((r) => r.id === 'reading')!.activeAt).toBe('2026-01-19T09:15:00.000Z');
+    expect(world.rooms.find((r) => r.id === 'cellar')!.activeAt).toBeUndefined();
+    const layout = buildLayout(world, world.hall);
+    expect(layout.placements.find((p) => p.thing.id === 'hall/mailbox')).toMatchObject({ zone: 0, mount: 'wall' });
   });
 
   it('makes a room of every Cabane room when there is no index', async () => {
@@ -144,7 +154,7 @@ describe('layout', () => {
   });
 
   it('draws an empty world as a hall with no rooms', () => {
-    const layout = buildLayout({ version: 1, name: 'empty', rooms: [], warnings: [] });
+    const layout = buildLayout({ version: 1, name: 'empty', rooms: [], hall: [], warnings: [] });
     expect(layout.plans).toEqual([]);
     expect(ascii(layout).split('\n')).toEqual(['######', '#....#', '#....#', '######']);
   });

@@ -45,8 +45,8 @@ console.log(`rooms: ${rooms.join(', ')}`);
 console.log(`things: ${things.length}`);
 
 const only = process.env.ROOMS ? process.env.ROOMS.split(',') : rooms;
-for (const room of rooms) {
-  if (!only.includes(room)) continue;
+for (const room of ['hall', ...rooms]) {
+  if (room !== 'hall' && !only.includes(room)) continue;
   await wc('goto', room);
   await settle(1500);
   await shot(`room-${room}`);

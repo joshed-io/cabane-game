@@ -275,6 +275,40 @@ function List({ p, theme }: Props) {
   );
 }
 
+/** A letterbox on the wall. Its flag is up, and it says how many, when something is waiting. */
+function Mailbox({ p }: Props) {
+  const thing = p.thing as Extract<Thing, { type: 'mailbox' }>;
+  const n = thing.count ?? 0;
+  const tex = useTexture(
+    () =>
+      drawnTexture(64, 40, `mailbox:${thing.id}:${n}`, (ctx, r, w, h) => {
+        ctx.fillStyle = '#24405a';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#0f1c28';
+        ctx.fillRect(8, 7, w - 16, 4);
+        ctx.fillStyle = n ? '#ffe9a8' : '#8fa3b5';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `bold 20px ${FONT}`;
+        ctx.fillText(n ? String(n) : '–', w / 2, 27);
+        grain(ctx, r, w, h, 0.03);
+      }),
+    [thing.id, n],
+  );
+  return (
+    <Interactable p={p} box={{ size: [0.9, 0.9, 0.5], at: [0, -0.05, 0.25] }}>
+      <Box size={[0.62, 0.42, 0.3]} at={[0, -0.1, 0.15]} color="#24405a" />
+      <Box size={[0.66, 0.05, 0.34]} at={[0, 0.13, 0.15]} color="#1a3046" />
+      <Face size={[0.56, 0.35]} at={[0, -0.1, 0.302]} map={tex} glow={n ? 0.5 : 0.15} />
+      <group position={[0.34, -0.2, 0.15]} rotation={[0, 0, n ? 0 : -Math.PI / 2]}>
+        <Box size={[0.03, 0.4, 0.03]} at={[0, 0.2, 0]} color="#2a2a2a" />
+        <Box size={[0.03, 0.14, 0.2]} at={[0, 0.34, 0.08]} color={n ? '#d8402e' : '#7a3a32'} />
+      </group>
+      {n > 0 && <Marker y={0.55} color="#ff8a5c" />}
+    </Interactable>
+  );
+}
+
 // ---- floor things ------------------------------------------------------------------
 
 const COVERS = ['#8c2f2f', '#2f5d8c', '#3f7d4d', '#b8862b', '#6a3f8c', '#2f8c86', '#8c5a2f', '#4a4a55'];
@@ -439,6 +473,7 @@ const VIEW: Record<ThingType, (props: Props) => ReactNode> = {
   flashcards: Flashcards,
   quiz: Quiz,
   page: Page,
+  mailbox: Mailbox,
   unknown: Crate,
   // A gallery is replaced by its paintings when the world loads; one that
   // reaches the scene has no images, and gets a crate like anything else unused.
@@ -450,13 +485,22 @@ export function ThingView(props: Props) {
   return <View {...props} />;
 }
 
-/** A room's name above its door. */
-export function DoorSign({ name, pose, theme }: { name: string; pose: { x: number; y: number; z: number; rotY: number }; theme: Theme }) {
+/** How recent counts as "something is going on in there". */
+const RECENT_MS = 24 * 3600 * 1000;
+
+/** A room's name above its door, and a lantern beside it that's lit when the room has been busy lately. */
+export function DoorSign({ name, pose, theme, activeAt }: { name: string; pose: { x: number; y: number; z: number; rotY: number }; theme: Theme; activeAt?: string }) {
+  const lit = activeAt !== undefined && Date.now() - new Date(activeAt).getTime() < RECENT_MS;
   const tex = useTexture(() => textTexture(name.toUpperCase(), { w: 256, h: 56, bg: '#241a12', fg: '#f1dfb6', size: 30, border: theme.accent }), [name, theme.accent]);
   return (
     <group position={[pose.x, 0, pose.z]} rotation={[0, pose.rotY, 0]}>
       <Box size={[1.7, 0.42, 0.05]} at={[0, pose.y, 0.02]} color={theme.wood} />
       <Face size={[1.6, 0.35]} at={[0, pose.y, 0.05]} map={tex} glow={0.3} />
+      <Box size={[0.04, 0.04, 0.2]} at={[1.2, 2.0, 0.1]} color="#1c1612" />
+      <mesh position={[1.2, 1.86, 0.2]}>
+        <boxGeometry args={[0.16, 0.22, 0.16]} />
+        <meshBasicMaterial color={lit ? '#ffd24a' : '#3d3329'} />
+      </mesh>
     </group>
   );
 }

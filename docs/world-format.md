@@ -54,6 +54,8 @@ The list of game rooms, in order along the hall. A game room doesn't have to be 
 
 Without a `rooms` list, the index behaves as `[{ "cabaneRooms": "*" }]`.
 
+The index can also say what hangs in the hall, as `"hall": [ ...things ]`: up to three wall things, beside the welcome note. Without it, the hall holds a mailbox.
+
 ## Things
 
 Every thing has a `type`. Optional on all of them: `id` (stable across edits; otherwise its position in the list) and `label` (what the prompt says).
@@ -71,6 +73,7 @@ A **bound** thing points at live Cabane data, read when the player uses it. A **
 | `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | Prepared. A corkboard. |
 | `flashcards` | floor | `title`, `cards: [{ front, back, hint, image }]`, `results` | Prepared. A lectern. |
 | `quiz` | floor | `title`, `questions: [{ prompt, options, answer, explain, image }]`, `results` | Prepared. `answer` is the index of the right option, from 0. |
+| `mailbox` | wall | `target` (a person's `@handle`; default: everyone's) | Bound. The exchanges waiting for an answer. Its flag is up when there are any. |
 | `page` | floor | `path`, `title` | A link out to a Cabane page. The game doesn't draw HTML. |
 | anything else | floor | | A crate. Using it shows what the file said. |
 
