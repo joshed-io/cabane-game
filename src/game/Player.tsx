@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { EYE_H, slide, zoneAt, type Layout, type Placement } from '../world/layout';
+import { game, interactables, paused, player } from './store';
+
+// The player: a camera at eye height that walks the floor plan.
+//
+//   W A S D / arrows   move (left and right arrows turn)
+//   mouse              look, once the canvas has been clicked
+//   E / Enter / click  use what you're looking at
+//   M                  the map
+//
+// Keys are read by position (`code`), so the same four keys move on any layout.
+
+const WALK = 4.6;
+const RUN = 8;
+const TURN = 2.4;
+const REACH = 3.6;
+const LOOK = 0.0022;
+
+const centre = new THREE.Vector2(0, 0);
+
+/** Stand in front of a thing, facing it. */
+export function poseFacing(p: Placement, distance = 1.9): { x: number; z: number; yaw: number } {
+  const x = p.x + Math.sin(p.rotY) * distance;
+  const z = p.z + Math.cos(p.rotY) * distance;
+  return { x, z, yaw: Math.atan2(-(p.x - x), -(p.z - z)) };
+}
+
+export function Player({ layout }: { layout: Layout }) {
+  const { camera, gl } = useThree();
+  const keys = useRef(new Set<string>());
+  const raycaster = useMemo(() => {
+    const r = new THREE.Raycaster();
+    r.far = REACH;
+    return r;
+  }, []);
+  const byId = useMemo(() => new Map(layout.placements.map((p) => [p.thing.id, p])), [layout]);
+  const step = useRef(0);
+
+  // A new layout puts the player back at the door, unless they're still on floor.
+  useEffect(() => {
+    if (zoneAt(layout, player.x, player.z) < 0 || (player.x === 0 && player.z === 0)) Object.assign(player, { ...layout.spawn, pitch: 0 });
+  }, [layout]);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const use = () => {
+      const { target } = game.get();
+      if (target && !paused()) {
+        keys.current.clear();
+        game.set({ open: target });
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (paused()) {
+        if (e.code === 'KeyM' && game.get().mapOpen) game.set({ mapOpen: false });
+        return;
+      }
+      if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) use();
+        return;
+      }
+      if (e.code === 'KeyM') {
+        keys.current.clear();
+        game.set({ mapOpen: true });
+        if (document.pointerLockElement) document.exitPointerLock();
+        return;
+      }
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      keys.current.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    const blur = () => keys.current.clear();
+    const move = (e: MouseEvent) => {
+      if (document.pointerLockElement !== canvas || paused()) return;
+      player.yaw -= e.movementX * LOOK;
+      player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * LOOK));
+    };
+    const click = () => {
+      if (paused()) return;
+      if (document.pointerLockElement === canvas) use();
+      else void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+    };
+    const lock = () => game.set({ locked: document.pointerLockElement === canvas });
+
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    document.addEventListener('mousemove', move);
+    document.addEventListener('pointerlockchange', lock);
+    canvas.addEventListener('click', click);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('pointerlockchange', lock);
+      canvas.removeEventListener('click', click);
+    };
+  }, [gl]);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    const k = keys.current;
+    let moving = false;
+    if (!paused()) {
+      if (k.has('ArrowLeft')) player.yaw += TURN * dt;
+      if (k.has('ArrowRight')) player.yaw -= TURN * dt;
+      const forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      const strafe = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      if (forward || strafe) {
+        const speed = (k.has('ShiftLeft') || k.has('ShiftRight') ? RUN : WALK) * dt;
+        const norm = Math.hypot(forward, strafe);
+        const sin = Math.sin(player.yaw);
+        const cos = Math.cos(player.yaw);
+        // Forward is (-sin, -cos); right is (cos, -sin).
+        const dx = ((-sin * forward + cos * strafe) / norm) * speed;
+        const dz = ((-cos * forward - sin * strafe) / norm) * speed;
+        const next = slide(layout, player.x, player.z, dx, dz);
+        moving = next.x !== player.x || next.z !== player.z;
+        player.x = next.x;
+        player.z = next.z;
+      }
+    }
+    if (moving) step.current += dt * 9;
+    const bob = moving ? Math.sin(step.current) * 0.035 : 0;
+    camera.position.set(player.x, EYE_H + bob, player.z);
+    camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+
+    const zone = zoneAt(layout, player.x, player.z);
+    let target = null;
+    if (!paused()) {
+      camera.updateMatrixWorld();
+      raycaster.setFromCamera(centre, camera);
+      // The nearest thing under the crosshair, if it's in the room the player is in.
+      for (const hit of raycaster.intersectObjects([...interactables.values()], true)) {
+        let o: THREE.Object3D | null = hit.object;
+        while (o && !o.userData.thingId) o = o.parent;
+        const p = o ? byId.get(o.userData.thingId as string) : undefined;
+        if (p && p.zone === zone) target = p.thing;
+        break;
+      }
+    } else target = game.get().target;
+    game.set({ zone, target });
+  });
+
+  return null;
+}

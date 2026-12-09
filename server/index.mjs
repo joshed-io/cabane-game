@@ -115,7 +115,8 @@ async function mcpTool(token, name, args) {
   const result = message.result ?? {};
   if (result.isError) {
     const said = result.content?.find((c) => c.type === 'text')?.text ?? 'tool_error';
-    throw Object.assign(new Error(said), { status: /not.?found/i.test(said) ? 404 : 502 });
+    const status = /"error":"not_found"/.test(said) ? 404 : /not_a_binary_file/.test(said) ? 415 : 502;
+    throw Object.assign(new Error(said.slice(0, 200)), { status });
   }
   if (result.structuredContent) return result.structuredContent;
   const said = result.content?.find((c) => c.type === 'text')?.text;
@@ -215,7 +216,8 @@ const server = createServer(async (req, res) => {
     const status = Number.isInteger(e?.status) ? e.status : e?.name === 'TimeoutError' ? 504 : 502;
     // The message can quote Cabane, never the token: nothing here logs a header.
     console.error(`${req.method} ${url.pathname} -> ${status}: ${e?.message ?? e}`);
-    if (!res.headersSent) send(res, status, { error: status === 401 ? 'unauthenticated' : 'upstream_failed', message: String(e?.message ?? e).slice(0, 300) });
+    const error = status === 401 ? 'unauthenticated' : status === 404 ? 'not_found' : status === 415 ? 'not_an_image' : 'upstream_failed';
+    if (!res.headersSent) send(res, status, { error });
     else res.end();
   }
 });

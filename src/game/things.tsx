@@ -1,0 +1,462 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import type { Source } from '../source/types';
+import type { Placement } from '../world/layout';
+import type { Thing, ThingType } from '../world/schema';
+import { picture, type Picture } from './images';
+import { interactables, useGame } from './store';
+import { FONT, drawnTexture, grain, hash, rng, shade, textTexture, wrapText, type Theme } from './textures';
+
+// What each type of thing looks like in a room. Everything is built from boxes
+// and flat panels with a painted face: no model files. A thing's front faces +z;
+// wall things have their origin on the wall, floor things on the floor.
+
+type Props = { p: Placement; theme: Theme; source: Source };
+
+/** Registers a thing so the player can look at it, and gives it a generous box to aim at. */
+function Interactable({ p, box, children }: { p: Placement; box: { size: [number, number, number]; at: [number, number, number] }; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useEffect(() => {
+    const g = ref.current!;
+    interactables.set(p.thing.id, g);
+    return () => {
+      interactables.delete(p.thing.id);
+    };
+  }, [p.thing.id]);
+  return (
+    <group ref={ref} position={[p.x, p.y, p.z]} rotation={[0, p.rotY, 0]} userData={{ thingId: p.thing.id }}>
+      {children}
+      <mesh visible={false} position={box.at}>
+        <boxGeometry args={box.size} />
+      </mesh>
+    </group>
+  );
+}
+
+function Box({ size, at, color, rot }: { size: [number, number, number]; at: [number, number, number]; color: string; rot?: [number, number, number] }) {
+  return (
+    <mesh position={at} rotation={rot}>
+      <boxGeometry args={size} />
+      <meshLambertMaterial color={color} />
+    </mesh>
+  );
+}
+
+/** A flat panel showing a texture, lit like everything else. */
+function Face({ size, at, map, rot, glow = 0 }: { size: [number, number]; at: [number, number, number]; map: THREE.Texture; rot?: [number, number, number]; glow?: number }) {
+  return (
+    <mesh position={at} rotation={rot}>
+      <planeGeometry args={size} />
+      <meshLambertMaterial map={map} emissive="#ffffff" emissiveMap={map} emissiveIntensity={glow} />
+    </mesh>
+  );
+}
+
+function useTexture(make: () => THREE.Texture, deps: unknown[]): THREE.Texture {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tex = useMemo(make, deps);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
+}
+
+/** A small shape that turns and bobs above a thing that has something to do. */
+function Marker({ y, color }: { y: number; color: string }) {
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    const m = ref.current;
+    if (!m) return;
+    m.rotation.y = clock.elapsedTime * 1.6;
+    m.position.y = y + Math.sin(clock.elapsedTime * 2.2) * 0.06;
+  });
+  return (
+    <mesh ref={ref} position={[0, y, 0]}>
+      <octahedronGeometry args={[0.11, 0]} />
+      <meshBasicMaterial color={color} />
+    </mesh>
+  );
+}
+
+// ---- wall things -----------------------------------------------------------------
+
+function Note({ p, theme }: Props) {
+  const tex = useTexture(
+    () =>
+      drawnTexture(96, 128, `note:${p.thing.id}`, (ctx, r, w, h) => {
+        ctx.fillStyle = '#efe6cf';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#3a2f25';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = `bold 13px ${FONT}`;
+        const lines = wrapText(ctx, p.thing.label, w - 14, 2);
+        lines.forEach((l, i) => ctx.fillText(l, w / 2, 9 + i * 14));
+        // The body: lines too small to read, which is the point. The panel has the words.
+        ctx.fillStyle = '#8b7d6a';
+        for (let y = 16 + lines.length * 15; y < h - 12; y += 7) ctx.fillRect(10, y, 20 + Math.floor(r() * (w - 34)), 2);
+        grain(ctx, r, w, h, 0.02);
+      }),
+    [p.thing.id, p.thing.label],
+  );
+  return (
+    <Interactable p={p} box={{ size: [0.9, 1.1, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[0.74, 0.96, 0.03]} at={[0, 0, 0.015]} color={theme.wood} />
+      <Face size={[0.64, 0.86]} at={[0, 0, 0.034]} map={tex} glow={0.12} />
+      <Box size={[0.05, 0.05, 0.03]} at={[0, 0.39, 0.05]} color="#b3402e" />
+    </Interactable>
+  );
+}
+
+function Chalkboard({ p, theme }: Props) {
+  const tex = useTexture(
+    () =>
+      drawnTexture(192, 116, `chalk:${p.thing.id}`, (ctx, r, w, h) => {
+        ctx.fillStyle = '#243b30';
+        ctx.fillRect(0, 0, w, h);
+        // Old chalk, wiped but not washed.
+        for (let k = 0; k < 16; k++) {
+          ctx.fillStyle = `rgba(230,236,226,${0.03 + r() * 0.04})`;
+          ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 20 + Math.floor(r() * 50), 2 + Math.floor(r() * 5));
+        }
+        ctx.fillStyle = '#eef2e6';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = `bold 17px ${FONT}`;
+        ctx.fillText(wrapText(ctx, p.thing.label, w - 16, 1)[0] ?? '', w / 2, 9);
+        ctx.fillRect(w / 2 - 34, 30, 68, 2);
+        ctx.fillStyle = 'rgba(238,242,230,0.75)';
+        for (let y = 44; y < h - 14; y += 12) {
+          let x = 14 + Math.floor(r() * 8);
+          const end = w - 18 - Math.floor(r() * 60);
+          while (x < end) {
+            const len = 6 + Math.floor(r() * 16);
+            ctx.fillRect(x, y + Math.floor(r() * 2), len, 2);
+            x += len + 4;
+          }
+        }
+        grain(ctx, r, w, h, 0.02);
+      }),
+    [p.thing.id, p.thing.label],
+  );
+  return (
+    <Interactable p={p} box={{ size: [1.9, 1.3, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[1.8, 1.16, 0.05]} at={[0, 0, 0.025]} color={theme.wood} />
+      <Face size={[1.66, 1.02]} at={[0, 0, 0.055]} map={tex} glow={0.1} />
+      <Box size={[1.5, 0.04, 0.1]} at={[0, -0.6, 0.07]} color={shade(theme.wood, 0.06)} />
+      <Box size={[0.12, 0.03, 0.03]} at={[0.4, -0.57, 0.08]} color="#f1f1ea" />
+    </Interactable>
+  );
+}
+
+function Painting({ p, theme, source }: Props) {
+  const thing = p.thing as Extract<Thing, { type: 'painting' }>;
+  // A painting's image loads when the player first steps into its room.
+  const here = useGame((s) => s.zone === p.zone);
+  const [wanted, setWanted] = useState(false);
+  const [pic, setPic] = useState<Picture | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (here) setWanted(true);
+  }, [here]);
+  useEffect(() => {
+    if (!wanted) return;
+    let alive = true;
+    picture(source, thing.image).then(
+      (pp) => alive && setPic(pp),
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [wanted, source, thing.image]);
+
+  // Fit the canvas in 1.3 m by 1.15 m, whatever the picture's shape.
+  const aspect = pic?.aspect ?? 4 / 3;
+  const w = Math.min(1.3, 1.15 * aspect);
+  const h = w / aspect;
+  const blank = failed ? '#6d5f55' : '#b9ae99';
+  return (
+    <Interactable p={p} box={{ size: [w + 0.3, h + 0.3, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[w + 0.14, h + 0.14, 0.05]} at={[0, 0, 0.025]} color={shade(theme.wood, -0.04)} />
+      <Box size={[w + 0.06, h + 0.06, 0.02]} at={[0, 0, 0.052]} color="#b8944a" />
+      <mesh position={[0, 0, 0.066]}>
+        <planeGeometry args={[w, h]} />
+        {pic ? <meshBasicMaterial map={pic.texture} color="#d9d4cc" /> : <meshLambertMaterial color={blank} />}
+      </mesh>
+    </Interactable>
+  );
+}
+
+function Gauge({ p, theme }: Props) {
+  const thing = p.thing as Extract<Thing, { type: 'gauge' }>;
+  const tex = useTexture(
+    () =>
+      drawnTexture(128, 128, `gauge:${thing.id}`, (ctx, _r, w, h) => {
+        const max = thing.max ?? Math.max(thing.value, 1);
+        const t = Math.max(0, Math.min(1, thing.value / max));
+        ctx.fillStyle = '#efe6cf';
+        ctx.fillRect(0, 0, w, h);
+        const cx = w / 2;
+        const cy = 70;
+        const R = 46;
+        // The scale: a half circle, filled as far as the value.
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = '#cfc2a4';
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, Math.PI, 2 * Math.PI);
+        ctx.stroke();
+        ctx.strokeStyle = '#b3402e';
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, Math.PI, Math.PI * (1 + t));
+        ctx.stroke();
+        const a = Math.PI * (1 + t);
+        ctx.strokeStyle = '#2b2118';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a) * (R - 8), cy + Math.sin(a) * (R - 8));
+        ctx.stroke();
+        ctx.fillStyle = '#2b2118';
+        ctx.fillRect(cx - 4, cy - 4, 8, 8);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = `bold 22px ${FONT}`;
+        ctx.fillText(String(thing.value), cx, 78);
+        ctx.font = `bold 12px ${FONT}`;
+        ctx.fillText(wrapText(ctx, thing.label.toUpperCase(), w - 10, 1)[0] ?? '', cx, 106);
+      }),
+    [thing.id, thing.value, thing.max, thing.label],
+  );
+  return (
+    <Interactable p={p} box={{ size: [0.95, 0.95, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[0.84, 0.84, 0.05]} at={[0, 0, 0.025]} color={theme.wood} />
+      <Face size={[0.72, 0.72]} at={[0, 0, 0.055]} map={tex} glow={0.14} />
+    </Interactable>
+  );
+}
+
+function List({ p, theme }: Props) {
+  const thing = p.thing as Extract<Thing, { type: 'list' }>;
+  const tex = useTexture(
+    () =>
+      drawnTexture(160, 120, `list:${thing.id}`, (ctx, r, w, h) => {
+        ctx.fillStyle = '#b98b57';
+        ctx.fillRect(0, 0, w, h);
+        grain(ctx, r, w, h, 0.07);
+        ctx.fillStyle = '#efe6cf';
+        ctx.fillRect(w / 2 - 50, 6, 100, 18);
+        ctx.fillStyle = '#2b2118';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `bold 12px ${FONT}`;
+        ctx.fillText(wrapText(ctx, thing.label, 94, 1)[0] ?? '', w / 2, 16);
+        // One slip of paper per item, ticked when it's done.
+        const colours = ['#f4f0e2', '#f6e7a6', '#cfe5d0', '#f3d0c4'];
+        thing.items.slice(0, 8).forEach((item, i) => {
+          const x = 10 + (i % 2) * 74 + Math.floor(r() * 4);
+          const y = 32 + Math.floor(i / 2) * 21 + Math.floor(r() * 3);
+          ctx.fillStyle = colours[i % colours.length]!;
+          ctx.fillRect(x, y, 64, 16);
+          ctx.fillStyle = '#7d705e';
+          ctx.fillRect(x + 14, y + 5, 30 + Math.floor(r() * 14), 2);
+          ctx.fillRect(x + 14, y + 10, 18 + Math.floor(r() * 18), 2);
+          const done = typeof item !== 'string' && item.done;
+          ctx.fillStyle = done ? '#3f7d4d' : '#b9ad98';
+          ctx.fillRect(x + 4, y + 5, 6, 6);
+        });
+      }),
+    [thing.id, thing.label, thing.items],
+  );
+  return (
+    <Interactable p={p} box={{ size: [1.4, 1.1, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[1.3, 1.0, 0.05]} at={[0, 0, 0.025]} color={theme.wood} />
+      <Face size={[1.2, 0.9]} at={[0, 0, 0.055]} map={tex} glow={0.08} />
+    </Interactable>
+  );
+}
+
+// ---- floor things ------------------------------------------------------------------
+
+const COVERS = ['#8c2f2f', '#2f5d8c', '#3f7d4d', '#b8862b', '#6a3f8c', '#2f8c86', '#8c5a2f', '#4a4a55'];
+
+function Notebooks({ p, theme }: Props) {
+  const thing = p.thing as Extract<Thing, { type: 'notebooks' }>;
+  const books = useMemo(() => {
+    const r = rng(hash(thing.id));
+    const n = Math.max(1, Math.min(10, thing.count ?? 4));
+    // Laid out along the table in two rows; the newest is nearest the door.
+    return Array.from({ length: n }, (_, i) => ({
+      x: -0.5 + (i % 5) * 0.25 + (r() - 0.5) * 0.04,
+      z: (i < 5 ? 0.18 : -0.18) + (r() - 0.5) * 0.05,
+      turn: (r() - 0.5) * 0.5,
+      color: COVERS[i % COVERS.length]!,
+    }));
+  }, [thing.id, thing.count]);
+  const top = 0.78;
+  return (
+    <Interactable p={p} box={{ size: [1.6, 1.9, 1.1], at: [0, 0.95, 0] }}>
+      <Box size={[1.5, 0.07, 0.9]} at={[0, top - 0.035, 0]} color={shade(theme.wood, 0.1)} />
+      {[-0.66, 0.66].flatMap((x) => [-0.37, 0.37].map((z) => <Box key={`${x},${z}`} size={[0.08, top - 0.07, 0.08]} at={[x, (top - 0.07) / 2, z]} color={theme.wood} />))}
+      {books.map((b, i) => (
+        <group key={i} position={[b.x, top + 0.02, b.z]} rotation={[0, b.turn, 0]}>
+          <Box size={[0.19, 0.035, 0.26]} at={[0, 0, 0]} color={b.color} />
+          <Box size={[0.17, 0.037, 0.24]} at={[0.012, 0, 0]} color="#efe6cf" />
+          <Box size={[0.19, 0.008, 0.26]} at={[0, 0.02, 0]} color={b.color} />
+        </group>
+      ))}
+    </Interactable>
+  );
+}
+
+function standTexture(key: string, glyph: string, bg: string, fg: string): THREE.CanvasTexture {
+  return drawnTexture(64, 64, key, (ctx, r, w, h) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold 40px ${FONT}`;
+    ctx.fillText(glyph, w / 2, h / 2 + 2);
+    grain(ctx, r, w, h, 0.02);
+  });
+}
+
+/** A lectern with a deck of cards on it. */
+function Flashcards({ p, theme }: Props) {
+  const tex = useTexture(() => standTexture(`cards:${p.thing.id}`, 'Aa', '#efe6cf', '#2b2118'), [p.thing.id]);
+  return (
+    <Interactable p={p} box={{ size: [0.9, 1.9, 0.9], at: [0, 0.95, 0] }}>
+      <Box size={[0.5, 0.06, 0.5]} at={[0, 0.03, 0]} color={theme.wood} />
+      <Box size={[0.12, 1.0, 0.12]} at={[0, 0.55, 0]} color={theme.wood} />
+      <group position={[0, 1.1, 0.02]} rotation={[-0.5, 0, 0]}>
+        <Box size={[0.66, 0.05, 0.5]} at={[0, 0, 0]} color={shade(theme.wood, 0.1)} />
+        <Box size={[0.3, 0.06, 0.22]} at={[0, 0.055, 0]} color="#d9cfb6" />
+        <Face size={[0.3, 0.22]} at={[0, 0.087, 0]} rot={[-Math.PI / 2, 0, 0]} map={tex} glow={0.25} />
+      </group>
+      <Marker y={1.75} color="#f2c14e" />
+    </Interactable>
+  );
+}
+
+/** A plinth with a question on it. */
+function Quiz({ p, theme }: Props) {
+  const tex = useTexture(() => standTexture(`quiz:${p.thing.id}`, '?', '#28445c', '#f1e3c4'), [p.thing.id]);
+  return (
+    <Interactable p={p} box={{ size: [0.9, 1.9, 0.9], at: [0, 0.95, 0] }}>
+      <Box size={[0.56, 0.1, 0.56]} at={[0, 0.05, 0]} color={shade(theme.wood, -0.04)} />
+      <Box size={[0.44, 0.8, 0.44]} at={[0, 0.5, 0]} color={theme.wood} />
+      <Box size={[0.56, 0.06, 0.56]} at={[0, 0.93, 0]} color={shade(theme.wood, 0.08)} />
+      <Box size={[0.5, 0.5, 0.06]} at={[0, 1.24, 0]} color="#1d3346" />
+      <Face size={[0.46, 0.46]} at={[0, 1.24, 0.032]} map={tex} glow={0.25} />
+      <Face size={[0.46, 0.46]} at={[0, 1.24, -0.032]} rot={[0, Math.PI, 0]} map={tex} glow={0.25} />
+      <Marker y={1.75} color="#7fc8f0" />
+    </Interactable>
+  );
+}
+
+/** An easel holding a picture of a page. */
+function Page({ p, theme }: Props) {
+  const tex = useTexture(
+    () =>
+      drawnTexture(96, 72, `page:${p.thing.id}`, (ctx, r, w, h) => {
+        ctx.fillStyle = '#f4f1e8';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#3d4a5c';
+        ctx.fillRect(0, 0, w, 9);
+        ctx.fillStyle = '#c9c2b0';
+        ctx.fillRect(6, 15, 40, 4);
+        const tiles = ['#d9b36c', '#8fb3a1', '#c98a7a', '#9aa7c2'];
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = tiles[i]!;
+          ctx.fillRect(6 + (i % 2) * 44, 25 + Math.floor(i / 2) * 22, 40, 18);
+        }
+        grain(ctx, r, w, h, 0.015);
+      }),
+    [p.thing.id],
+  );
+  return (
+    <Interactable p={p} box={{ size: [1.0, 1.9, 0.8], at: [0, 0.95, 0] }}>
+      <Box size={[0.05, 1.7, 0.05]} at={[-0.32, 0.84, 0.05]} color={theme.wood} rot={[0.12, 0, 0.12]} />
+      <Box size={[0.05, 1.7, 0.05]} at={[0.32, 0.84, 0.05]} color={theme.wood} rot={[0.12, 0, -0.12]} />
+      <Box size={[0.05, 1.7, 0.05]} at={[0, 0.84, -0.22]} color={theme.wood} rot={[-0.2, 0, 0]} />
+      <Box size={[0.8, 0.04, 0.08]} at={[0, 0.92, 0.12]} color={shade(theme.wood, 0.08)} />
+      <group position={[0, 1.27, 0.1]} rotation={[-0.12, 0, 0]}>
+        <Box size={[0.9, 0.68, 0.03]} at={[0, 0, 0]} color="#d8d0bd" />
+        <Face size={[0.86, 0.64]} at={[0, 0, 0.017]} map={tex} glow={0.2} />
+      </group>
+    </Interactable>
+  );
+}
+
+/** What the game draws for a type it doesn't know. */
+function Crate({ p }: Props) {
+  const tex = useTexture(
+    () =>
+      drawnTexture(64, 64, `crate:${p.thing.id}`, (ctx, r, w, h) => {
+        const base = '#9a6f3f';
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 16) {
+          ctx.fillStyle = shade(base, (r() - 0.5) * 0.1);
+          ctx.fillRect(0, y, w, 16);
+          ctx.fillStyle = shade(base, -0.2);
+          ctx.fillRect(0, y, w, 1);
+        }
+        ctx.fillStyle = shade(base, -0.14);
+        ctx.fillRect(0, 0, w, 6);
+        ctx.fillRect(0, h - 6, w, 6);
+        ctx.fillRect(0, 0, 6, h);
+        ctx.fillRect(w - 6, 0, 6, h);
+        ctx.fillStyle = '#2b2118';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `bold 30px ${FONT}`;
+        ctx.fillText('?', w / 2, h / 2 + 2);
+        grain(ctx, r, w, h, 0.04);
+      }),
+    [p.thing.id],
+  );
+  return (
+    <Interactable p={p} box={{ size: [0.95, 1.9, 0.95], at: [0, 0.95, 0] }}>
+      <mesh position={[0, 0.4, 0]} rotation={[0, 0.3, 0]}>
+        <boxGeometry args={[0.8, 0.8, 0.8]} />
+        <meshLambertMaterial map={tex} />
+      </mesh>
+    </Interactable>
+  );
+}
+
+const VIEW: Record<ThingType, (props: Props) => ReactNode> = {
+  note: Note,
+  chalkboard: Chalkboard,
+  painting: Painting,
+  gauge: Gauge,
+  list: List,
+  notebooks: Notebooks,
+  flashcards: Flashcards,
+  quiz: Quiz,
+  page: Page,
+  unknown: Crate,
+  // A gallery is replaced by its paintings when the world loads; one that
+  // reaches the scene has no images, and gets a crate like anything else unused.
+  gallery: Crate,
+};
+
+export function ThingView(props: Props) {
+  const View = VIEW[props.p.thing.type] ?? Crate;
+  return <View {...props} />;
+}
+
+/** A room's name above its door. */
+export function DoorSign({ name, pose, theme }: { name: string; pose: { x: number; y: number; z: number; rotY: number }; theme: Theme }) {
+  const tex = useTexture(() => textTexture(name.toUpperCase(), { w: 256, h: 56, bg: '#241a12', fg: '#f1dfb6', size: 30, border: theme.accent }), [name, theme.accent]);
+  return (
+    <group position={[pose.x, 0, pose.z]} rotation={[0, pose.rotY, 0]}>
+      <Box size={[1.7, 0.42, 0.05]} at={[0, pose.y, 0.02]} color={theme.wood} />
+      <Face size={[1.6, 0.35]} at={[0, pose.y, 0.05]} map={tex} glow={0.3} />
+    </group>
+  );
+}

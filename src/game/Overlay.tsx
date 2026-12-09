@@ -1,0 +1,221 @@
+import { useEffect, useRef } from 'react';
+import { CELL, type Layout } from '../world/layout';
+import { Panel, VERB } from '../ui/panels';
+import { useGameContext } from './context';
+import { HALL_THEME } from './geometry';
+import { game, player, useGame } from './store';
+import { THEME } from './textures';
+
+// Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
+// thing opens, and the map.
+
+export function zoneName(layout: Layout, zone: number): string {
+  if (zone === 0) return 'Hall';
+  return layout.plans[zone - 1]?.room.name ?? '';
+}
+
+export function Hud({ onExit }: { onExit: () => void }) {
+  const { world, layout } = useGameContext();
+  const target = useGame((s) => s.target);
+  const zone = useGame((s) => s.zone);
+  const locked = useGame((s) => s.locked);
+  const busy = useGame((s) => s.open !== null || s.mapOpen);
+  return (
+    <div className="hud" aria-hidden={busy}>
+      <div className="hud-top">
+        <span className="where">
+          <b>{world.name}</b> › {zoneName(layout, zone)}
+        </span>
+        <span className="hud-buttons">
+          <button onClick={() => game.set({ mapOpen: true })} title="Map (M)">
+            Map <kbd>M</kbd>
+          </button>
+          <button onClick={onExit} title="Leave this cabin">
+            Leave
+          </button>
+        </span>
+      </div>
+      {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
+      {!busy && target && (
+        <div className="prompt-line">
+          <kbd>E</kbd> {VERB[target.type]} <b>{target.label}</b>
+        </div>
+      )}
+      {!busy && (
+        <div className="hint">
+          {locked ? (
+            <>
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd> move · mouse looks · <kbd>Shift</kbd> run · <kbd>Esc</kbd> frees the mouse
+            </>
+          ) : (
+            <>
+              Click the view to look around with the mouse · <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd> or arrows to move
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Modal() {
+  const { layout } = useGameContext();
+  const thing = useGame((s) => s.open);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!thing) return;
+    box.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.stopPropagation();
+        game.set({ open: null });
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [thing]);
+  if (!thing) return null;
+  const placement = layout.placements.find((p) => p.thing.id === thing.id);
+  return (
+    <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && game.set({ open: null })}>
+      <div className="panel" role="dialog" aria-modal="true" aria-label={thing.label} tabIndex={-1} ref={box} data-type={thing.type}>
+        <header className="panel-head">
+          <div>
+            <span className="panel-room">{placement ? zoneName(layout, placement.zone) : ''}</span>
+            <h2>{('title' in thing && thing.title) || thing.label}</h2>
+          </div>
+          <button className="close" onClick={() => game.set({ open: null })} aria-label="Close">
+            <kbd>Esc</kbd> Close
+          </button>
+        </header>
+        <div className="panel-body">
+          <Panel key={thing.id} thing={thing} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The floor plan from above. Click a room to go there. */
+export function MapOverlay() {
+  const { layout, world } = useGameContext();
+  const open = useGame((s) => s.mapOpen);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const S = Math.max(8, Math.min(26, Math.floor(Math.min(900 / layout.cols, 520 / layout.rows))));
+
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') game.set({ mapOpen: false });
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open]);
+
+  useEffect(() => {
+    const c = canvas.current;
+    if (!open || !c) return;
+    const ctx = c.getContext('2d')!;
+    let frame = 0;
+    const draw = () => {
+      ctx.fillStyle = '#15100c';
+      ctx.fillRect(0, 0, c.width, c.height);
+      for (let cz = 0; cz < layout.rows; cz++) {
+        for (let cx = 0; cx < layout.cols; cx++) {
+          const i = cz * layout.cols + cx;
+          if (!layout.floor[i]) continue;
+          const z = layout.zone[i]!;
+          ctx.fillStyle = THEME[z === 0 ? HALL_THEME : layout.plans[z - 1]!.room.theme].accent;
+          ctx.globalAlpha = layout.door[i] ? 0.55 : z === 0 ? 0.45 : 0.9;
+          ctx.fillRect(cx * S, cz * S, S, S);
+        }
+      }
+      ctx.globalAlpha = 1;
+      // Things: a light dot each.
+      ctx.fillStyle = '#fff6df';
+      for (const p of layout.placements) ctx.fillRect((p.x / CELL) * S - 1.5, (p.z / CELL) * S - 1.5, 3, 3);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.max(10, Math.min(14, S * 0.6))}px "Courier New", monospace`;
+      for (const plan of layout.plans) {
+        const x = (plan.x0 + plan.w / 2) * S;
+        const y = (plan.z0 + plan.d / 2) * S;
+        ctx.fillStyle = 'rgba(20,14,10,0.78)';
+        const w = ctx.measureText(plan.room.name).width + 10;
+        ctx.fillRect(x - w / 2, y - 9, w, 18);
+        ctx.fillStyle = '#fff6df';
+        ctx.fillText(plan.room.name, x, y + 1);
+      }
+      // The player: an arrow pointing the way they face.
+      const px = (player.x / CELL) * S;
+      const pz = (player.z / CELL) * S;
+      ctx.save();
+      ctx.translate(px, pz);
+      ctx.rotate(-player.yaw);
+      ctx.fillStyle = '#ffd24a';
+      ctx.strokeStyle = '#15100c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -9);
+      ctx.lineTo(6, 7);
+      ctx.lineTo(0, 3);
+      ctx.lineTo(-6, 7);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+      frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [open, layout, S]);
+
+  if (!open) return null;
+  const go = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = Math.floor(((e.clientX - rect.left) / rect.width) * layout.cols);
+    const cz = Math.floor(((e.clientY - rect.top) / rect.height) * layout.rows);
+    const z = cx >= 0 && cz >= 0 && cx < layout.cols && cz < layout.rows ? layout.zone[cz * layout.cols + cx]! : -1;
+    if (z < 0) return;
+    const to = z === 0 ? layout.spawn : layout.plans[z - 1]!.entry;
+    Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
+    game.set({ mapOpen: false });
+  };
+  return (
+    <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && game.set({ mapOpen: false })}>
+      <div className="panel map" role="dialog" aria-modal="true" aria-label="Map">
+        <header className="panel-head">
+          <div>
+            <span className="panel-room">Map</span>
+            <h2>{world.name}</h2>
+          </div>
+          <button className="close" onClick={() => game.set({ mapOpen: false })}>
+            <kbd>M</kbd> Close
+          </button>
+        </header>
+        <div className="panel-body">
+          <canvas ref={canvas} width={layout.cols * S} height={layout.rows * S} onClick={go} />
+          <p className="muted">Click a room to walk straight to its door.</p>
+          {world.warnings.length > 0 && (
+            <details className="summary">
+              <summary>
+                {world.warnings.length} {world.warnings.length === 1 ? 'thing' : 'things'} the game couldn't use
+              </summary>
+              <ul>
+                {world.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
