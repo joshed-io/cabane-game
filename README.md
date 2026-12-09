@@ -1,0 +1,73 @@
+# Walkable Cabane
+
+A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room the things that room has: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else the room puts on show: paintings, a gauge, flashcards, a quiz.
+
+Working title. Nothing in the code names a room, a workspace or a subject: **the world is drawn from files kept in the workspace**, and the game only knows how to draw types of things.
+
+## Run it
+
+```sh
+pnpm install
+pnpm build
+pnpm start          # http://127.0.0.1:8787
+```
+
+Open the address, paste a Cabane personal access token (Cabane → Your settings → API keys), pick a workspace, walk in. Or choose **Walk the demo cabin**, which needs no token.
+
+`pnpm dev` runs the same server with Vite's dev server in front of it, at http://127.0.0.1:5173.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `CABANE_URL` | `https://app.cabane.ai` | The Cabane the server talks to. |
+| `HOST`, `PORT` | `127.0.0.1`, `8787` | Where the server listens. |
+| `CABANE_TOKEN` | none | A token used when a request brings none. Honoured on loopback only. |
+
+## Controls
+
+| | |
+| --- | --- |
+| `W` `A` `S` `D`, arrows | Move. Left and right arrows turn. `Shift` runs. |
+| Mouse | Look, after clicking the view. `Esc` frees the mouse. |
+| `E`, `Enter`, click | Use what the crosshair is on. |
+| `M` | The map. Click a room to go to its door. |
+
+Text is never drawn in the 3D view beyond a title. Using a thing opens a panel, in ordinary HTML, where it's read.
+
+## How it fits together
+
+```
+workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layout ──▶ scene (Three.js)
+  world.json        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, things.tsx
+  game.json                    things                placements  panels (HTML): panels.tsx
+```
+
+- **`src/world/schema.ts`** is the world format: rooms, things, and what each thing type needs. A thing of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
+- **`src/world/load.ts`** reads a workspace into a `World`. See [docs/world-format.md](docs/world-format.md).
+- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions, the map and where things hang are all read off that one grid. Rooms grow to fit what's in them.
+- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every texture is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`things.tsx`), so there are no asset files. The view renders at 400 lines and is scaled up unsmoothed.
+- **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
+- **`server/index.mjs`** serves the built client and forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity saves its results.
+
+## What it reads and writes
+
+Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, and for images the MCP tool `read_binary` (Cabane's operations return no image bytes yet; `server/index.mjs` is the only place that knows).
+
+Writes: one. An activity with a `results` path appends lines to that file.
+
+A running game reads the world again every two minutes and redraws only if it changed.
+
+## Checks
+
+```sh
+pnpm test           # schema, loader, layout, results: against the demo workspace
+pnpm typecheck
+node scripts/shots.mjs http://127.0.0.1:8787 shots demo
+```
+
+`scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one thing of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here.
+
+## Not there yet
+
+- Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results.
+- Agents in the rooms, and what's waiting on the person (exchanges).
+- Touch controls.

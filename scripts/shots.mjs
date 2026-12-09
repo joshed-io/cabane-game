@@ -67,6 +67,24 @@ for (const room of rooms) {
     await settle(900);
     if ((await wc('state')).open !== id) problems.push(`E did not open ${id}`);
     await shot(`open-${id}`);
+    // An activity is played to its end: every card known, every question answered with the first option.
+    if (type === 'flashcards' || type === 'quiz') {
+      for (let i = 0; i < 40 && !(await page.$('.activity-end')); i++) {
+        if (type === 'flashcards') {
+          await page.keyboard.press('Space');
+          await page.keyboard.press('Digit2');
+        } else {
+          await page.keyboard.press('Digit1');
+          await page.keyboard.press('Space');
+        }
+        await page.waitForTimeout(60);
+      }
+      if (!(await page.$('.activity-end'))) problems.push(`${id} never reached its end`);
+      await page.waitForFunction(() => !document.querySelector('.activity-end')?.textContent?.includes('Saving'), null, { timeout: 20_000 }).catch(() => {});
+      console.log(`${id}: ${(await page.$eval('.activity-end', (e) => e.innerText).catch(() => '?')).replace(/\s+/g, ' ')}`);
+      if (await page.$('.activity-end .error')) problems.push(`${id} could not save its results`);
+      await shot(`done-${id}`);
+    }
     await page.keyboard.press('Escape');
     await settle(200);
     if ((await wc('state')).open !== null) problems.push(`Escape did not close ${id}`);
