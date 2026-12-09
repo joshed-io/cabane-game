@@ -62,7 +62,9 @@ for (const room of rooms) {
     if (state.target !== id) problems.push(`facing ${id}, the crosshair is on ${state.target}`);
     await shot(`face-${id}`);
     await page.keyboard.press('KeyE');
-    await settle(1800);
+    // Wait for what the panel fetches, rather than for a guess at how long that takes.
+    await page.waitForFunction(() => !document.querySelector('.panel')?.textContent?.includes('Fetching…'), null, { timeout: 20_000 }).catch(() => problems.push(`${id} was still fetching after 20 s`));
+    await settle(900);
     if ((await wc('state')).open !== id) problems.push(`E did not open ${id}`);
     await shot(`open-${id}`);
     await page.keyboard.press('Escape');

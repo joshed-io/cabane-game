@@ -480,7 +480,7 @@ export const VERB: Record<Thing['type'], string> = {
   list: 'Read',
   flashcards: 'Practise',
   quiz: 'Take',
-  page: 'See',
+  page: 'Look at',
   gallery: 'Open',
   unknown: 'Open',
 };

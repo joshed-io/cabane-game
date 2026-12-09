@@ -107,7 +107,7 @@ export function MapOverlay() {
   const { layout, world } = useGameContext();
   const open = useGame((s) => s.mapOpen);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const S = Math.max(8, Math.min(26, Math.floor(Math.min(900 / layout.cols, 520 / layout.rows))));
+  const S = Math.max(8, Math.min(44, Math.floor(Math.min(1000 / layout.cols, 560 / layout.rows))));
 
   useEffect(() => {
     if (!open) return;
