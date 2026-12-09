@@ -1,0 +1,115 @@
+// Writes public/demo/workspace.json: the made-up workspace behind the demo cabin.
+// It's authored here, as JavaScript, so the long texts stay readable.
+import { readdirSync, writeFileSync } from 'node:fs';
+
+const iso = (daysAgo, h = 9) => new Date(Date.UTC(2026, 0, 20 - daysAgo, h, 15)).toISOString();
+const room = (name, slug) => ({ id: `room-${slug}`, name, slug, mainConversationId: `chat-${slug}`, visibility: 'public', archived: false, homeFolder: `/rooms/${slug}` });
+const msg = (id, author, role, daysAgo, body, h = 9) => ({ id, role, kind: 'message', createdAt: iso(daysAgo, h), author, body });
+
+const images = Object.fromEntries(
+  readdirSync('public/demo/images')
+    .filter((f) => f.endsWith('.svg'))
+    .map((f) => [`/pictures/${f}`, `/demo/images/${f}`]),
+);
+
+const data = {
+  workspace: { id: 'demo', name: 'Demo cabin' },
+  rooms: [room('Reading room', 'reading'), room('Study', 'study'), room('Workshop', 'workshop')],
+  files: {
+    // The index: every Cabane room, then two rooms that are no Cabane room at all.
+    '/game/world.json': {
+      version: 1,
+      name: 'Demo cabin',
+      rooms: [
+        { cabaneRooms: '*' },
+        { file: '/game/gallery.json' },
+        {
+          id: 'cellar',
+          name: 'Cellar',
+          theme: 'stone',
+          things: [
+            { type: 'note', title: 'About the cellar', text: 'This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a thing whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said.' },
+            { type: 'jukebox', label: 'Jukebox', tracks: ['One', 'Two'] },
+          ],
+        },
+      ],
+    },
+    '/game/gallery.json': {
+      id: 'gallery',
+      name: 'Gallery',
+      theme: 'gallery',
+      things: [
+        { type: 'note', title: 'The gallery', text: 'Every image in the folder `/pictures` hangs here. Add a file to the folder and a painting appears; nobody edits a list.' },
+        { type: 'gallery', folder: '/pictures' },
+      ],
+    },
+
+    '/rooms/reading/ABOUT.md': '# Reading room\n\nWhat the household is reading, and what it thought of it.\n\nThis room has **no room file**. What you see is what every Cabane room gets: this charter, the chalkboard for the room chat, the notebooks for its conversations, and an easel because the room has a page.',
+    '/rooms/reading/index.html': '<!doctype html><title>Reading room</title>',
+
+    '/rooms/study/ABOUT.md': '# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which adds the cards, the quiz, the streak and the plan for the week.',
+    '/rooms/study/game.json': {
+      theme: 'study',
+      things: [
+        {
+          type: 'flashcards',
+          title: "Today's words",
+          results: '/rooms/study/reviews.csv',
+          cards: [
+            { front: 'la cabane', back: 'the cabin, the hut', hint: 'Where you are standing.' },
+            { front: 'le tableau noir', back: 'the blackboard' },
+            { front: 'la boîte aux lettres', back: 'the mailbox' },
+            { front: 'se promener', back: 'to go for a walk' },
+            { front: 'le couloir', back: 'the corridor, the hall' },
+            { front: 'accrocher', back: 'to hang (something) up' },
+          ],
+        },
+        {
+          type: 'quiz',
+          title: 'Highway code',
+          results: '/rooms/study/reviews.csv',
+          questions: [
+            { prompt: 'A triangular sign with a red border means…', options: ['An obligation', 'A danger ahead', 'A prohibition', 'A direction'], answer: 1, explain: 'Triangles warn. Round signs with a red border prohibit, and round blue signs oblige.' },
+            { prompt: 'In a built-up area, with no sign saying otherwise, the speed limit is…', options: ['30 km/h', '50 km/h', '70 km/h'], answer: 1, explain: '50 km/h, unless a sign sets a zone at 30.' },
+            { prompt: 'At a junction with no sign and no markings, who goes first?', options: ['The vehicle on the wider road', 'The vehicle coming from the right', 'The vehicle going fastest'], answer: 1, explain: 'Priority to the right.' },
+          ],
+        },
+        { type: 'gauge', label: 'Streak', value: 12, max: 30, unit: 'days', detail: 'Twelve days in a row. The best so far is **19**.' },
+        { type: 'list', title: 'This week', items: [{ text: 'Verbs of movement', done: true }, { text: 'Signs: priorities', done: true }, 'Listening: a radio programme', { text: 'Mock test', detail: 'Forty questions, timed.' }] },
+      ],
+    },
+    '/rooms/study/reviews.csv': 'date,thing,item,result\n',
+
+    '/rooms/workshop/ABOUT.md': '# Workshop\n\nThings being built. A room whose file sets only a theme.',
+    '/rooms/workshop/game.json': { theme: 'workshop', things: [] },
+  },
+  images,
+  conversations: [
+    { id: 'conv-reading-1', title: 'The long novel', roomSlug: 'reading', updatedAt: iso(1), messageCount: 3, summary: { text: 'Notes on a long novel read over the winter: what worked, what dragged, and whether to read the sequel.' }, lastMessage: { preview: 'Read the sequel, but not straight away.', createdAt: iso(1), author: { handle: 'sage' } } },
+    { id: 'conv-reading-2', title: 'Books for the summer', roomSlug: 'reading', updatedAt: iso(4), messageCount: 2, summary: { text: 'A shortlist of six books for the summer, two of them rereads.' }, lastMessage: { preview: 'Six is plenty. I would drop the biography.', createdAt: iso(4), author: { handle: 'sage' } } },
+    { id: 'conv-reading-3', title: 'Poems worth learning by heart', roomSlug: 'reading', updatedAt: iso(9), messageCount: 2, summary: null, lastMessage: { preview: 'Start with the short one.', createdAt: iso(9), author: { handle: 'sage' } } },
+    { id: 'conv-study-1', title: 'Exercise of the day', roomSlug: 'study', updatedAt: iso(0), messageCount: 2, summary: { text: 'The standing conversation for the daily French exercise.' }, lastMessage: { preview: 'Today: the verbs of movement.', createdAt: iso(0), author: { handle: 'sage' } } },
+    { id: 'conv-workshop-1', title: 'A shelf for the hall', roomSlug: 'workshop', updatedAt: iso(2), messageCount: 2, summary: { text: 'Measurements and a cutting list for a shelf in the hall.' }, lastMessage: { preview: 'Cut the sides first.', createdAt: iso(2), author: { handle: 'sage' } } },
+  ],
+  messages: {
+    'chat-reading': [
+      msg('m1', 'alex', 'user', 3, 'Has anyone seen the book with the green cover?'),
+      msg('m2', 'sage', 'agent', 3, 'It is on the **second shelf**, behind the atlas.', 10),
+      msg('m3', 'alex', 'user', 1, 'Found it. Thank you!'),
+    ],
+    'chat-study': [msg('m4', 'sage', 'agent', 0, 'Today: the verbs of movement. The cards are on the lectern.')],
+    'chat-workshop': [],
+    'conv-reading-1': [
+      msg('m10', 'alex', 'user', 2, 'I finished the long novel last night. The middle third dragged.'),
+      msg('m11', 'sage', 'agent', 2, 'That is a common view of it. What kept you going?\n\n- the narrator\n- the setting\n- stubbornness', 10),
+      msg('m12', 'sage', 'agent', 1, 'Read the sequel, but not straight away.'),
+    ],
+    'conv-reading-2': [msg('m20', 'alex', 'user', 4, 'Six books for the summer. Too many?'), msg('m21', 'sage', 'agent', 4, 'Six is plenty. I would drop the biography.', 10)],
+    'conv-reading-3': [msg('m30', 'alex', 'user', 9, 'Which poem should I learn first?'), msg('m31', 'sage', 'agent', 9, 'Start with the short one.', 10)],
+    'conv-study-1': [msg('m40', 'sage', 'agent', 1, 'Yesterday you got five of six.'), msg('m41', 'sage', 'agent', 0, 'Today: the verbs of movement.')],
+    'conv-workshop-1': [msg('m50', 'alex', 'user', 2, 'The shelf is 90 cm wide. Where do I start?'), msg('m51', 'sage', 'agent', 2, 'Cut the sides first.', 10)],
+  },
+};
+
+writeFileSync('public/demo/workspace.json', `${JSON.stringify(data, null, 2)}\n`);
+console.log('wrote public/demo/workspace.json');

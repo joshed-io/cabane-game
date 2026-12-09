@@ -1,0 +1,428 @@
+{
+  "workspace": {
+    "id": "demo",
+    "name": "Demo cabin"
+  },
+  "rooms": [
+    {
+      "id": "room-reading",
+      "name": "Reading room",
+      "slug": "reading",
+      "mainConversationId": "chat-reading",
+      "visibility": "public",
+      "archived": false,
+      "homeFolder": "/rooms/reading"
+    },
+    {
+      "id": "room-study",
+      "name": "Study",
+      "slug": "study",
+      "mainConversationId": "chat-study",
+      "visibility": "public",
+      "archived": false,
+      "homeFolder": "/rooms/study"
+    },
+    {
+      "id": "room-workshop",
+      "name": "Workshop",
+      "slug": "workshop",
+      "mainConversationId": "chat-workshop",
+      "visibility": "public",
+      "archived": false,
+      "homeFolder": "/rooms/workshop"
+    }
+  ],
+  "files": {
+    "/game/world.json": {
+      "version": 1,
+      "name": "Demo cabin",
+      "rooms": [
+        {
+          "cabaneRooms": "*"
+        },
+        {
+          "file": "/game/gallery.json"
+        },
+        {
+          "id": "cellar",
+          "name": "Cellar",
+          "theme": "stone",
+          "things": [
+            {
+              "type": "note",
+              "title": "About the cellar",
+              "text": "This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a thing whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said."
+            },
+            {
+              "type": "jukebox",
+              "label": "Jukebox",
+              "tracks": [
+                "One",
+                "Two"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "/game/gallery.json": {
+      "id": "gallery",
+      "name": "Gallery",
+      "theme": "gallery",
+      "things": [
+        {
+          "type": "note",
+          "title": "The gallery",
+          "text": "Every image in the folder `/pictures` hangs here. Add a file to the folder and a painting appears; nobody edits a list."
+        },
+        {
+          "type": "gallery",
+          "folder": "/pictures"
+        }
+      ]
+    },
+    "/rooms/reading/ABOUT.md": "# Reading room\n\nWhat the household is reading, and what it thought of it.\n\nThis room has **no room file**. What you see is what every Cabane room gets: this charter, the chalkboard for the room chat, the notebooks for its conversations, and an easel because the room has a page.",
+    "/rooms/reading/index.html": "<!doctype html><title>Reading room</title>",
+    "/rooms/study/ABOUT.md": "# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which adds the cards, the quiz, the streak and the plan for the week.",
+    "/rooms/study/game.json": {
+      "theme": "study",
+      "things": [
+        {
+          "type": "flashcards",
+          "title": "Today's words",
+          "results": "/rooms/study/reviews.csv",
+          "cards": [
+            {
+              "front": "la cabane",
+              "back": "the cabin, the hut",
+              "hint": "Where you are standing."
+            },
+            {
+              "front": "le tableau noir",
+              "back": "the blackboard"
+            },
+            {
+              "front": "la boîte aux lettres",
+              "back": "the mailbox"
+            },
+            {
+              "front": "se promener",
+              "back": "to go for a walk"
+            },
+            {
+              "front": "le couloir",
+              "back": "the corridor, the hall"
+            },
+            {
+              "front": "accrocher",
+              "back": "to hang (something) up"
+            }
+          ]
+        },
+        {
+          "type": "quiz",
+          "title": "Highway code",
+          "results": "/rooms/study/reviews.csv",
+          "questions": [
+            {
+              "prompt": "A triangular sign with a red border means…",
+              "options": [
+                "An obligation",
+                "A danger ahead",
+                "A prohibition",
+                "A direction"
+              ],
+              "answer": 1,
+              "explain": "Triangles warn. Round signs with a red border prohibit, and round blue signs oblige."
+            },
+            {
+              "prompt": "In a built-up area, with no sign saying otherwise, the speed limit is…",
+              "options": [
+                "30 km/h",
+                "50 km/h",
+                "70 km/h"
+              ],
+              "answer": 1,
+              "explain": "50 km/h, unless a sign sets a zone at 30."
+            },
+            {
+              "prompt": "At a junction with no sign and no markings, who goes first?",
+              "options": [
+                "The vehicle on the wider road",
+                "The vehicle coming from the right",
+                "The vehicle going fastest"
+              ],
+              "answer": 1,
+              "explain": "Priority to the right."
+            }
+          ]
+        },
+        {
+          "type": "gauge",
+          "label": "Streak",
+          "value": 12,
+          "max": 30,
+          "unit": "days",
+          "detail": "Twelve days in a row. The best so far is **19**."
+        },
+        {
+          "type": "list",
+          "title": "This week",
+          "items": [
+            {
+              "text": "Verbs of movement",
+              "done": true
+            },
+            {
+              "text": "Signs: priorities",
+              "done": true
+            },
+            "Listening: a radio programme",
+            {
+              "text": "Mock test",
+              "detail": "Forty questions, timed."
+            }
+          ]
+        }
+      ]
+    },
+    "/rooms/study/reviews.csv": "date,thing,item,result\n",
+    "/rooms/workshop/ABOUT.md": "# Workshop\n\nThings being built. A room whose file sets only a theme.",
+    "/rooms/workshop/game.json": {
+      "theme": "workshop",
+      "things": []
+    }
+  },
+  "images": {
+    "/pictures/harbour-grid.svg": "/demo/images/harbour-grid.svg",
+    "/pictures/lake-at-dawn.svg": "/demo/images/lake-at-dawn.svg",
+    "/pictures/low-tide.svg": "/demo/images/low-tide.svg",
+    "/pictures/market-day.svg": "/demo/images/market-day.svg",
+    "/pictures/orchard.svg": "/demo/images/orchard.svg",
+    "/pictures/pine-ridge.svg": "/demo/images/pine-ridge.svg",
+    "/pictures/red-roofs.svg": "/demo/images/red-roofs.svg",
+    "/pictures/three-suns.svg": "/demo/images/three-suns.svg"
+  },
+  "conversations": [
+    {
+      "id": "conv-reading-1",
+      "title": "The long novel",
+      "roomSlug": "reading",
+      "updatedAt": "2026-01-19T09:15:00.000Z",
+      "messageCount": 3,
+      "summary": {
+        "text": "Notes on a long novel read over the winter: what worked, what dragged, and whether to read the sequel."
+      },
+      "lastMessage": {
+        "preview": "Read the sequel, but not straight away.",
+        "createdAt": "2026-01-19T09:15:00.000Z",
+        "author": {
+          "handle": "sage"
+        }
+      }
+    },
+    {
+      "id": "conv-reading-2",
+      "title": "Books for the summer",
+      "roomSlug": "reading",
+      "updatedAt": "2026-01-16T09:15:00.000Z",
+      "messageCount": 2,
+      "summary": {
+        "text": "A shortlist of six books for the summer, two of them rereads."
+      },
+      "lastMessage": {
+        "preview": "Six is plenty. I would drop the biography.",
+        "createdAt": "2026-01-16T09:15:00.000Z",
+        "author": {
+          "handle": "sage"
+        }
+      }
+    },
+    {
+      "id": "conv-reading-3",
+      "title": "Poems worth learning by heart",
+      "roomSlug": "reading",
+      "updatedAt": "2026-01-11T09:15:00.000Z",
+      "messageCount": 2,
+      "summary": null,
+      "lastMessage": {
+        "preview": "Start with the short one.",
+        "createdAt": "2026-01-11T09:15:00.000Z",
+        "author": {
+          "handle": "sage"
+        }
+      }
+    },
+    {
+      "id": "conv-study-1",
+      "title": "Exercise of the day",
+      "roomSlug": "study",
+      "updatedAt": "2026-01-20T09:15:00.000Z",
+      "messageCount": 2,
+      "summary": {
+        "text": "The standing conversation for the daily French exercise."
+      },
+      "lastMessage": {
+        "preview": "Today: the verbs of movement.",
+        "createdAt": "2026-01-20T09:15:00.000Z",
+        "author": {
+          "handle": "sage"
+        }
+      }
+    },
+    {
+      "id": "conv-workshop-1",
+      "title": "A shelf for the hall",
+      "roomSlug": "workshop",
+      "updatedAt": "2026-01-18T09:15:00.000Z",
+      "messageCount": 2,
+      "summary": {
+        "text": "Measurements and a cutting list for a shelf in the hall."
+      },
+      "lastMessage": {
+        "preview": "Cut the sides first.",
+        "createdAt": "2026-01-18T09:15:00.000Z",
+        "author": {
+          "handle": "sage"
+        }
+      }
+    }
+  ],
+  "messages": {
+    "chat-reading": [
+      {
+        "id": "m1",
+        "role": "user",
+        "kind": "message",
+        "createdAt": "2026-01-17T09:15:00.000Z",
+        "author": "alex",
+        "body": "Has anyone seen the book with the green cover?"
+      },
+      {
+        "id": "m2",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-17T10:15:00.000Z",
+        "author": "sage",
+        "body": "It is on the **second shelf**, behind the atlas."
+      },
+      {
+        "id": "m3",
+        "role": "user",
+        "kind": "message",
+        "createdAt": "2026-01-19T09:15:00.000Z",
+        "author": "alex",
+        "body": "Found it. Thank you!"
+      }
+    ],
+    "chat-study": [
+      {
+        "id": "m4",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-20T09:15:00.000Z",
+        "author": "sage",
+        "body": "Today: the verbs of movement. The cards are on the lectern."
+      }
+    ],
+    "chat-workshop": [],
+    "conv-reading-1": [
+      {
+        "id": "m10",
+        "role": "user",
+        "kind": "message",
+        "createdAt": "2026-01-18T09:15:00.000Z",
+        "author": "alex",
+        "body": "I finished the long novel last night. The middle third dragged."
+      },
+      {
+        "id": "m11",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-18T10:15:00.000Z",
+        "author": "sage",
+        "body": "That is a common view of it. What kept you going?\n\n- the narrator\n- the setting\n- stubbornness"
+      },
+      {
+        "id": "m12",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-19T09:15:00.000Z",
+        "author": "sage",
+        "body": "Read the sequel, but not straight away."
+      }
+    ],
+    "conv-reading-2": [
+      {
+        "id": "m20",
+        "role": "user",
+        "kind": "message",
+        "createdAt": "2026-01-16T09:15:00.000Z",
+        "author": "alex",
+        "body": "Six books for the summer. Too many?"
+      },
+      {
+        "id": "m21",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-16T10:15:00.000Z",
+        "author": "sage",
+        "body": "Six is plenty. I would drop the biography."
+      }
+    ],
+    "conv-reading-3": [
+      {
+        "id": "m30",
+        "role": "user",
+        "kind": "message",
+        "createdAt": "2026-01-11T09:15:00.000Z",
+        "author": "alex",
+        "body": "Which poem should I learn first?"
+      },
+      {
+        "id": "m31",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-11T10:15:00.000Z",
+        "author": "sage",
+        "body": "Start with the short one."
+      }
+    ],
+    "conv-study-1": [
+      {
+        "id": "m40",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-19T09:15:00.000Z",
+        "author": "sage",
+        "body": "Yesterday you got five of six."
+      },
+      {
+        "id": "m41",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-20T09:15:00.000Z",
+        "author": "sage",
+        "body": "Today: the verbs of movement."
+      }
+    ],
+    "conv-workshop-1": [
+      {
+        "id": "m50",
+        "role": "user",
+        "kind": "message",
+        "createdAt": "2026-01-18T09:15:00.000Z",
+        "author": "alex",
+        "body": "The shelf is 90 cm wide. Where do I start?"
+      },
+      {
+        "id": "m51",
+        "role": "agent",
+        "kind": "message",
+        "createdAt": "2026-01-18T10:15:00.000Z",
+        "author": "sage",
+        "body": "Cut the sides first."
+      }
+    ]
+  }
+}
