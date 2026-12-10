@@ -8,7 +8,7 @@ import { game, interactables, paused, player } from './store';
 //
 //   W A S D / arrows   move (left and right arrows turn)
 //   mouse              look, once the canvas has been clicked
-//   E / Enter / click  use what you're looking at
+//   E / Enter / click  use what you're looking at; E again closes it
 //   M                  the map
 //
 // A panel or the map needs a pointer to click with, so the mouse is let go while
@@ -24,12 +24,18 @@ const LOOK = 0.0022;
 
 const centre = new THREE.Vector2(0, 0);
 
-/** Stand in front of a widget, facing it. */
-export function poseFacing(p: Placement, distance = 1.9): { x: number; z: number; yaw: number } {
+/** Stand in front of a widget, facing it, and looking down at it when it's on a table or the floor. */
+export function poseFacing(p: Placement, distance = p.mount === 'table' ? 1.5 : 1.9): { x: number; z: number; yaw: number; pitch: number } {
   const x = p.x + Math.sin(p.rotY) * distance;
   const z = p.z + Math.cos(p.rotY) * distance;
-  return { x, z, yaw: Math.atan2(-(p.x - x), -(p.z - z)) };
+  return { x, z, yaw: Math.atan2(-(p.x - x), -(p.z - z)), pitch: p.mount === 'table' ? -0.4 : p.mount === 'floor' ? -0.25 : 0 };
 }
+
+/** True while the person is typing in a field, where E is a letter and not a command. */
+const typing = (e: KeyboardEvent): boolean => {
+  const t = e.target as HTMLElement | null;
+  return Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+};
 
 export function Player({ layout }: { layout: Layout }) {
   const { camera, gl } = useThree();
@@ -84,6 +90,11 @@ export function Player({ layout }: { layout: Layout }) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (paused()) {
         if (e.code === 'KeyM' && game.get().mapOpen) game.set({ mapOpen: false });
+        // E closes the panel it opened. Closing goes through the store, so the subscription above takes the mouse back.
+        else if (e.code === 'KeyE' && !e.repeat && game.get().open && !typing(e)) {
+          e.preventDefault();
+          game.set({ open: null });
+        }
         return;
       }
       if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') {

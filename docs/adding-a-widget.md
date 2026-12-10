@@ -46,7 +46,7 @@ export default defineWidget<ClockBody>({
 | --- | --- |
 | `type` | The word a level writes. |
 | `aliases` | Older names, so a level written before a rename still loads. A rename always keeps the old name here. |
-| `mount` | `wall`: hung on a wall face. `floor`: stands on a floor cell. |
+| `mount` | `wall`: hung on a wall face. `floor`: stands on a floor cell. `table`: sits on a table, which the game puts in the room; a table has three places. |
 | `span`, `sizes` | Wall widgets: how many faces (2 m each) it takes, 1 by default. With `sizes: true` the level's `"size": "large"` takes two and `"small"` one. |
 | `radius` | Floor widgets: how much floor it blocks around its centre, in metres. Default 0.5. |
 | `top` | How far above its origin its top is, in metres, so the attention marker floats just above it. A number, or `(span) => number`. |
@@ -97,8 +97,8 @@ export default function Clock({ p, style }: LookProps<ClockBody>) {
 
 - The default export is the component. It's given `p` (the placement: `p.widget`, and `p.span`, the wall faces it got), `style` (the room's colours: `wood`, `trim`, `accent`), `source`, and `glow` (true in Smooth, where something brighter than white blooms).
 - **Wrap everything in `<Interactable p={p} box={...}>`.** It puts the object where the layout placed it and registers the box the player aims at. Make the box generous.
-- **Where its origin is.** A wall widget's origin is on the wall at the height it hangs (1.55 m), its front facing +z: build it from z = 0 outwards. A floor widget's origin is on the floor at its centre, its front facing the door.
-- **Sizes.** A wall face is 2 m wide: a one-face widget fits in about 1.4 m, a two-face one in about 3.2 m. A floor cell is 2 m square.
+- **Where its origin is.** A wall widget's origin is on the wall at the height it hangs (1.55 m), its front facing +z: build it from z = 0 outwards. A floor widget's origin is on the floor at its centre, its front facing the door. A thing on a table has its origin on the table's top (0.76 m up), at the middle of its place, its front facing the door: build it from y = 0 upwards, and don't draw the table.
+- **Sizes.** A wall face is 2 m wide: a one-face widget fits in about 1.4 m, a two-face one in about 3.2 m. A floor cell is 2 m square. A place on a table is about 0.45 m wide and 0.7 m deep; the player looks down at it from 1.5 m away.
 - **Built from boxes and painted faces**, no model files. `parts.tsx` has `Box`, `Face`, `useTexture`, `usePicture` (a workspace image as a texture, fetched when the player first enters the room), `glyphTexture` and `HAND`. `textures.ts` has `drawnTexture` (a canvas painted in code; paint in its logical size, never read `w`/`h` as canvas pixels), `fitText` and `wrapText` for lettering, `grain` and `shade`.
 - A new mesh that should cast and take shadows in Smooth needs `castShadow receiveShadow`; `Box` has them.
 - **Don't draw the attention marker.** The game draws it above any widget that needs attention, at the height `top` says.

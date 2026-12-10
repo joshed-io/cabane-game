@@ -8,6 +8,7 @@ import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
 import { player } from './store';
 import { styleTextures } from './textures';
+import { TableView } from './table';
 import { DoorSign, WidgetView } from './widgets';
 
 // Loaded only when asked for: the pixel looks never need it.
@@ -175,6 +176,9 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       ))}
       {layout.placements.map((p) => (
         <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
+      ))}
+      {layout.tables.map((t) => (
+        <TableView key={t.key} t={t} style={layout.styles[t.zone]!} />
       ))}
       {layout.props.map((p) => (
         <DecorView key={p.key} p={p} style={layout.styles[p.zone]!} glow={depth} />

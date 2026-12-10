@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CELL, type Layout } from '../world/layout';
 import { Panel } from '../ui/panels';
-import { specOf } from '../world/schema';
+import { attentionOf, specOf } from '../world/schema';
 import { useGameContext } from './context';
+import { poseFacing } from './Player';
 import { game, player, useGame } from './store';
 
 // Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
@@ -112,12 +113,22 @@ export function Modal() {
   );
 }
 
-/** The floor plan from above. Click a room to go there. */
+/** The floor plan from above, and what needs attention. Click a room to go to its door, or a flagged widget to stand in front of it. */
 export function MapOverlay() {
   const { layout, world } = useGameContext();
   const open = useGame((s) => s.mapOpen);
   const canvas = useRef<HTMLCanvasElement>(null);
   const S = Math.max(8, Math.min(44, Math.floor(Math.min(1000 / layout.cols, 560 / layout.rows))));
+  // Drawn at the screen's own resolution, so the names on it are as sharp as the page's text.
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const flagged = useMemo(
+    () =>
+      layout.placements.flatMap((p) => {
+        const why = attentionOf(p.widget);
+        return why === null ? [] : [{ p, why: why === true ? null : why }];
+      }),
+    [layout],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -134,6 +145,7 @@ export function MapOverlay() {
     const ctx = c.getContext('2d')!;
     let frame = 0;
     const draw = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#15100c';
       ctx.fillRect(0, 0, c.width, c.height);
       for (let cz = 0; cz < layout.rows; cz++) {
@@ -147,9 +159,16 @@ export function MapOverlay() {
         }
       }
       ctx.globalAlpha = 1;
-      // Widgets: a light dot each.
+      // Widgets: a light dot each, and a ring around each that needs attention.
       ctx.fillStyle = '#fff6df';
       for (const p of layout.placements) ctx.fillRect((p.x / CELL) * S - 1.5, (p.z / CELL) * S - 1.5, 3, 3);
+      ctx.strokeStyle = '#ff8a5c';
+      ctx.lineWidth = 2;
+      for (const { p } of flagged) {
+        ctx.beginPath();
+        ctx.arc((p.x / CELL) * S, (p.z / CELL) * S, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `bold ${Math.max(10, Math.min(14, S * 0.6))}px "Courier New", monospace`;
@@ -184,7 +203,7 @@ export function MapOverlay() {
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [open, layout, S]);
+  }, [open, layout, S, dpr, flagged]);
 
   if (!open) return null;
   const go = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -195,6 +214,10 @@ export function MapOverlay() {
     if (z < 0) return;
     const to = z === 0 ? layout.spawn : layout.plans[z - 1]!.entry;
     Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
+    game.set({ mapOpen: false });
+  };
+  const goTo = (p: (typeof flagged)[number]['p']) => {
+    Object.assign(player, poseFacing(p));
     game.set({ mapOpen: false });
   };
   return (
@@ -210,8 +233,26 @@ export function MapOverlay() {
           </button>
         </header>
         <div className="panel-body">
-          <canvas ref={canvas} width={layout.cols * S} height={layout.rows * S} onClick={go} />
-          <p className="muted">Click a room to walk straight to its door.</p>
+          {flagged.length > 0 && (
+            <section className="attention">
+              <h3>Needs attention</h3>
+              <ul className="rows">
+                {flagged.map(({ p, why }) => (
+                  <li key={p.widget.id}>
+                    <button onClick={() => goTo(p)}>
+                      <span className="row-title">{p.widget.label}</span>
+                      <span className="row-meta">
+                        {zoneName(layout, p.zone)}
+                        {why ? ` · ${why}` : ''}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <canvas ref={canvas} width={layout.cols * S * dpr} height={layout.rows * S * dpr} style={{ width: layout.cols * S }} onClick={go} />
+          <p className="muted">Click a room to walk straight to its door{flagged.length ? ', or something above to stand in front of it' : ''}.</p>
           {world.warnings.length + layout.notes.length > 0 && (
             <details className="summary">
               <summary>

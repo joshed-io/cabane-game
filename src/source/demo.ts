@@ -110,6 +110,11 @@ export class DemoSource implements Source {
     return res.blob();
   }
 
+  /** The same workspace under another name, with some files replaced: how the widget library runs on the demo's files. */
+  withFiles(name: string, files: Record<string, unknown>): DemoSource {
+    return new DemoSource({ ...this.data, workspace: { ...this.data.workspace, name }, files: { ...this.data.files, ...files } });
+  }
+
   /** What a write left behind, for tests. */
   readWritten(path: string): string | undefined {
     return this.written.get(path);

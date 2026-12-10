@@ -30,6 +30,19 @@ export function Markdown({ text, className }: { text: string; className?: string
       if (to) a.href = to;
       else a.removeAttribute('href');
     }
+    // A code sample gets a button that copies it: the widget library's cards are there to be copied from.
+    for (const pre of root.querySelectorAll('pre')) {
+      const button = document.createElement('button');
+      button.className = 'copy';
+      button.textContent = 'Copy';
+      button.addEventListener('click', () => {
+        void navigator.clipboard?.writeText((pre.querySelector('code') ?? pre).textContent ?? '').then(
+          () => (button.textContent = 'Copied'),
+          () => (button.textContent = 'Select it to copy'),
+        );
+      });
+      pre.prepend(button);
+    }
     for (const img of root.querySelectorAll('img')) {
       const src = img.getAttribute('src') ?? '';
       if (!src.startsWith('/')) continue;

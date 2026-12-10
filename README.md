@@ -12,7 +12,7 @@ pnpm build
 pnpm start          # http://127.0.0.1:8787
 ```
 
-Open the address, paste a Cabane personal access token (Cabane → Your settings → API keys), pick a workspace, walk in. Or choose **Walk the demo cabin**, which needs no token.
+Open the address, paste a Cabane personal access token (Cabane → Your settings → API keys), pick a workspace, walk in. Or choose **Walk the demo cabin**, which needs no token, or **Open the widget library** (`?library`): a room for every widget the game has, each with its name and a card of its fields and a sample to copy, built from the widget folders themselves.
 
 **Picture** on the start screen sets how the cabin is drawn. **Smooth**, the default, draws at the screen's full resolution with every surface painted finely, shadows from the nearest lamps, shading where surfaces meet and a glow around the lamps. **Sharp** is full resolution with the blocky pictures and none of the lighting, and is the lighter of the two. **Retro** and **Chunky** draw few lines and scale them up for a pixel look. `&pixels=smooth|sharp|retro|chunky` in the address does the same for one visit.
 
@@ -45,8 +45,8 @@ Anywhere that runs Node works too, since `pnpm start` is the whole server: set `
 | --- | --- |
 | `W` `A` `S` `D`, arrows | Move. Left and right arrows turn. `Shift` runs. |
 | Mouse | Look, after clicking the view. `Esc` frees the mouse. |
-| `E`, `Enter`, click | Use what the crosshair is on. |
-| `M` | The map. Click a room to go to its door. |
+| `E`, `Enter`, click | Use what the crosshair is on. `E` again closes it. |
+| `M` | The map. Click a room to go to its door. What needs attention is listed above it: click one to stand in front of it. |
 
 Words are part of the room: a sign says what the level wrote on it, a post-it, a note and a list show their text. Using a widget opens a panel, in ordinary HTML, for everything else. While a panel or the map is open the mouse is free to click with; it goes back to looking around when the panel closes.
 
@@ -99,7 +99,7 @@ node scripts/reload-check.mjs                # after pnpm build
 ## Not there yet
 
 - Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results and ticked todos.
-- More widgets: an answerphone for conversations, things that sit on tables, clocks and calendars, checklists that write their ticks.
+- More widgets: an answerphone for conversations, more things that sit on tables, clocks and calendars, checklists that write their ticks.
 - Floor widgets in the hall, and rooms with a shape of their own (pillars, alcoves).
 - Agents in the rooms, at work.
 - Answering an exchange from the mailbox: Cabane has no operation for it, so the mailbox links out.

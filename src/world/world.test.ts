@@ -7,6 +7,8 @@ import { levelStamp, loadWorld } from './load';
 import { attentionOf, normalizeRoom, normalizeWidget, specOf, spanOf, type World } from './schema';
 import type { OpCall, OpResult, Source } from '../source/types';
 import { allDefs, defOf } from '../widgets/registry';
+import { showroomLevel } from '../widgets/showroom';
+import { TABLE } from './layout';
 import { resolveStyle } from './style';
 
 const demo = () => new DemoSource(JSON.parse(readFileSync('public/demo/workspace.json', 'utf8')) as DemoData);
@@ -242,6 +244,25 @@ describe('the widget library', () => {
   });
 });
 
+describe('the widget library in the game', () => {
+  it('has a room for every widget, holding its example, its name and its card, all placed', async () => {
+    const source = demo().withFiles('Widget library', { '/game/world.json': showroomLevel() });
+    const world = await loadWorld(source);
+    expect(world.rooms).toHaveLength(allDefs().length);
+    for (const def of allDefs()) {
+      const room = world.rooms.find((r) => r.id === (def.type === 'unknown' ? 'crate' : def.type))!;
+      expect(room, def.type).toBeDefined();
+      // A gallery becomes paintings; everything else is itself.
+      const example = room.widgets.find((w) => w.id.startsWith(`${room.id}/example`))!;
+      expect(example.type, def.type).toBe(def.type === 'gallery' ? 'painting' : def.type);
+      expect(room.widgets.map((w) => w.type)).toEqual(expect.arrayContaining(['sign', 'note']));
+    }
+    const layout = buildLayout(world);
+    expect(layout.dropped).toEqual([]);
+    expect(world.warnings.filter((w) => !w.includes('jukebox'))).toEqual([]);
+  });
+});
+
 describe('attention', () => {
   it('is what the level says on any widget: true, or why', () => {
     expect(attentionOf(normalizeWidget({ type: 'note', text: 'a', attention: true }, 'r', 0))).toBe(true);
@@ -448,6 +469,36 @@ describe('layout', () => {
     expect(diagonal.z).toBeGreaterThan(west.z);
     const table = layout.obstacles[0]!;
     expect(blocked(layout, table.x, table.z)).toBe(true);
+  });
+
+  it('groups the things that sit on a table onto tables, in order and by place, growing the room for them', () => {
+    const doc = (id: string, place?: string) => ({ type: 'documents', id, files: ['/a.md'], ...(place ? { place } : {}) });
+    const layout = buildLayout(worldOf([{ name: 'a', widgets: [doc('a'), { type: 'note', text: 'n' }, doc('b'), doc('c'), doc('d'), doc('e', 'left'), doc('f', 'left')] }]));
+    expect(layout.notes).toEqual([]);
+    expect(layout.tables.map((t) => t.places)).toEqual([2, 3, 1]);
+    const on = layout.placements.filter((p) => p.mount === 'table');
+    expect(on.map((p) => p.widget.id.split('/')[1])).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    for (const p of on) {
+      expect(p.y).toBe(TABLE.top);
+      // Each thing is on the top of one table, within its length.
+      const t = layout.tables.find((tb) => Math.hypot(tb.x - p.x, tb.z - p.z) <= TABLE.w / 2)!;
+      expect(t).toBeDefined();
+      expect(t.zone).toBe(p.zone);
+    }
+    // The two that asked for the left share a table on that side; each table blocks the floor it stands on.
+    const left = layout.tables.find((t) => t.places === 2)!;
+    const plan = layout.plans[0]!;
+    expect(plan.side).toBe('north');
+    expect(left.x).toBeLessThan((plan.x0 + plan.w / 2) * CELL);
+    for (const t of layout.tables) expect(blocked(layout, t.x, t.z)).toBe(true);
+    // More than a room holds makes it bigger, never a dropped thing; past the largest room, the map says so.
+    const many = buildLayout(worldOf([{ name: 'a', widgets: Array.from({ length: 30 }, (_, i) => doc(String(i))) }]));
+    expect(many.dropped).toEqual([]);
+    expect(many.tables).toHaveLength(10);
+    // The hall has no floor for a table.
+    const hall = buildLayout(worldOf([], [doc('x')]));
+    expect(hall.dropped).toHaveLength(1);
+    expect(hall.notes[0]).toContain('only has walls');
   });
 
   it('draws an empty world as a hall with no rooms', () => {

@@ -96,7 +96,7 @@ function installDebug(layout: Layout): () => void {
     },
     face(widgetId: string, distance?: number): boolean {
       const p = layout.placements.find((pl) => pl.widget.id === widgetId);
-      if (p) Object.assign(player, { ...poseFacing(p, distance), pitch: p.mount === 'floor' ? -0.25 : 0 });
+      if (p) Object.assign(player, poseFacing(p, distance));
       return Boolean(p);
     },
     open(widgetId: string): boolean {

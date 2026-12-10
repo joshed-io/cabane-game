@@ -89,10 +89,14 @@ A wall face is 2 m wide and takes one widget. A room holds up to 39 faces; past 
 
 Optional on every widget and every piece of decor:
 
-- `"place"`: `back`, `left`, `right`, `front` or `centre`, as seen on walking in. For a wall widget it names the wall; for a floor widget, the part of the floor. Widgets that name a place choose first; the rest take the best slots left, in order. A room grows until each can have what it asked. In the hall, `left` and `right` are the foyer's walls and `back` is the far end.
+- `"place"`: `back`, `left`, `right`, `front` or `centre`, as seen on walking in. For a wall widget it names the wall; for a floor widget or a thing on a table, the part of the floor. Widgets that name a place choose first; the rest take the best slots left, in order. A room grows until each can have what it asked. In the hall, `left` and `right` are the foyer's walls and `back` is the far end.
 - `"size"`: `large` or `small`, for the types that have two sizes (`painting`, `board`, `chart`, `sign`). A large widget takes two faces side by side, 4 m of wall.
 
 When a widget can't go where it asked, it goes where there's room, and the map's notes say so.
+
+### Tables
+
+Some widgets sit on a table: `documents` today, and more to come. A level lists them like any other widget, and the game puts tables in the room for them: in the level's order, those that asked for the same `place` together, three to a table. A table takes a floor cell, faces the door, and the room grows for tables as it does for walls. The hall has no floor for one.
 
 ### Style
 
@@ -156,7 +160,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `sign` | wall, two sizes | `text`, `look` (`plaque`, `banner`, `chalk`, `neon`), `colour`, `detail` (Markdown) | Words on the wall, set as large as fit: a painted board, a cloth on a rod, a slate, or a light. A line break in `text` is a line break on the sign. `colour` is a `#rrggbb` for the board, cloth or slate, or for a neon's light. Using it opens `detail`. See "Words in the room". |
 | `note` | wall | `text` (Markdown) or `file` (a path), `title` | A sheet of paper. Prepared, or bound to a file. A note with `text` shows the start of it on the paper. |
 | `board` | wall, large by default | `title`, `pins`, `results` | A bulletin board: post-its, todos and photos on cork. See below. |
-| `documents` | floor | `folder` (every text file in it, newest first) and/or `files: [{ file, title }]`, `limit` (default 12) | A desk with the papers on it; the stacks grow with the count. Bound. |
+| `documents` | table | `folder` (every text file in it, newest first) and/or `files: [{ file, title }]`, `limit` (default 12) | Papers on a table; the pile grows with the count. Bound. |
 | `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | A plain checklist, its first six lines written on the sheet. Prepared. |
 | `chalkboard` | wall | `conversation` (an id) | A slate showing a conversation's last 30 messages, live. |
 | `easel` | floor | `path`, `title` | An easel standing for a file the game doesn't draw, such as an HTML page: it links out to it in Cabane. Was `page`, which still reads. |
@@ -189,7 +193,7 @@ Anything else is a crate on the floor. Using it shows what the file said, so a l
 
 ### Attention
 
-Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map lists it, a click away. Some widgets raise it by themselves: a mailbox with mail, and a board with a pin that's `urgent` or due within two days.
+Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map (`M`) lists it first, with the why: a click there stands the player in front of it. Some widgets raise it by themselves: a mailbox with mail, and a board with a pin that's `urgent` or due within two days.
 
 This is the daily walk: follow the lanterns. If everything is flagged, nothing is.
 

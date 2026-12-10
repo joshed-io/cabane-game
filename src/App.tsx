@@ -4,7 +4,8 @@ import { CabaneSource, HttpError, fetchServerConfig, listWorkspaces, type Server
 import { DemoSource } from './source/demo';
 import type { Source, WorkspaceInfo } from './source/types';
 import { defaultSettings, forgetToken, loadSettings, loadToken, saveSettings, saveToken, type Settings } from './settings';
-import { fingerprint, levelStamp, loadWorld } from './world/load';
+import { showroomLevel } from './widgets/showroom';
+import { DEFAULTS, fingerprint, levelStamp, loadWorld } from './world/load';
 import type { World } from './world/schema';
 
 /**
@@ -46,6 +47,17 @@ export function App() {
     }
   }, []);
 
+  // The widget library: one room per widget, built from the widget folders, on the demo's files. No token.
+  const enterLibrary = useCallback(async () => {
+    setPhase({ name: 'loading', label: 'Opening the widget library…' });
+    try {
+      const source = (await DemoSource.load()).withFiles('Widget library', { [DEFAULTS.worldPath]: showroomLevel() });
+      setPhase({ name: 'playing', source, world: await loadWorld(source), refresh: false });
+    } catch (e) {
+      setPhase({ name: 'setup', error: explain(e) });
+    }
+  }, []);
+
   const enter = useCallback(async (workspace: WorkspaceInfo, token: string | null, s: Settings) => {
     setPhase({ name: 'loading', label: `Reading ${workspace.name}…` });
     try {
@@ -63,8 +75,9 @@ export function App() {
     (async () => {
       const p = params.current;
       // A demo link walks straight in, and the server is still asked: leaving the demo lands on the start screen.
-      const demo = p.has('demo');
-      if (demo) void enterDemo();
+      const demo = p.has('demo') || p.has('library');
+      if (p.has('library')) void enterLibrary();
+      else if (demo) void enterDemo();
       let cfg: ServerConfig | null = null;
       try {
         cfg = await fetchServerConfig();
@@ -90,7 +103,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [enter, enterDemo]);
+  }, [enter, enterDemo, enterLibrary]);
 
   // While playing a real Cabane: watch the level files, and redraw when the world they describe has changed.
   const playing = phase.name === 'playing' ? phase : null;
@@ -157,6 +170,7 @@ export function App() {
       settings={settings}
       error={phase.error}
       onDemo={enterDemo}
+      onLibrary={enterLibrary}
       onPicture={(pixels) => {
         // Kept at once, so the demo is drawn this way too.
         const next = { ...settings, pixels, pixelsChosen: true };
@@ -178,6 +192,7 @@ function Setup({
   settings,
   error,
   onDemo,
+  onLibrary,
   onPicture,
   onEnter,
 }: {
@@ -185,6 +200,7 @@ function Setup({
   settings: Settings;
   error?: string;
   onDemo: () => void;
+  onLibrary: () => void;
   onPicture: (pixels: PixelMode) => void;
   onEnter: (workspace: WorkspaceInfo, token: string | null, settings: Settings) => void;
 }) {
@@ -292,6 +308,12 @@ function Setup({
           <h2>Or look around first</h2>
           <p className="muted">A small made-up workspace with one of everything the game can draw. No token, nothing saved.</p>
           <button onClick={onDemo}>Walk the demo cabin</button>
+        </section>
+
+        <section>
+          <h2>Widget library</h2>
+          <p className="muted">Every widget a level can use, one room each: the widget, its name, and a card with its fields and a sample to copy. No token.</p>
+          <button onClick={onLibrary}>Open the widget library</button>
         </section>
 
         <section>

@@ -81,7 +81,7 @@ console.log(`${world.name}: ${world.rooms.length} ${world.rooms.length === 1 ? '
 console.log(ascii(layout));
 const describe = (zone: number) => {
   for (const p of layout.placements.filter((x) => x.zone === zone)) {
-    const where = p.mount === 'floor' ? 'floor' : zone === 0 ? 'wall' : `${wallOf(layout, p)} wall`;
+    const where = p.mount === 'floor' ? 'floor' : p.mount === 'table' ? 'on a table' : zone === 0 ? 'wall' : `${wallOf(layout, p)} wall`;
     const wide = p.span === 2 ? ', two faces wide' : '';
     const crate = p.widget.type === 'unknown' ? `  <- a crate: the game can't read this "${String(p.widget.originalType)}"` : '';
     const flag = attentionOf(p.widget);

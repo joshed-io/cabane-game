@@ -81,7 +81,9 @@ a { color: var(--gold); }
 .panel-body { padding: 16px 20px 20px; overflow-y: auto; display: grid; gap: 12px; align-content: start; }
 .panel-body > p, .panel-body h3 { margin: 0; }
 .panel-body pre { margin: 0; padding: 12px; background: #15100c; overflow: auto; font-size: 14px; }
-.panel.map canvas { max-width: 100%; height: auto; cursor: pointer; image-rendering: pixelated; border: 2px solid var(--edge); justify-self: center; }
+.panel.map canvas { max-width: 100%; height: auto; cursor: pointer; border: 2px solid var(--edge); justify-self: center; }
+.panel.map .attention h3 { margin: 0 0 0.4rem; font-size: 0.95rem; color: #ff8a5c; }
+.panel.map .attention .row-title::before { content: '◆ '; color: #ff8a5c; }
 .out { justify-self: start; font-size: 14px; }
 .back { justify-self: start; font-size: 14px; }
 .summary summary { cursor: pointer; color: var(--dim); }
@@ -189,3 +191,6 @@ a { color: var(--gold); }
 /* ---- said when the level changes under the player ---- */
 .toast { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; background: rgba(13,10,8,.8); border: 1px solid var(--gold); padding: 4px 14px; animation: toast 5s ease both; }
 @keyframes toast { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+.md pre { position: relative; }
+.md pre > button.copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 0.75rem; }

@@ -25,6 +25,9 @@ const HALL_W = 2;
 /** How high on a wall a widget's centre hangs. */
 const HANG_Y = 1.55;
 
+/** A table: how many things fit on its top, how far apart, how high its top is, and how much floor it blocks. */
+export const TABLE = { places: 3, pitch: 0.48, top: 0.76, w: 1.5, d: 0.8, radius: 0.8 } as const;
+
 const MAX_W = 12;
 const MAX_D = 8;
 const MIN_FOYER = 3;
@@ -36,7 +39,8 @@ export type Placement = {
   widget: Widget;
   /** Zone the widget is in: a room's index + 1, or 0 for the hall. */
   zone: number;
-  mount: 'wall' | 'floor';
+  /** On a wall, on the floor, or on a table's top (then `y` is the top's height). */
+  mount: 'wall' | 'floor' | 'table';
   x: number;
   y: number;
   z: number;
@@ -78,6 +82,9 @@ export type RoomPlan = {
 
 export type Obstacle = { x: number; z: number; r: number };
 
+/** A table the game put in a room for the things that sit on one. Its front faces the door, like anything on the floor. */
+export type Table = { key: string; zone: number; x: number; z: number; rotY: number; places: number };
+
 export type Layout = {
   cols: number;
   rows: number;
@@ -90,6 +97,8 @@ export type Layout = {
   plans: RoomPlan[];
   placements: Placement[];
   props: Prop[];
+  /** Tables, with the things on them among `placements`. */
+  tables: Table[];
   obstacles: Obstacle[];
   /** How each zone looks: `styles[0]` is the hall's, `styles[n]` the room `plans[n - 1]`'s. */
   styles: Style[];
@@ -265,7 +274,31 @@ const KIND: Record<KindName, Kind> = {
   },
 };
 
-type RoomResult = { placements: Placement[]; props: Prop[]; obstacles: Obstacle[]; dropped: Widget[]; lostDecor: number; moved: Widget[]; spilled: number };
+type RoomResult = { placements: Placement[]; props: Prop[]; tables: Table[]; obstacles: Obstacle[]; dropped: Widget[]; lostDecor: number; moved: Widget[]; spilled: number };
+
+type TableGroup = { key: string; place?: Place; members: Widget[]; spot?: { x: number; z: number } | null };
+
+/**
+ * Things that sit on a table, grouped onto tables: in the level's order, those
+ * that asked for the same place together, up to a table's places each.
+ */
+function groupOntoTables(roomId: string, widgets: Widget[]): Map<string, TableGroup> {
+  const groupOf = new Map<string, TableGroup>();
+  const filling = new Map<string, TableGroup>();
+  let n = 0;
+  for (const w of widgets) {
+    if (specOf(w.type).mount !== 'table') continue;
+    const k = w.place ?? '';
+    let g = filling.get(k);
+    if (!g || g.members.length >= TABLE.places) {
+      g = { key: `${roomId}/table-${n++}`, place: w.place, members: [] };
+      filling.set(k, g);
+    }
+    g.members.push(w);
+    groupOf.set(w.id, g);
+  }
+  return groupOf;
+}
 
 /** Everything a room holds, placed in a room of one shape at one position. */
 function furnish(room: Room, f: Frame, zone: number): RoomResult {
@@ -313,9 +346,27 @@ function furnish(room: Room, f: Frame, zone: number): RoomResult {
   /** Something on the floor turns to face the door. */
   const facing = north ? 0 : Math.PI;
 
-  const out: RoomResult = { placements: [], props: [], obstacles: [], dropped: [], lostDecor: 0, moved: [], spilled: 0 };
+  const out: RoomResult = { placements: [], props: [], tables: [], obstacles: [], dropped: [], lostDecor: 0, moved: [], spilled: 0 };
+  const tables = groupOntoTables(room.id, room.widgets);
   const put = (widget: Widget): void => {
-    if (specOf(widget.type).mount === 'wall') {
+    const mount = specOf(widget.type).mount;
+    if (mount === 'table') {
+      // The first thing of a table to be placed puts the table on a floor cell; the rest take their places on its top.
+      const g = tables.get(widget.id)!;
+      if (g.spot === undefined) {
+        g.spot = takeCell(g.place);
+        if (g.spot) {
+          out.tables.push({ key: g.key, zone, ...g.spot, rotY: facing, places: g.members.length });
+          out.obstacles.push({ ...g.spot, r: TABLE.radius });
+        }
+      }
+      if (!g.spot) return void out.dropped.push(widget);
+      // Along the table, left to right as seen from the door, centred on it.
+      const off = (g.members.indexOf(widget) - (g.members.length - 1) / 2) * TABLE.pitch;
+      out.placements.push({ widget, zone, mount: 'table', x: g.spot.x + Math.cos(facing) * off, y: TABLE.top, z: g.spot.z - Math.sin(facing) * off, rotY: facing, span: 1 });
+      return;
+    }
+    if (mount === 'wall') {
       const pick = walls.take(spanOf(widget), widget.place);
       if (!pick) return void out.dropped.push(widget);
       if (pick.moved) out.moved.push(widget);
@@ -498,6 +549,7 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
   const plans: RoomPlan[] = [];
   const placements: Placement[] = [];
   const props: Prop[] = [];
+  const tables: Table[] = [];
   const obstacles: Obstacle[] = [];
   const dropped: Widget[] = [];
   const notes: string[] = [];
@@ -530,6 +582,7 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
     const r = furnish(s.room, { ...shape, x0: s.x0, z0, doorU: doorU(shape) }, z);
     placements.push(...r.placements);
     props.push(...r.props);
+    tables.push(...r.tables);
     obstacles.push(...r.obstacles);
     dropped.push(...r.dropped);
     for (const w of r.moved) notes.push(`"${w.label}" in "${s.room.name}" couldn't go where it asked (${[w.place, spanOf(w) === 2 ? 'two faces wide' : ''].filter(Boolean).join(', ')}), so it went where there was room.`);
@@ -540,7 +593,7 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
   const hall = placeHall(hallWidgets, foyer, hallRow, hallLen);
   placements.push(...hall.placements);
   dropped.push(...hall.dropped);
-  for (const w of hall.dropped) notes.push(`"${w.label}" has no place in the hall: ${specOf(w.type).mount === 'floor' ? 'the hall only has walls to hang things on' : 'its walls are full'}.`);
+  for (const w of hall.dropped) notes.push(`"${w.label}" has no place in the hall: ${specOf(w.type).mount !== 'wall' ? 'the hall only has walls to hang things on' : 'its walls are full'}.`);
 
   return {
     cols,
@@ -551,6 +604,7 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
     plans,
     placements,
     props,
+    tables,
     obstacles,
     styles: [world.hallStyle, ...plans.map((p) => p.room.style)],
     // Just inside the west end of the hall, looking down it (east is -yaw: forward is -z at yaw 0).

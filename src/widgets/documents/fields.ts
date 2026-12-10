@@ -12,12 +12,11 @@ export type DocumentsBody = {
 
 export default defineWidget<DocumentsBody>({
   type: 'documents',
-  mount: 'floor',
-  radius: 0.75,
+  mount: 'table',
   label: 'Documents',
   verb: 'Go through',
-  top: 1.2,
-  about: 'Papers to read one by one: the text files in a folder, newest first, and any listed. The stacks grow with the count.',
+  top: 0.32,
+  about: 'Papers on a table, read one by one: the text files in a folder, newest first, and any listed. The pile grows with the count.',
   fields: {
     title: 'The pile’s name.',
     folder: 'A workspace folder: every text file in it.',
