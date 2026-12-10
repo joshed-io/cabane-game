@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { go, here, leave, resolveGame, type Place } from './address';
 import { explain, fetchServerConfig, listGames, me, type GameRecord, type ServerConfig, type User } from './account/api';
 import { startFrom, useSaving } from './account/resume';
 import { Games, PICTURES, SignIn } from './account/Start';
@@ -28,14 +29,6 @@ function pixelsFrom(asked: string | null, kept: unknown): PixelMode {
   return isPixelMode(asked) ? asked : isPixelMode(kept) ? kept : defaultSettings.pixels;
 }
 
-/** Puts `?game=` in the address while a game is played, so a reload walks back in. */
-function addressFor(game: GameRecord | null): void {
-  const url = new URL(window.location.href);
-  if (game) url.searchParams.set('game', game.id);
-  else url.searchParams.delete('game');
-  window.history.replaceState(null, '', url);
-}
-
 export function App() {
   const [phase, setPhase] = useState<Phase>({ name: 'setup' });
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -43,59 +36,125 @@ export function App() {
   const [config, setConfig] = useState<ServerConfig | null | undefined>(undefined);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [games, setGames] = useState<GameRecord[] | null>(null);
+  // The place on screen, as the address says it. On the start screen it says which form is open.
+  const [place, setPlace] = useState<Place>(here);
+  // A game link that can't be followed yet (signed out) or at all (not this account's), in words.
+  const [notice, setNotice] = useState<string | null>(null);
   const params = useRef(new URLSearchParams(window.location.search));
+  const userRef = useRef(user);
+  userRef.current = user;
+  const playingGame = useRef(false);
+  const saveRef = useRef<() => void>(() => {});
+  // Each move bumps this; a load that finishes after a later move is dropped.
+  const seq = useRef(0);
 
-  const enterDemo = useCallback(async () => {
-    setPhase({ name: 'loading', label: 'Opening the demo cabin…' });
+  /** Shows a start-screen place and writes it. */
+  const show = useCallback((p: Place, how: 'replace' | 'leave' = 'replace') => {
+    seq.current++;
+    setPlace(p);
+    setPhase((ph) => (ph.name === 'setup' ? ph : { name: 'setup' }));
+    if (how === 'leave') leave();
+    else go(p);
+  }, []);
+
+  /** Loads a place one walks into, then shows it and writes it; a failure lands on the start screen and says why. */
+  const walkInto = useCallback(async (p: Place, label: string, open: () => Promise<Playing>, how: 'push' | 'replace') => {
+    const mine = ++seq.current;
+    setNotice(null);
+    setPhase({ name: 'loading', label });
     try {
-      const source = await DemoSource.load();
-      setPhase({ name: 'playing', source, world: await loadWorld(source), game: null });
+      const next = await open();
+      if (mine !== seq.current) return;
+      playingGame.current = !!next.game;
+      setPlace(p);
+      go(p, how);
+      setPhase(next);
     } catch (e) {
+      if (mine !== seq.current) return;
+      setPlace({ at: 'start' });
+      go({ at: 'start' });
       setPhase({ name: 'setup', error: explain(e) });
     }
   }, []);
 
-  // The widget library: one room per widget, built from the widget folders, on the demo's files. No account.
-  const enterLibrary = useCallback(async () => {
-    setPhase({ name: 'loading', label: 'Opening the widget library…' });
+  const refreshGames = useCallback(async (): Promise<GameRecord[] | null> => {
     try {
-      const source = (await DemoSource.load()).withFiles('Widget library', { [DEFAULTS.worldPath]: showroomLevel() });
-      setPhase({ name: 'playing', source, world: await loadWorld(source), game: null });
+      const all = await listGames();
+      setGames(all);
+      return all;
     } catch (e) {
       setPhase({ name: 'setup', error: explain(e) });
+      return null;
     }
   }, []);
 
-  const enter = useCallback(async (game: GameRecord) => {
-    setPhase({ name: 'loading', label: `Reading ${game.workspace.name}…` });
-    try {
-      const source = new CabaneSource(game.workspace, game.id);
-      const world = await loadWorld(source, { worldPath: game.levelPath });
-      addressFor(game);
-      setPhase({ name: 'playing', source, world, game });
-    } catch (e) {
-      setPhase({ name: 'setup', error: explain(e) });
-    }
-  }, []);
+  /**
+   * Goes to a place: the one move every button, reload and Back goes through.
+   * `push` when walking in from the start screen; `leave` when leaving to it.
+   */
+  const navigate = useCallback(
+    async (p: Place, how: 'push' | 'replace' | 'leave' = 'replace') => {
+      // Leaving a game keeps where it was left. The player is still standing there now.
+      if (playingGame.current) {
+        saveRef.current();
+        playingGame.current = false;
+        void refreshGames();
+      }
+      if (p.at === 'demo') {
+        return walkInto(p, 'Opening the demo cabin…', async () => {
+          const source = await DemoSource.load();
+          return { name: 'playing', source, world: await loadWorld(source), game: null };
+        }, how === 'push' ? 'push' : 'replace');
+      }
+      // The widget library: one room per widget, built from the widget folders, on the demo's files. No account.
+      if (p.at === 'library') {
+        return walkInto(p, 'Opening the widget library…', async () => {
+          const source = (await DemoSource.load()).withFiles('Widget library', { [DEFAULTS.worldPath]: showroomLevel() });
+          return { name: 'playing', source, world: await loadWorld(source), game: null };
+        }, how === 'push' ? 'push' : 'replace');
+      }
+      const mine = ++seq.current;
+      if (p.at === 'game' || p.at === 'settings') {
+        const who = userRef.current;
+        // The list is read again, so a game entered with Forward opens where it was just left.
+        const all = who ? await refreshGames() : [];
+        if (mine !== seq.current || !all) return;
+        const found = resolveGame(p.id, who ?? null, all);
+        if (!found.ok) {
+          // The address keeps the link, so signing in with the right account follows it.
+          setNotice(found.message);
+          setPlace(p);
+          go(p);
+          setPhase((ph) => (ph.name === 'setup' && !ph.error ? ph : { name: 'setup' }));
+          return;
+        }
+        setNotice(null);
+        if (p.at === 'settings') return show(p);
+        const g = found.game;
+        return walkInto(p, `Reading ${g.workspace.name}…`, async () => {
+          const source = new CabaneSource(g.workspace, g.id);
+          return { name: 'playing', source, world: await loadWorld(source, { worldPath: g.levelPath }), game: g };
+        }, how === 'push' ? 'push' : 'replace');
+      }
+      const back = how === 'leave' ? 'leave' : 'replace';
+      // Making an account is for the signed out; signed in, that link is the start screen.
+      if (p.at === 'signup' && userRef.current) return show({ at: 'start' }, back);
+      // A new game needs an account: signed out, the form opens once signed in.
+      setNotice(p.at === 'new' && userRef.current === null ? 'Sign in, and the form for a new game opens.' : null);
+      show(p, back);
+    },
+    [refreshGames, show, walkInto],
+  );
 
-  const refreshGames = useCallback(async () => {
-    try {
-      setGames(await listGames());
-    } catch (e) {
-      setPhase({ name: 'setup', error: explain(e) });
-    }
-  }, []);
-
-  // On load: learn what the server offers and who is signed in, then follow the address if it says where to go.
+  // On load: learn what the server offers and who is signed in, then follow the address.
   useEffect(() => {
     forgetOldToken();
     let alive = true;
     (async () => {
-      const p = params.current;
-      // A demo link walks straight in, and the server is still asked: leaving the demo lands on the start screen.
-      const demo = p.has('demo') || p.has('library');
-      if (p.has('library')) void enterLibrary();
-      else if (demo) void enterDemo();
+      const asked = here();
+      // The demo and the library walk straight in; the server is still asked, so leaving lands on a working start screen.
+      if (asked.at === 'demo' || asked.at === 'library') void navigate(asked);
+      else if (asked.at === 'game') setPhase({ name: 'loading', label: 'Opening your game…' });
       let cfg: ServerConfig | null = null;
       try {
         cfg = await fetchServerConfig();
@@ -104,25 +163,32 @@ export function App() {
       }
       if (!alive) return;
       setConfig(cfg);
-      if (!cfg?.accounts) return setUser(null);
-      try {
-        const who = await me();
-        if (!alive) return;
-        setUser(who);
-        if (!who) return;
-        const all = await listGames();
-        if (!alive) return;
-        setGames(all);
-        const asked = all.find((g) => g.id === p.get('game'));
-        if (asked && !demo) await enter(asked);
-      } catch (e) {
-        if (alive) setPhase({ name: 'setup', error: explain(e) });
+      let who: User | null = null;
+      if (cfg?.accounts) {
+        try {
+          who = await me();
+        } catch (e) {
+          if (alive) setPhase({ name: 'setup', error: explain(e) });
+          return;
+        }
       }
+      if (!alive) return;
+      userRef.current = who;
+      setUser(who);
+      if (asked.at !== 'demo' && asked.at !== 'library') await navigate(asked);
+      else if (who) void refreshGames();
     })();
     return () => {
       alive = false;
     };
-  }, [enter, enterDemo, enterLibrary]);
+  }, [navigate, refreshGames]);
+
+  // Back and Forward: the address changed under the page, so go where it says now, writing nothing new.
+  useEffect(() => {
+    const moved = () => void navigate(here());
+    window.addEventListener('popstate', moved);
+    return () => window.removeEventListener('popstate', moved);
+  }, [navigate]);
 
   // While playing a real Cabane: watch the level files, and redraw when the world they describe has changed.
   const playing = phase.name === 'playing' ? phase : null;
@@ -174,6 +240,7 @@ export function App() {
   // While playing a game of one's own: keep where it was left.
   const chosenPixels = playing?.game ? (playing.game.state?.pixels ?? settings.pixels) : undefined;
   const saveNow = useSaving(playing?.game?.id ?? null, playing?.world ?? null, chosenPixels, playing?.game?.state ?? null);
+  saveRef.current = saveNow;
 
   if (phase.name === 'playing') {
     const { game } = phase;
@@ -184,12 +251,7 @@ export function App() {
         pixels={pixelsFrom(params.current.get('pixels'), game ? chosenPixels : settings.pixels)}
         steady={params.current.has('steady')}
         start={startFrom(game?.state ?? null)}
-        onExit={() => {
-          saveNow();
-          addressFor(null);
-          setPhase({ name: 'setup' });
-          if (game) void refreshGames();
-        }}
+        onExit={() => void navigate({ at: 'start' }, 'leave')}
       />
     );
   }
@@ -211,6 +273,14 @@ export function App() {
 
         <section>
           <h2>Your games</h2>
+          {notice && (
+            <div className="notice">
+              <p className="error">{notice}</p>
+              <button className="link" onClick={() => void navigate({ at: 'start' })}>
+                {user ? 'Back to my games' : 'Never mind'}
+              </button>
+            </div>
+          )}
           {config === undefined && <p className="muted">Looking for the game's server…</p>}
           {config === null && <p className="error">The game's server isn't answering, so only the demo is available.</p>}
           {config && !config.accounts && <p className="error">Accounts aren't available on this server, so only the demo is.</p>}
@@ -220,11 +290,15 @@ export function App() {
                 Sign in to walk your own workspaces. Each game is one workspace and one Cabane token, kept with your account and picked up where you left it, on any device.
               </p>
               <SignIn
+                mode={place.at === 'signup' ? 'signup' : 'signin'}
+                onMode={(m) => show(m === 'signup' ? { at: 'signup' } : { at: 'start' })}
                 onSignedIn={(who) => {
+                  userRef.current = who;
                   setUser(who);
                   setGames(null);
                   setPhase({ name: 'setup' });
-                  void refreshGames();
+                  // A link that waited for signing in is followed now; the sign-up form gives way to the start screen.
+                  void navigate(place.at === 'signup' ? { at: 'start' } : here());
                 }}
               />
             </>
@@ -235,12 +309,18 @@ export function App() {
               user={user}
               games={games}
               pixels={settings.pixels}
-              onContinue={(g) => void enter(g)}
+              editing={place.at === 'settings' ? place.id : null}
+              adding={place.at === 'new'}
+              onEdit={(id) => show(id ? { at: 'settings', id } : { at: 'start' })}
+              onAdding={(on) => show(on ? { at: 'new' } : { at: 'start' })}
+              onContinue={(g) => void navigate({ at: 'game', id: g.id }, 'push')}
               onChanged={() => void refreshGames()}
               onSignedOut={() => {
+                userRef.current = null;
                 setUser(null);
                 setGames(null);
-                setPhase({ name: 'setup' });
+                // A link to a game stays, to be followed by whoever signs in next.
+                void navigate(place.at === 'game' || place.at === 'settings' ? place : { at: 'start' });
               }}
             />
           )}
@@ -250,13 +330,13 @@ export function App() {
         <section>
           <h2>Or look around first</h2>
           <p className="muted">A small made-up workspace with one of everything the game can draw. No account, nothing saved.</p>
-          <button onClick={() => void enterDemo()}>Walk the demo cabin</button>
+          <button onClick={() => void navigate({ at: 'demo' }, 'push')}>Walk the demo cabin</button>
         </section>
 
         <section>
           <h2>Widget library</h2>
           <p className="muted">Every widget a level can use, one room each: the widget, its name, and a card with its fields and a sample to copy. No account.</p>
-          <button onClick={() => void enterLibrary()}>Open the widget library</button>
+          <button onClick={() => void navigate({ at: 'library' }, 'push')}>Open the widget library</button>
         </section>
 
         <section>

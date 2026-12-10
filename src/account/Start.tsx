@@ -69,8 +69,9 @@ function LevelStatus({ checked, path, workspace }: { checked: Checked | null; pa
   return <p className="muted small">A level is there.</p>;
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+/** `mode` is the address's: the start screen signs in, `?signup` makes an account. */
+export function SignIn({ mode, onMode, onSignedIn }: { mode: 'signin' | 'signup'; onMode: (mode: 'signin' | 'signup') => void; onSignedIn: (user: User) => void }) {
+  const setMode = onMode;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -144,6 +145,10 @@ export function Games({
   user,
   games,
   pixels,
+  editing,
+  adding,
+  onEdit: setEditing,
+  onAdding: setAdding,
   onContinue,
   onChanged,
   onSignedOut,
@@ -152,12 +157,15 @@ export function Games({
   user: User;
   games: GameRecord[] | null;
   pixels: PixelMode;
+  /** Which game's settings are open, and whether the new-game form is: both are in the address (address.ts). */
+  editing: string | null;
+  adding: boolean;
+  onEdit: (id: string | null) => void;
+  onAdding: (on: boolean) => void;
   onContinue: (game: GameRecord) => void;
   onChanged: () => void;
   onSignedOut: () => void;
 }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   return (
     <>
       <p className="muted">

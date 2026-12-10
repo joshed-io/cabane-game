@@ -6,14 +6,15 @@
 // database, signs up, makes a game, walks in with a headless browser, then
 // edits the level on disk and waits for the running game to redraw. It also
 // checks that an image reaches a wall through `files.download`, that leaving
-// and continuing puts the player back where they stood, and that the browser
-// holds no token.
+// and continuing puts the player back where they stood, that the browser
+// holds no token, and that the address (src/address.ts) brings a reload, Back
+// and Forward, and a link back to the same place.
 //
 //   pnpm build && node scripts/reload-check.mjs
 //
 // Needs Playwright (`PLAYWRIGHT_MODULE` names its entry when it isn't a dependency).
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, pbkdf2Sync } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -120,7 +121,11 @@ try {
   // An account and a game, made through the server as the start screen would.
   const base = `http://127.0.0.1:${GAME_PORT}`;
   await page.goto(base);
-  const signup = await page.request.post(`${base}/api/signup`, { data: { email: 'check@example.com', password: 'c'.repeat(43) }, headers: { origin: base } });
+  // The key the browser would derive from this password (src/account/password.ts), so the sign-in form works later.
+  const EMAIL = 'check@example.com';
+  const PASSWORD = 'a password for the check';
+  const derived = pbkdf2Sync(PASSWORD, `walkable-cabane/v1/${EMAIL}`, 600_000, 32, 'sha256').toString('base64url');
+  const signup = await page.request.post(`${base}/api/signup`, { data: { email: EMAIL, password: derived }, headers: { origin: base } });
   check(signup.status() === 201, `signs up (${signup.status()})`);
   const made = await page.request.post(`${base}/api/games`, { data: { name: 'Stand-in', workspaceId: WS, levelPath: '/game/world.json', token: 'standin' }, headers: { origin: base } });
   const gameId = (await made.json()).game?.id;
@@ -172,9 +177,50 @@ try {
   const back = (await wc('state')).player;
   check(Math.hypot(back.x - stood.x, back.z - stood.z) < 0.05 && Math.abs(back.yaw - stood.yaw) < 0.05, 'Continue puts the player back where they stood, facing the same way');
 
-  // A game whose level isn't there, made from the start screen: said before saving, saved anyway, and said again in the cabin.
+  // The address: one place at a time, and a reload, Back and Forward come back to it.
+  const query = () => new URL(page.url()).search;
+  const inGame = () => page.waitForFunction(() => window.__wc && JSON.stringify(window.__wc.rooms()).includes('wall'), null, { timeout: 60_000 }).then(() => true, () => false);
+  const onStart = (name = 'Continue') => page.getByRole('button', { name }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  check(query() === `?pixels=retro&game=${gameId}`, `Continue writes the game, and only the game (${query()})`);
+  await page.reload();
+  check(await inGame(), 'a reload inside the game lands in the game');
+  await page.goBack();
+  check((await onStart()) && query() === '?pixels=retro', `Back from the game is the start screen, with a clean address (${query()})`);
+  await page.goForward();
+  check(await inGame(), 'Forward walks into the game again');
+  await page.goto(`${base}/?library=&game=${gameId}`);
+  check((await inGame()) && query() === `?game=${gameId}`, `the address Josh reloaded on opens his game, not the library (${query()})`);
   await page.getByRole('button', { name: 'Leave' }).click();
+  check((await onStart()) && query() === '', `Leave clears the address (${query() || 'empty'})`);
+  await page.getByRole('button', { name: 'Open the widget library' }).click();
+  await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
+  check(query() === '?library', `the library has its address (${query()})`);
+  await page.reload();
+  await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
+  check(!JSON.stringify(await wc('rooms')).includes('wall') && query() === '?library', 'a reload in the library stays in the library');
+  await page.getByRole('button', { name: 'Leave' }).click();
+  check((await onStart()) && query() === '', `leaving the library clears the address (${query() || 'empty'})`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  check(query() === `?settings=${gameId}`, `a game's settings have an address (${query()})`);
+  await page.reload();
+  check(await page.getByText('Replace the token').waitFor({ timeout: 20_000 }).then(() => true, () => false), "a reload keeps the game's settings open");
+  await page.goto(`${base}/?game=not-a-game-of-mine`);
+  check(await page.getByText("isn't in the account you're signed in with").waitFor({ timeout: 20_000 }).then(() => true, () => false), 'an unknown game is refused in words');
+  check(!(await page.evaluate(() => !!window.__wc)), 'and nothing else is opened in its place');
+  // Signed out, a game link asks for sign-in, then opens the game.
+  await page.context().clearCookies();
+  await page.goto(`${base}/?game=${gameId}`);
+  check(await page.getByText('This link is to a game. Sign in').waitFor({ timeout: 20_000 }).then(() => true, () => false), 'signed out, a game link asks to sign in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  check(await inGame(), 'and signing in opens the game');
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await onStart();
+
+  // A game whose level isn't there, made from the start screen: said before saving, saved anyway, and said again in the cabin.
   await page.getByRole('button', { name: 'New game' }).click();
+  check(query() === '?new', `the new-game form has an address (${query()})`);
   await page.getByLabel('Personal access token').fill('standin');
   await page.getByRole('button', { name: 'Find its workspaces' }).click();
   await page.getByLabel('Name').last().fill('Nowhere');

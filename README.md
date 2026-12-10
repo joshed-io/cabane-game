@@ -39,7 +39,19 @@ A person has an account (an email and a password; anyone can make one). An accou
 - **Saving where you are.** A running game sends its place when it has changed, at most every 12 seconds, and again when the page is hidden or the game is left; never per frame. It's one row per game (`game_state`), replaced each time. A log of actions, when it comes, is a table of its own beside it.
 - **Storage.** The tables are in `migrations/`. On Cloudflare they live in D1; under Node, in SQLite, through the same SQL (`server/store.mjs`).
 
-`?game=<id>` in the address opens that game straight away when its owner is signed in; the address carries it while the game is played, so a reload walks back in.
+**Every screen has an address**, so a reload or a shared link lands on the same one. The address holds one place at a time, and going somewhere clears the others; `&pixels=` and `&steady` stay as they are.
+
+| Address | Screen |
+| --- | --- |
+| `/` | The start screen; signed out, the sign-in form. `?signin` reads as this too. |
+| `?signup` | The form that makes an account. Signed in, it is the start screen. |
+| `?new` | The start screen with the new-game form open (never the token typed into it). Signed out, it asks to sign in, then opens. |
+| `?settings=<id>` | The start screen with that game's settings open. |
+| `?demo` | The demo cabin. |
+| `?library` | The widget library. |
+| `?game=<id>` | Walking that game; the saved spot puts the player back where they stood. |
+
+Walking into the demo, the library or a game from the start screen is a history entry, so the browser's Back returns to the start screen and Forward walks in again; moving about inside never adds one. A game link opened signed out asks to sign in and then opens the game; a game that isn't the signed-in account's is refused in words, and nothing else opens in its place. An older address holding several places (`?library=&game=<id>`) opens the game. Panels and the map have no address: a reload in a game puts the player back in it, with nothing open. All of this is `src/address.ts`, the one place a new screen registers.
 
 ## Deploy it
 
