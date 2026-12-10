@@ -159,7 +159,10 @@ function Window({ p, style, glow, phase: sky }: Props) {
   );
 }
 
-const VIEW: Record<DecorType, (props: Props) => ReactNode> = { plant: Plant, lamp: Lamp, rug: Rug, bench: Bench, bookshelf: Bookshelf, window: Window };
+/** Drawn elsewhere: the yard's trees, hedges, flowers and rocks are one mesh with the fence (house.ts), and a lamp post is a lamp (Scene.tsx). */
+const MERGED = () => null;
+
+const VIEW: Record<DecorType, (props: Props) => ReactNode> = { plant: Plant, lamp: Lamp, rug: Rug, bench: Bench, bookshelf: Bookshelf, window: Window, tree: MERGED, hedge: MERGED, flowers: MERGED, rock: MERGED, lamppost: MERGED };
 
 export function DecorView(props: Props) {
   const View = VIEW[props.p.decor.type];

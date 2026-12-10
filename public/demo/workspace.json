@@ -221,7 +221,149 @@
           "fence": "picket",
           "roof": "shingles"
         },
-        "sky": "clock"
+        "sky": "clock",
+        "widgets": [
+          {
+            "type": "sign",
+            "id": "gate-sign",
+            "look": "plaque",
+            "text": "Demo cabin",
+            "place": "gate",
+            "detail": "A sign by the gate, on a stand the game put there. Everything out here is written under `outside` in the level."
+          },
+          {
+            "type": "note",
+            "id": "porch-note",
+            "title": "The yard",
+            "place": "porch",
+            "text": "Out here is the level's `outside`: the porch, the path, the gate, the fence and the sky are the game's; the sign, this note, the list, the chart, the painting and the quiz are the level's, and so are the trees, the hedges, the flowers and the rock.\n\nFrom out here, a room's window is lit when something in it needs you, and the lantern by the door when anything inside does."
+          },
+          {
+            "type": "list",
+            "id": "garden-jobs",
+            "title": "Garden jobs",
+            "place": "path",
+            "attention": "The bulbs go in this week",
+            "items": [
+              "Plant the bulbs",
+              {
+                "text": "Mend the gate",
+                "done": true
+              },
+              "Rake the leaves",
+              "Oil the bench"
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "rain",
+            "title": "Rain this week",
+            "unit": "mm",
+            "draw": "bars",
+            "place": "path",
+            "points": [
+              {
+                "label": "Mon",
+                "value": 4
+              },
+              {
+                "label": "Tue",
+                "value": 0
+              },
+              {
+                "label": "Wed",
+                "value": 12
+              },
+              {
+                "label": "Thu",
+                "value": 7
+              },
+              {
+                "label": "Fri",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "type": "painting",
+            "id": "view",
+            "image": "/pictures/lake-at-dawn.svg",
+            "title": "The lake, from the back",
+            "place": "back"
+          },
+          {
+            "type": "quiz",
+            "id": "trees",
+            "title": "Name that tree",
+            "place": "left",
+            "questions": [
+              {
+                "prompt": "Which tree keeps its needles all winter?",
+                "options": [
+                  "The pine",
+                  "The larch",
+                  "The oak"
+                ],
+                "answer": 0,
+                "explain": "The larch is a conifer that drops its needles in autumn."
+              }
+            ]
+          }
+        ],
+        "decor": [
+          "tree",
+          "tree",
+          {
+            "type": "tree",
+            "place": "left"
+          },
+          {
+            "type": "tree",
+            "place": "back"
+          },
+          {
+            "type": "tree",
+            "place": "right"
+          },
+          {
+            "type": "hedge",
+            "place": "front"
+          },
+          {
+            "type": "hedge",
+            "place": "front"
+          },
+          {
+            "type": "hedge",
+            "place": "right"
+          },
+          {
+            "type": "flowers",
+            "place": "front"
+          },
+          {
+            "type": "flowers",
+            "place": "front",
+            "colour": "#f2c84b"
+          },
+          {
+            "type": "flowers",
+            "place": "path"
+          },
+          "rock",
+          {
+            "type": "bench",
+            "place": "front"
+          },
+          {
+            "type": "plant",
+            "place": "porch"
+          },
+          {
+            "type": "plant",
+            "place": "porch"
+          }
+        ]
       }
     },
     "/game/gallery.json": {

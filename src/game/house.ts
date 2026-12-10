@@ -1,4 +1,4 @@
-import { CELL, DOOR_H, EAVE_H, GROUND, PORCH_H, type Layout, type Yard } from '../world/layout';
+import { CELL, DOOR_H, EAVE_H, GROUND, PORCH_H, type Layout, type Prop, type Yard } from '../world/layout';
 import { Mesher, linear, type V3 } from './mesher';
 
 // The outside of the house as geometry: the ground, the path, the porch, the
@@ -127,7 +127,119 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   for (const z of [dz0 - 0.04, dz0 + CELL + 0.04]) out.plain.box([X0 - 0.05, DOOR_H / 2, z], [0.12, DOOR_H, 0.1], trim);
 
   fence(out.plain, yard, W, D);
+
+  // Stands for what hangs outside, away from the house.
+  for (const st of yard.stands) stand(out.plain, st);
+  // The windows' frames (their panes are drawn in outside.tsx, lit or not), and the bracket of the lantern by the door.
+  for (const w of yard.windows) windowFrame(out.plain, w, trim);
+  out.plain.box([X0 - 0.1, 2.27, dz0 + CELL + 0.45], [0.2, 0.04, 0.04], linear('#1c1612'));
+  // Trees, hedges, flowers and rocks.
+  for (const p of layout.props) if (p.zone === yard.zone) yardDecor(out.plain, p);
   return out;
+}
+
+/** A point `lx` along and `lz` out from something turned `rotY`, standing at (x, z). */
+const local = (x: number, z: number, rotY: number, lx: number, lz: number): [number, number] => [x + lx * Math.cos(rotY) + lz * Math.sin(rotY), z - lx * Math.sin(rotY) + lz * Math.cos(rotY)];
+
+/** Where the lantern by the front door hangs. */
+export function doorLantern(yard: Yard): { x: number; y: number; z: number } {
+  return { x: yard.house.x0 * CELL - 0.2, y: 2.08, z: yard.door.cz * CELL + CELL + 0.45 };
+}
+
+/** Two legs, a board behind the widget, and a little roof over it. */
+function stand(m: Mesher, st: Yard['stands'][number]): void {
+  const w = st.span === 2 ? 3.8 : 1.8;
+  const wood = linear('#6e5236');
+  const dark = linear('#4e3a26');
+  const top = 1.55 + 0.8;
+  for (const lx of [-w / 2 + 0.06, w / 2 - 0.06]) {
+    const [x, z] = local(st.x, st.z, st.rotY, lx, -0.07);
+    m.box([x, top / 2, z], [0.09, top, 0.09], dark, st.rotY);
+  }
+  const [bx, bz] = local(st.x, st.z, st.rotY, 0, -0.045);
+  m.box([bx, 1.55, bz], [w, 1.5, 0.05], wood, st.rotY);
+  const [rx, rz] = local(st.x, st.z, st.rotY, 0, 0.02);
+  m.box([rx, top + 0.03, rz], [w + 0.2, 0.06, 0.32], dark, st.rotY);
+}
+
+/** A window's frame on the house's outer wall: four bars, a sill, and a cross over the pane. */
+function windowFrame(m: Mesher, w: Yard['windows'][number], trim: V3): void {
+  const W = 1.2;
+  const H = 1.4;
+  const y = 1.75;
+  const at = (lx: number, ly: number, lz: number): V3 => {
+    const [x, z] = local(w.x, w.z, w.rotY, lx, lz);
+    return [x, ly, z];
+  };
+  m.box(at(0, y + H / 2 + 0.05, 0.04), [W + 0.2, 0.1, 0.08], trim, w.rotY);
+  m.box(at(0, y - H / 2 - 0.05, 0.08), [W + 0.3, 0.08, 0.16], trim, w.rotY);
+  for (const lx of [-W / 2 - 0.05, W / 2 + 0.05]) m.box(at(lx, y, 0.04), [0.1, H, 0.08], trim, w.rotY);
+  m.box(at(0, y, 0.07), [0.05, H, 0.03], trim, w.rotY);
+  m.box(at(0, y + 0.12, 0.07), [W, 0.05, 0.03], trim, w.rotY);
+}
+
+const LEAVES = ['#3f7d4d', '#4f9160', '#2f6a3f', '#5a9a52'];
+const BLOOMS = ['#e5534b', '#f2c84b', '#f29bd2', '#ffffff', '#9b7bea', '#f08a3c'];
+
+/** A small random sequence that is the same for the same key. */
+function seq(key: string): () => number {
+  let a = 0;
+  for (let i = 0; i < key.length; i++) a = Math.imul(a ^ key.charCodeAt(i), 16777619) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Outdoor decor, built from boxes into the yard's one mesh of plain colours. */
+function yardDecor(m: Mesher, p: Prop): void {
+  const r = seq(p.key);
+  const c = p.decor.colour;
+  switch (p.decor.type) {
+    case 'tree': {
+      const conifer = r() < 0.4;
+      const leaf = (i: number) => linear(c ?? LEAVES[(i + Math.floor(r() * 4)) % LEAVES.length]!, (r() - 0.5) * 0.04);
+      const s = 0.85 + r() * 0.35;
+      if (conifer) {
+        m.box([p.x, 0.6 * s, p.z], [0.24, 1.2 * s, 0.24], linear('#5b3f27'));
+        const tiers = [2.3, 1.8, 1.3, 0.8];
+        tiers.forEach((w, i) => m.box([p.x, (1.35 + i * 0.85) * s, p.z], [w * s, 0.95 * s, w * s], leaf(i), i * 0.4 + r()));
+      } else {
+        m.box([p.x, 1.1 * s, p.z], [0.3, 2.2 * s, 0.3], linear('#6b4a2e'));
+        m.box([p.x, 2.7 * s, p.z], [2.3 * s, 1.4 * s, 2.3 * s], leaf(0), r());
+        m.box([p.x + (r() - 0.5) * 0.4, 3.55 * s, p.z + (r() - 0.5) * 0.4], [1.75 * s, 1.0 * s, 1.75 * s], leaf(1), r() * 2);
+        m.box([p.x, 4.25 * s, p.z], [1.1 * s, 0.8 * s, 1.1 * s], leaf(2), r() * 3);
+      }
+      return;
+    }
+    case 'hedge': {
+      const green = c ?? '#3f6b35';
+      m.box([p.x, 0.58, p.z], [1.9, 1.16, 0.8], linear(green), p.rotY);
+      m.box([p.x, 1.18, p.z], [1.8, 0.08, 0.7], linear(green, 0.05), p.rotY);
+      return;
+    }
+    case 'flowers': {
+      m.box([p.x, 0.05, p.z], [1.6, 0.1, 0.55], linear('#5a3f2a'), p.rotY);
+      for (let i = 0; i < 16; i++) {
+        const [x, z] = local(p.x, p.z, p.rotY, (r() - 0.5) * 1.45, (r() - 0.5) * 0.4);
+        const h = 0.22 + r() * 0.16;
+        m.box([x, 0.1 + h / 2, z], [0.035, h, 0.035], linear('#4f8a3c'));
+        m.box([x, 0.13 + h, z], [0.12, 0.09, 0.12], linear(c ?? BLOOMS[Math.floor(r() * BLOOMS.length)]!), r());
+      }
+      return;
+    }
+    case 'rock': {
+      const grey = c ?? '#8a867e';
+      m.box([p.x, 0.27, p.z], [0.95, 0.55, 0.75], linear(grey), r() * 3);
+      m.box([p.x + (r() - 0.5) * 0.3, 0.6, p.z + (r() - 0.5) * 0.3], [0.6, 0.35, 0.5], linear(grey, 0.05), r() * 3);
+      m.box([p.x + 0.5, 0.13, p.z - 0.3], [0.35, 0.26, 0.3], linear(grey, -0.05), r() * 3);
+      return;
+    }
+    default:
+      return;
+  }
 }
 
 function norm(v: V3): V3 {

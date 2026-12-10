@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CELL, cellCentre, outdoorness, zoneAt, type Layout } from '../world/layout';
 import type { SkyName } from '../world/outside';
-import { buildOutside } from './house';
+import { attentionOf, type Widget } from '../world/schema';
+import type { ResultRow } from '../widgets/kit';
+import { buildOutside, doorLantern } from './house';
 import type { Mesher } from './mesher';
 import { DAYLIGHT, SKY_BANDS, paintDome, paintHills, phaseAt, sunDirection, type Phase } from './sky';
 import { player } from './store';
 import { canvasTexture, hash, outsideTextures } from './textures';
-import { useTexture } from './parts';
+import { Marker, useTexture } from './parts';
+import { ATTENTION } from './widgets';
 
 // Outside: the yard, the house seen from it, the sky over it, and the light,
 // which follows where the player stands. Inside, the rooms are lit by their
@@ -96,6 +99,35 @@ function geometryOf(m: Mesher): THREE.BufferGeometry {
   return g;
 }
 
+/** True where the yard can be seen from: in it, or in the hall near enough the front door to see out. */
+function seesOut(layout: Layout): boolean {
+  const yard = layout.yard;
+  if (!yard) return false;
+  const zone = zoneAt(layout, player.x, player.z);
+  return zone === yard.zone || (zone === 0 && Math.hypot(player.x - yard.door.cx * CELL, player.z - cellCentre(yard.door.cz)) < 40);
+}
+
+/** What's drawn only when the yard can be seen. Its pieces are big and many: from a room, none of it is drawn. */
+export function Outdoors({ layout, children }: { layout: Layout; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (g.current) g.current.visible = seesOut(layout);
+  });
+  return <group ref={g}>{children}</group>;
+}
+
+/** What's in the rooms: not drawn from the yard, which sees none of it. */
+export function Inside({ layout, children }: { layout: Layout; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (g.current) g.current.visible = !layout.yard || zoneAt(layout, player.x, player.z) !== layout.yard.zone;
+  });
+  return <group ref={g}>{children}</group>;
+}
+
+/** Never in the way of the centre square, and never tested for it: the ground, the fence, the trees, the sky. */
+const NO_AIM = { userData: { aim: false }, raycast: () => null } as const;
+
 /** The yard and the house's outside: a few meshes, one per material. */
 export function Yard({ layout }: { layout: Layout }) {
   const yard = layout.yard!;
@@ -114,13 +146,13 @@ export function Yard({ layout }: { layout: Layout }) {
   if (!pieces) return null;
   return (
     <>
-      <mesh geometry={pieces.ground} receiveShadow>
+      <mesh geometry={pieces.ground} receiveShadow {...NO_AIM}>
         <meshLambertMaterial map={tex.ground} />
       </mesh>
-      <mesh geometry={pieces.path} receiveShadow>
+      <mesh geometry={pieces.path} receiveShadow {...NO_AIM}>
         <meshLambertMaterial map={tex.path} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
       </mesh>
-      <mesh geometry={pieces.porch} castShadow receiveShadow>
+      <mesh geometry={pieces.porch} castShadow receiveShadow {...NO_AIM}>
         <meshLambertMaterial map={tex.porch} />
       </mesh>
       <mesh geometry={pieces.walls} castShadow receiveShadow>
@@ -130,10 +162,53 @@ export function Yard({ layout }: { layout: Layout }) {
         <meshLambertMaterial map={tex.roof} side={THREE.DoubleSide} />
       </mesh>
       {pieces.plain && (
-        <mesh geometry={pieces.plain} castShadow receiveShadow>
+        <mesh geometry={pieces.plain} castShadow receiveShadow {...NO_AIM}>
           <meshLambertMaterial vertexColors />
         </mesh>
       )}
+    </>
+  );
+}
+
+/**
+ * What's flagged inside, seen from outside: each room's window on the house
+ * glows when something in the room needs attention, with a marker in front of
+ * it; and the lantern by the front door is lit when anything inside does.
+ * Otherwise a window is dark glass by day and dimly warm at night.
+ */
+export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase: Phase; glow: boolean; rowsOf: (w: Widget) => ResultRow[] }) {
+  const yard = layout.yard!;
+  const lantern = doorLantern(yard);
+  const warm = phase !== 'day';
+  // As the room lanterns do: what was dealt with in this visit puts its light out at once.
+  const flagged = (w: Widget) => attentionOf(w, rowsOf(w)) !== null;
+  const windows = yard.windows.map((w) => ({ ...w, lit: layout.plans[w.zone - 1]!.room.widgets.some(flagged) }));
+  const lanternLit = layout.placements.some((p) => p.zone !== yard.zone && flagged(p.widget));
+  return (
+    <>
+      {windows.map((w) => (
+        <group key={w.zone} position={[w.x, 0, w.z]} rotation={[0, w.rotY, 0]}>
+          <mesh position={[0, 1.75, 0.03]}>
+            <planeGeometry args={[1.2, 1.4]} />
+            {w.lit ? (
+              glow ? <meshBasicMaterial color={[2.0, 1.5, 0.6]} toneMapped={false} /> : <meshBasicMaterial color="#ffd36e" />
+            ) : warm ? (
+              <meshBasicMaterial color={phase === 'night' ? '#9c7442' : '#6e5a48'} />
+            ) : (
+              <meshLambertMaterial color="#3b4a58" />
+            )}
+          </mesh>
+          {w.lit && (
+            <group position={[0, 0, 0.7]}>
+              <Marker y={2.85} color={ATTENTION} />
+            </group>
+          )}
+        </group>
+      ))}
+      <mesh position={[lantern.x, lantern.y, lantern.z]}>
+        <boxGeometry args={[0.18, 0.26, 0.18]} />
+        {lanternLit && glow ? <meshBasicMaterial color={[2.0, 1.35, 0.3]} toneMapped={false} /> : <meshBasicMaterial color={lanternLit ? '#ffd24a' : '#3d3329'} />}
+      </mesh>
     </>
   );
 }
@@ -152,12 +227,10 @@ export function Sky({ layout, phase, now, glow }: { layout: Layout; phase: Phase
   const dome = useTexture(() => canvasTexture(1024, 512, seed, (ctx, r, w, h) => paintDome(ctx, r, w, h, phase), true, 0.5), [phase, seed]);
   const hills = useTexture(() => canvasTexture(512, 48, seed + 7, (ctx, r, w, h) => paintHills(ctx, r, w, h, phase), true), [phase, seed]);
   const dir = useMemo(() => sunDirection(phase, yard.sky, now), [phase, yard.sky, now]);
-  const door = { x: yard.door.cx * CELL, z: cellCentre(yard.door.cz) };
   useFrame(() => {
     const g = group.current;
     if (!g) return;
-    const zone = zoneAt(layout, player.x, player.z);
-    g.visible = zone === yard.zone || (zone === 0 && Math.hypot(player.x - door.x, player.z - door.z) < 40);
+    g.visible = seesOut(layout);
     g.position.set(camera.position.x, 0, camera.position.z);
     disc.current?.lookAt(camera.position);
   });
@@ -165,15 +238,15 @@ export function Sky({ layout, phase, now, glow }: { layout: Layout; phase: Phase
   const sunColour: [number, number, number] | string = glow ? (night ? [1.3, 1.35, 1.5] : phase === 'dusk' ? [2.2, 1.3, 0.6] : [2.2, 2.0, 1.6]) : night ? '#e8ecf5' : phase === 'dusk' ? '#ffc08a' : '#fff6dc';
   return (
     <group ref={group}>
-      <mesh renderOrder={-10}>
+      <mesh renderOrder={-10} {...NO_AIM}>
         <sphereGeometry args={[DOME_R, 32, 16]} />
         <meshBasicMaterial map={dome} side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
-      <mesh position={[0, 5.5, 0]}>
+      <mesh position={[0, 5.5, 0]} {...NO_AIM}>
         <cylinderGeometry args={[HILLS_R, HILLS_R, 15, 64, 1, true]} />
         <meshBasicMaterial map={hills} side={THREE.BackSide} fog={false} alphaTest={0.5} />
       </mesh>
-      <mesh ref={disc} position={[dir[0] * 83, dir[1] * 83, dir[2] * 83]} renderOrder={-8}>
+      <mesh ref={disc} position={[dir[0] * 83, dir[1] * 83, dir[2] * 83]} renderOrder={-8} {...NO_AIM}>
         <circleGeometry args={[night ? 2.2 : phase === 'dusk' ? 4.2 : 3.2, 24]} />
         <meshBasicMaterial color={sunColour} fog={false} toneMapped={false} depthWrite={false} />
       </mesh>

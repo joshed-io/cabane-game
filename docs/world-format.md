@@ -137,6 +137,8 @@ A style is a preset, or a preset with parts changed.
 | `bookshelf` | Against a wall face. | |
 | `window` | On a wall face. Its sky follows the player's own clock: day, dusk or night, or what `outside` pins. | |
 
+Trees, hedges, flowers, rocks and lamp posts go outside only: see "Decor outside".
+
 A bookshelf, a window or a bench takes a slot a widget could have had, so widgets are placed first. Decor the game doesn't know is left out, with a note.
 
 ## Outside
@@ -144,11 +146,17 @@ A bookshelf, a window or a bench takes a slot a widget could have had, so widget
 ```json
 "outside": {
   "style": { "ground": "grass", "path": "gravel", "fence": "picket", "house": "logs", "roof": "shingles", "roofColour": "#4a3326" },
-  "sky": "clock"
+  "sky": "clock",
+  "widgets": [
+    { "type": "sign", "id": "gate-sign", "text": "The cabin", "place": "gate" },
+    { "type": "board", "id": "porch-board", "place": "porch" },
+    { "type": "list", "id": "garden", "title": "Garden jobs", "items": ["Plant the bulbs"], "place": "path" }
+  ],
+  "decor": ["tree", "tree", { "type": "flowers", "place": "front" }, { "type": "hedge", "place": "left" }, "rock", { "type": "bench", "place": "front" }]
 }
 ```
 
-With `outside`, the west end of the hall is a front door, in the hall's first row, behind the player as a walk starts. Through it is a porch three cells wide, a path to a gate, and a yard round the house with a fence at its edge. The gate is closed: the yard is as far as the world goes. Round the horizon are hills, and overhead a sky. The house is seen from outside: its walls, a gable roof along the hall with a chimney, and the porch's roof on two posts. A lantern hangs under the porch roof, and lamp posts stand along the path, so the yard isn't dark at night.
+With `outside`, the west end of the hall is a front door, in the hall's first row, behind the player as a walk starts. Through it is a porch three cells wide, a path to a gate, and a yard round the house with a fence at its edge. The gate is closed: the yard is as far as the world goes. Round the horizon are hills, and overhead a sky. The house is seen from outside: its walls, a gable roof along the hall with a chimney, the porch's roof on two posts, and a window for each room. A lantern hangs under the porch roof, and lamp posts stand along the path, so the yard isn't dark at night.
 
 A level without `outside` is the cabin as it always was: no front door, nothing drawn outside.
 
@@ -156,6 +164,8 @@ A level without `outside` is the cabin as it always was: no front door, nothing 
 | --- | --- |
 | `style` | The yard's look. Every part is optional. |
 | `sky` | `clock` (default): day from 8 to 17, dusk either side, night the rest, by the player's own clock. Or `day`, `dusk`, `night` to pin it. A `window` inside shows the same sky. |
+| `widgets` | What's outside, most important first, like a room's. Any widget can stand outside. |
+| `decor` | What's only there to be seen. |
 
 | `style` field | Values |
 | --- | --- |
@@ -165,7 +175,40 @@ A level without `outside` is the cabin as it always was: no front door, nothing 
 | `house` | What the house is clad in outside: `logs`, `siding`, `brick`, `stone`, `plaster`. Default: what the hall's walls are (wallpaper and panels become siding). |
 | `roof` | `shingles` (default), `tiles`, `slate`, `tin` |
 | `groundColour`, `pathColour`, `fenceColour`, `houseColour`, `roofColour` | A `#rrggbb` for that part. |
-| `trim` | The porch's posts, the door's frame. |
+| `trim` | The porch's posts, the door's frame, the windows' frames. |
+
+### Places outside
+
+A widget's or a piece of decor's `place` outside is seen from the gate, looking at the house:
+
+| `place` | A wall widget hangs | A floor widget, a table, decor stands |
+| --- | --- | --- |
+| `porch` | On the house, beside the front door, under the porch roof. Two faces. | On the porch. |
+| `front` | On the house's front wall, either side of the porch. | On the grass between the gate and the house, beside the path first. |
+| `path` | On a stand beside the path, facing it. | Beside the path. |
+| `gate` | On a stand by the fence, either side of the gate. | By the gate. |
+| `left`, `right` | On that side of the house, then on stands along that side's fence. | On that side, out by the fence, facing the house. |
+| `back` | On the back of the house, then on stands along the back fence. | Behind the house. |
+
+`centre` is read as `front`. Without a `place`, a wall widget tries the porch, the front, the path, the gate, the sides and the back, in that order; a floor widget stands beside the path. A stand is two legs, a board and a little roof, put there by the game for what has no wall. A widget on a table gets a garden table. The yard starts 12 m deep at the front and 6 m at the sides and back, and grows, as a room does, until each widget has the place it asked for. The porch and the house's front wall are the size the house makes them: what doesn't fit there goes elsewhere, with a note.
+
+### Decor outside
+
+| `type` | Goes | `colour` sets |
+| --- | --- | --- |
+| `tree` | On the grass, out of the way: the corners of the front, the sides, the back. A broad tree or a conifer. | Its leaves. |
+| `hedge` | Inside the fence, 2 m of it. | Its leaves. |
+| `flowers` | A bed along the house (`front`, `porch`, `left`, `right`, `back`) or along the path (`path`, `gate`). | Its flowers; mixed without. |
+| `rock` | On the grass. | The stone. |
+| `lamppost` | Beside the path, or where it asks. It gives light. | |
+| `bench` | On the grass, beside the path; or on the porch. | |
+| `plant`, `lamp` | On the porch, by its posts and beside the door. | Its pot, its shade. |
+
+`rug`, `bookshelf` and `window` belong in a room and are left out of the yard, with a note. The outdoor ones are left out of a room, with a note.
+
+### What's flagged inside, seen from outside
+
+Each room has a window on its side of the house, in line with its door. It is dark glass by day and dimly warm at night, and it glows, with a turning marker in front of it, when something in the room needs attention. The lantern beside the front door is lit when anything inside does: a room, or the hall. So from the gate you see which windows are lit, and the lantern leads the way in. A flagged widget outside has its own marker, and the map lists it under **Outside**, with where in the yard it is.
 
 **The light follows where you stand.** Inside, the lamps and a warm light from everywhere, in a dark fog. Outside, the sun (or the moon) and the sky, in a fog the colour of the horizon. Crossing the front door fades one into the other. The sun casts no shadow yet.
 
@@ -331,6 +374,6 @@ Nothing in a level can stop the game. A widget with an unknown type or a missing
 
 **A kind:** an entry in `KINDS` (`schema.ts`) and in `KIND` (`src/world/layout.ts`): its sizes, its wall order, how it ranks floor cells, and in `furnish` whatever it brings.
 
-**Decor:** an entry in `DECOR` and `DECOR_MOUNT` (`schema.ts`), and a component in `src/game/decor.tsx`.
+**Decor:** an entry in `DECOR` and `DECOR_MOUNT` (`schema.ts`), and a component in `src/game/decor.tsx`. Outdoor decor is built into the yard's one mesh in `src/game/house.ts` (`yardDecor`), and placed by `furnishYard` in `layout.ts`; name it in `OUTDOOR_ONLY` if a room shouldn't have it.
 
 **A material or preset:** its name in `src/world/style.ts`, and for a material a painter in `src/game/textures.ts`. An outside material is named in `src/world/outside.ts` and painted in the same file, `outsideTextures`.

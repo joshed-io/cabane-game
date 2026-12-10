@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CELL, GROUND, isYard, type Layout } from '../world/layout';
+import { CELL, GROUND, isYard, type Layout, type Placement } from '../world/layout';
 import { Panel } from '../ui/panels';
 import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf, specOf } from '../world/schema';
@@ -15,6 +15,12 @@ export function zoneName(layout: Layout, zone: number): string {
   if (zone === 0) return 'Hall';
   if (isYard(layout, zone)) return 'Outside';
   return layout.plans[zone - 1]?.room.name ?? '';
+}
+
+/** Where a widget is, for the map's list: its room, or outside and where in the yard. */
+export function whereIs(layout: Layout, p: Placement): string {
+  const place = isYard(layout, p.zone) ? layout.yard!.placed[p.widget.id] : undefined;
+  return place ? `${zoneName(layout, p.zone)} · ${place}` : zoneName(layout, p.zone);
 }
 
 export function Hud({ onExit }: { onExit: () => void }) {
@@ -266,19 +272,28 @@ export function MapOverlay() {
           {flagged.length > 0 && (
             <section className="attention">
               <h3>Needs attention</h3>
-              <ul className="rows">
-                {flagged.map(({ p, why }) => (
-                  <li key={p.widget.id}>
-                    <button onClick={() => goTo(p)}>
-                      <span className="row-title">{p.widget.label}</span>
-                      <span className="row-meta">
-                        {zoneName(layout, p.zone)}
-                        {why ? ` · ${why}` : ''}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {[false, true].map((out) => {
+                const rows = flagged.filter(({ p }) => isYard(layout, p.zone) === out);
+                if (!rows.length) return null;
+                return (
+                  <div key={String(out)}>
+                    {out && <h3>Outside</h3>}
+                    <ul className="rows">
+                      {rows.map(({ p, why }) => (
+                        <li key={p.widget.id}>
+                          <button onClick={() => goTo(p)}>
+                            <span className="row-title">{p.widget.label}</span>
+                            <span className="row-meta">
+                              {whereIs(layout, p)}
+                              {why ? ` · ${why}` : ''}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </section>
           )}
           <canvas ref={canvas} width={layout.cols * S * dpr} height={layout.rows * S * dpr} style={{ width: layout.cols * S }} onClick={go} />

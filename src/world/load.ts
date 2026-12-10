@@ -2,8 +2,8 @@ import { readText, unwrap } from '../source/api';
 import type { OpCall, Source } from '../source/types';
 import { defOf } from '../widgets/registry';
 import { isObj, type Obj } from '../widgets/kit';
-import { WORLD_VERSION, dedupe, normalizeRoom, normalizeWidget, slugify, widgetList, type Room, type Widget, type World } from './schema';
-import { readOutside, yardPlace, type Outside, type YardPlace } from './outside';
+import { INDOOR_ONLY, WORLD_VERSION, dedupe, normalizeDecor, normalizeRoom, normalizeWidget, slugify, widgetList, type Room, type Widget, type World } from './schema';
+import { readOutside, yardPlace, type Outside, type YardDecor, type YardPlace } from './outside';
 import { resolveStyle } from './style';
 
 // Turns a level into a world.
@@ -173,9 +173,17 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     else if (asked !== undefined) warnings.push(`"${outWidgets[i]!.label}" outside asks for the place "${String(asked)}", which the yard doesn't have: it goes where there's room.`);
   });
 
+  const decor: YardDecor[] = [];
+  for (const d of out && Array.isArray(out.def.decor) ? out.def.decor : []) {
+    const made = normalizeDecor(d);
+    if (!made) warnings.push(`The yard lists decor the game doesn't have (${String(JSON.stringify(d)).slice(0, 60)}), so it was left out.`);
+    else if (INDOOR_ONLY.includes(made.type)) warnings.push(`The yard asks for a ${made.type}, which only goes in a room: it was left out.`);
+    else decor.push({ decor: { type: made.type, colour: made.colour }, place: yardPlace(isObj(d) ? d.place : undefined) });
+  }
+
   const [hall = [], outside = [], ...lists] = await hydrate(source, [hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), outWidgets, ...deduped.map((r) => r.widgets)], warnings);
   const hydrated = deduped.map((room, i) => ({ ...room, widgets: lists[i]! }));
-  const yard: Outside | undefined = out ? { style: out.style, sky: out.sky, widgets: outside, places } : undefined;
+  const yard: Outside | undefined = out ? { style: out.style, sky: out.sky, widgets: outside, places, decor } : undefined;
   for (const room of [{ name: 'the hall', widgets: hall }, ...(yard ? [{ name: 'the yard', widgets: outside }] : []), ...hydrated]) {
     for (const t of room.widgets) {
       if (t.type === 'unknown') warnings.push(`"${room.name}" has a widget of type "${String(t.originalType)}" the game can't read: it's a crate.`);

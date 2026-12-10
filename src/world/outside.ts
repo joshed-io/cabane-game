@@ -9,6 +9,7 @@
 // the drawing in src/game/outside.tsx, and where things go in layout.ts.
 
 import { isObj, oneOf, str, type Obj, type Widget } from '../widgets/kit';
+import type { Decor } from './schema';
 import { colour, type Style } from './style';
 
 export const GROUNDS = ['grass', 'gravel', 'paving', 'snow', 'sand'] as const;
@@ -58,7 +59,11 @@ export type Outside = {
   widgets: Widget[];
   /** Where each widget asked to be, by the id it had in the level. Kept apart from `place`, which only knows a room's places. */
   places: Record<string, YardPlace>;
+  /** What's only there to be seen, with where each asked to be. */
+  decor: YardDecor[];
 };
+
+export type YardDecor = { decor: Decor; place?: YardPlace };
 
 const GROUND_COLOUR: Record<GroundName, string> = { grass: '#5d8a3e', gravel: '#9a9082', paving: '#9b968c', snow: '#e8eef2', sand: '#d6c08e' };
 const PATH_COLOUR: Record<PathName, string> = { gravel: '#b3a68f', flagstones: '#8f8a80', boards: '#8a6844' };

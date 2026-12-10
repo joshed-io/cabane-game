@@ -12,7 +12,7 @@ import { resolveOutsideStyle, type Outside } from './outside';
 
 const demo = () => new DemoSource(JSON.parse(readFileSync('public/demo/workspace.json', 'utf8')) as DemoData);
 const hallStyle = resolveStyle(undefined, 'cabin');
-const yard = (o: Partial<Outside> = {}): Outside => ({ style: resolveOutsideStyle({}, hallStyle), sky: 'clock', widgets: [], places: {}, ...o });
+const yard = (o: Partial<Outside> = {}): Outside => ({ style: resolveOutsideStyle({}, hallStyle), sky: 'clock', widgets: [], places: {}, decor: [], ...o });
 const worldOf = (rooms: Array<Record<string, unknown>>, hall: unknown[] = [], outside?: Outside): World => ({
   version: 2,
   name: 'test',
@@ -216,5 +216,132 @@ describe('outside in the level', () => {
     const layout = buildLayout(world);
     expect(layout.yard).toBeDefined();
     expect(reach(layout)[layout.yard!.gate.cz * layout.cols]).toBe(1);
+  });
+});
+
+describe('things in the yard', () => {
+  const w = (o: Record<string, unknown>) => o;
+  const load = async (outside: Record<string, unknown>, rooms: unknown[] = ROOMS) => loadWorld(demo().withFiles('Yard', { '/game/world.json': { hall: { widgets: HALL }, rooms, outside } }));
+  const sign = (id: string, place?: string) => w({ type: 'sign', id, text: id, ...(place ? { place } : {}) });
+
+  it('hangs each widget where it asked: on the house by the porch, on stands by the gate and the path, on the sides and the back', async () => {
+    const world = await load({ widgets: [sign('p', 'porch'), sign('g', 'gate'), sign('a', 'path'), sign('f', 'front'), sign('l', 'left'), sign('r', 'right'), sign('b', 'back'), sign('any')] });
+    const layout = buildLayout(world);
+    const y = layout.yard!;
+    expect(layout.notes).toEqual([]);
+    const at = (id: string) => layout.placements.find((p) => p.widget.id === `outside/${id}`)!;
+    for (const id of ['p', 'g', 'a', 'f', 'l', 'r', 'b']) expect(y.placed[`outside/${id}`], id).toBe({ p: 'porch', g: 'gate', a: 'path', f: 'front', l: 'left', r: 'right', b: 'back' }[id]);
+    // The porch's is on the house's front wall, beside the door, facing out of it (west).
+    expect(at('p').x).toBeCloseTo(y.house.x0 * CELL - 0.04);
+    expect(Math.abs(Math.floor(at('p').z / CELL) - y.door.cz)).toBe(1);
+    expect(at('p').rotY).toBeCloseTo(-Math.PI / 2);
+    // The gate's stands by the fence beside the gate, facing into the yard; the path's beside the path, facing it.
+    expect(at('g').x).toBeLessThan(CELL / 2);
+    expect(at('g').rotY).toBeCloseTo(Math.PI / 2);
+    expect(Math.abs(at('a').z - cellCentre(y.door.cz))).toBeCloseTo(CELL / 2 + 0.3);
+    // A widget that asks for nothing goes first to the porch.
+    expect(y.placed['outside/any']).toBe('porch');
+    // What isn't on the house stands on a stand, which the player walks round.
+    const stood = y.stands.map((s) => s.key).sort();
+    expect(stood).toEqual(['outside/a', 'outside/g']);
+    for (const s of y.stands) expect(blocked(layout, s.x, s.z)).toBe(true);
+    // Every one can be stood in front of, outside, and reached from the hall.
+    const seen = reach(layout);
+    for (const p of layout.placements.filter((pl) => pl.zone === y.zone)) {
+      const sx = p.x + Math.sin(p.rotY) * 1.9;
+      const sz = p.z + Math.cos(p.rotY) * 1.9;
+      expect(zoneAt(layout, sx, sz), p.widget.id).toBe(y.zone);
+      expect(blocked(layout, sx, sz), p.widget.id).toBe(false);
+      expect(seen[Math.floor(sz / CELL) * layout.cols + Math.floor(sx / CELL)], p.widget.id).toBe(1);
+    }
+  });
+
+  it('stands floor widgets on the grass, clear of the path and facing it, and things for a table on a garden table', async () => {
+    const world = await load({ widgets: [w({ ...quiz, id: 'q' }), w({ ...quiz, id: 'q2', place: 'left' }), w({ type: 'documents', id: 'd', files: ['/a.md'] })] });
+    const layout = buildLayout(world);
+    const y = layout.yard!;
+    expect(layout.notes).toEqual([]);
+    const q = layout.placements.find((p) => p.widget.id === 'outside/q')!;
+    const cell = Math.floor(q.z / CELL) * layout.cols + Math.floor(q.x / CELL);
+    expect(y.ground[cell]).toBe(GROUND.grass);
+    expect(Math.abs(Math.floor(q.z / CELL) - y.door.cz)).toBe(1);
+    // Facing the path: its front, +z turned by rotY, points at the door's row.
+    expect(Math.sign(Math.cos(q.rotY))).toBe(Math.sign(cellCentre(y.door.cz) - q.z));
+    const q2 = layout.placements.find((p) => p.widget.id === 'outside/q2')!;
+    expect(q2.z).toBeLessThan(y.house.z0 * CELL);
+    expect(y.placed['outside/q2']).toBe('left');
+    expect(layout.tables.filter((t) => t.zone === y.zone)).toHaveLength(1);
+    expect(layout.placements.find((p) => p.widget.id === 'outside/d')!.mount).toBe('table');
+  });
+
+  it('grows the yard until everything has the place it asked for, and says so past the largest', async () => {
+    const few = buildLayout(await load({ widgets: [sign('a', 'back')] }));
+    const many = buildLayout(await load({ widgets: Array.from({ length: 34 }, (_, i) => sign(`b${i}`, 'back')) }));
+    expect(many.notes).toEqual([]);
+    expect(many.rows).toBeGreaterThan(few.rows);
+    // The porch is the size the house makes it: more than it holds go elsewhere, and the yard doesn't grow for them.
+    const porch = buildLayout(await load({ widgets: Array.from({ length: 4 }, (_, i) => sign(`p${i}`, 'porch')) }));
+    expect(porch.cols).toBe(few.cols);
+    const lots = buildLayout(await load({ widgets: Array.from({ length: 30 }, (_, i) => w({ ...quiz, id: `q${i}`, place: 'porch' })) }));
+    expect(lots.notes.some((n) => n.includes("couldn't go where it asked (porch)"))).toBe(true);
+    expect(lots.dropped.filter((d) => d.id.startsWith('outside/'))).toEqual([]);
+  });
+
+  it('plants trees, hedges, flowers and rocks, adds a lamp for a lamp post, and leaves out what belongs in a room', async () => {
+    const world = await load(
+      { decor: ['tree', { type: 'tree', place: 'back' }, { type: 'hedge', place: 'left' }, { type: 'flowers', place: 'porch', colour: '#ff0000' }, 'rock', 'lamppost', 'bench', 'plant', 'rug', 'window', 'unicorn'] },
+      [...ROOMS, { id: 'e', name: 'E', decor: ['tree', 'plant'] }],
+    );
+    expect(world.outside!.decor.map((d) => d.decor.type)).toEqual(['tree', 'tree', 'hedge', 'flowers', 'rock', 'lamppost', 'bench', 'plant']);
+    const said = world.warnings.join('\n');
+    expect(said).toContain('rug, which only goes in a room');
+    expect(said).toContain('window, which only goes in a room');
+    expect(said).toContain('unicorn');
+    expect(said).toContain('"E" asks for a tree, which only goes outside');
+    const layout = buildLayout(world);
+    const y = layout.yard!;
+    expect(layout.notes).toEqual([]);
+    const props = layout.props.filter((p) => p.zone === y.zone);
+    expect(props.map((p) => p.decor.type)).toEqual(['tree', 'tree', 'hedge', 'flowers', 'rock', 'lamppost', 'bench', 'plant']);
+    const prop = (type: string, n = 0) => props.filter((p) => p.decor.type === type)[n]!;
+    expect(prop('tree', 1).x).toBeGreaterThan(y.house.x1 * CELL);
+    expect(prop('hedge').z).toBeLessThan(CELL);
+    expect(prop('flowers').x).toBeCloseTo(y.house.x0 * CELL - 0.42);
+    expect(y.lamps.filter((l) => l.kind === 'post').length).toBe(buildLayout(await load({})).yard!.lamps.filter((l) => l.kind === 'post').length + 1);
+    // Nothing stands on the path or in the way of the door, and the gate can still be reached.
+    for (const p of props) expect(y.ground[Math.floor(p.z / CELL) * layout.cols + Math.floor(p.x / CELL)], p.key).not.toBe(GROUND.path);
+    expect(reach(layout)[y.gate.cz * layout.cols]).toBe(1);
+    const built = buildOutside(layout)!;
+    expect(built.plain.positions.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('attention, seen from outside', () => {
+  const flagged = (rooms: Array<Record<string, unknown>>, i: number) => rooms.map((r, k) => (k === i ? { ...r, widgets: [...(r.widgets as unknown[]), { type: 'note', text: 'x', attention: 'Look' }] } : r));
+
+  it('gives each room a window on its side of the house, lit when something in it needs attention', () => {
+    const layout = buildLayout(worldOf(flagged(ROOMS, 2), [], yard()));
+    const y = layout.yard!;
+    expect(y.windows.map((w) => w.zone)).toEqual(layout.plans.map((p) => p.zone));
+    expect(y.windows.map((w) => w.lit)).toEqual([false, false, true, false]);
+    for (const w of y.windows) {
+      const plan = layout.plans[w.zone - 1]!;
+      expect(w.z).toBe((plan.side === 'north' ? y.house.z0 : y.house.z1) * CELL);
+      expect(w.x).toBe(cellCentre(plan.door.cx));
+    }
+    // Nothing hangs over a window.
+    const onWindow = layout.placements.filter((p) => p.zone === y.zone && y.windows.some((w) => Math.abs(w.x - p.x) < 0.1 && Math.abs(w.z - p.z) < 0.1));
+    expect(onWindow).toEqual([]);
+  });
+
+  it('lights the lantern by the front door when anything inside needs attention, and not for what is outside', () => {
+    expect(buildLayout(worldOf(ROOMS, HALL, yard())).yard!.lantern).toBe(false);
+    expect(buildLayout(worldOf(flagged(ROOMS, 0), HALL, yard())).yard!.lantern).toBe(true);
+    expect(buildLayout(worldOf(ROOMS, [{ type: 'sign', text: 'x', attention: true }], yard())).yard!.lantern).toBe(true);
+    const outside = yard({ widgets: [normalizeWidget({ type: 'sign', id: 's', text: 'x', attention: 'Out here' }, 'outside', 0)] });
+    const layout = buildLayout(worldOf(ROOMS, HALL, outside));
+    expect(layout.yard!.lantern).toBe(false);
+    // The flag outside is on the widget itself, and the map says where in the yard it is.
+    expect(layout.yard!.placed['outside/s']).toBe('porch');
   });
 });

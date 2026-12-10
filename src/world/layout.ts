@@ -1,4 +1,4 @@
-import { DECOR_MOUNT, specOf, spanOf, type Decor, type KindName, type Place, type Room, type Widget, type World } from './schema';
+import { DECOR_MOUNT, attentionOf, specOf, spanOf, type Decor, type KindName, type Place, type Room, type Widget, type World } from './schema';
 import { askedPlace, type Outside, type OutsideStyle, type SkyName, type YardPlace } from './outside';
 import type { Style } from './style';
 
@@ -151,12 +151,18 @@ export type Yard = {
   placed: Record<string, YardPlace>;
   /** A stand for each wall widget that hangs anywhere but on the house: two legs and a board behind it, keyed by the widget's id. */
   stands: Array<{ key: string; x: number; z: number; rotY: number; span: 1 | 2 }>;
+  /** A window on the house's outside for each room, on its side, in line with its door: lit when something in the room needs attention. `cx`, `cz` is the yard cell in front of it. */
+  windows: Array<{ zone: number; cx: number; cz: number; x: number; z: number; rotY: number; lit: boolean }>;
+  /** The lantern by the front door: lit when anything inside needs attention. */
+  lantern: boolean;
 };
 
 /** The centre of a cell, in metres. */
 export const cellCentre = (c: number) => (c + 0.5) * CELL;
 
-type Face = { cx: number; cz: number; dir: Dir };
+/** A wall face: the cell the player stands in, and which side of it the wall is. Outside, `off` is how far from that side it hangs, and `stand` that it needs one. */
+type Face = { cx: number; cz: number; dir: Dir; off?: number; stand?: boolean };
+type WallPlace = Place | YardPlace;
 type Pose = { x: number; y: number; z: number; rotY: number };
 
 /** A point on a wall face, a little off the wall, and the turn that faces it into the room. */
@@ -182,7 +188,7 @@ export function facePose(face: Face, y: number, off = 0.04): Pose {
 
 type Wall = {
   /** Which `place` asks for this wall. */
-  place: Place;
+  place: WallPlace;
   /** One per cell along the wall; null where there is no face (the door). */
   faces: Array<Face | null>;
   taken: boolean[];
@@ -192,7 +198,7 @@ type Wall = {
   pairs: number[];
 };
 
-function wall(place: Place, faces: Array<Face | null>, focus: number, pairFocus = focus): Wall {
+function wall(place: WallPlace, faces: Array<Face | null>, focus: number, pairFocus = focus): Wall {
   const idx = faces.map((_, i) => i).filter((i) => faces[i]);
   const near = (f: number) => (a: number, b: number) => Math.abs(a - f) - Math.abs(b - f) || a - b;
   return {
@@ -204,7 +210,7 @@ function wall(place: Place, faces: Array<Face | null>, focus: number, pairFocus 
   };
 }
 
-type WallPick = { pose: Pose; span: 1 | 2; moved: boolean; wall: Place };
+type WallPick = { pose: Pose; span: 1 | 2; moved: boolean; wall: WallPlace; faces: Face[] };
 
 /**
  * Hands out wall faces. `order` is the walls in the order a widget with no
@@ -217,15 +223,20 @@ class WallSlots {
     private readonly singles: Array<[Wall, number]>,
   ) {}
 
+  /** The faces the last pick took. */
+  private last: Face[] = [];
+
   private one(w: Wall, i: number): Pose {
     w.taken[i] = true;
-    return facePose(w.faces[i]!, HANG_Y);
+    this.last = [w.faces[i]!];
+    return facePose(w.faces[i]!, HANG_Y, w.faces[i]!.off);
   }
 
   private two(w: Wall, i: number): Pose {
     w.taken[i] = w.taken[i + 1] = true;
-    const a = facePose(w.faces[i]!, HANG_Y);
-    const b = facePose(w.faces[i + 1]!, HANG_Y);
+    this.last = [w.faces[i]!, w.faces[i + 1]!];
+    const a = facePose(w.faces[i]!, HANG_Y, w.faces[i]!.off);
+    const b = facePose(w.faces[i + 1]!, HANG_Y, w.faces[i + 1]!.off);
     return { x: (a.x + b.x) / 2, y: a.y, z: (a.z + b.z) / 2, rotY: a.rotY };
   }
 
@@ -239,21 +250,21 @@ class WallSlots {
     return i === undefined ? null : this.one(w, i);
   }
 
-  take(span: 1 | 2, place?: Place): WallPick | null {
+  take(span: 1 | 2, place?: WallPlace): WallPick | null {
     const asked = place ? this.walls.find((w) => w.place === place) : undefined;
     if (span === 2) {
       const first = asked && this.pairIn(asked);
-      if (first) return { pose: first, span: 2, moved: false, wall: asked!.place };
+      if (first) return { pose: first, span: 2, moved: false, wall: asked!.place, faces: this.last };
       for (const w of this.order) {
         const pose = this.pairIn(w);
-        if (pose) return { pose, span: 2, moved: Boolean(asked), wall: w.place };
+        if (pose) return { pose, span: 2, moved: Boolean(asked), wall: w.place, faces: this.last };
       }
       // No two faces side by side anywhere: it hangs smaller instead of not at all.
     }
     const first = asked && this.singleIn(asked);
-    if (first) return { pose: first, span: 1, moved: span === 2, wall: asked!.place };
+    if (first) return { pose: first, span: 1, moved: span === 2, wall: asked!.place, faces: this.last };
     for (const [w, i] of this.singles) {
-      if (!w.taken[i]) return { pose: this.one(w, i), span: 1, moved: Boolean(asked) || span === 2, wall: w.place };
+      if (!w.taken[i]) return { pose: this.one(w, i), span: 1, moved: Boolean(asked) || span === 2, wall: w.place, faces: this.last };
     }
     return null;
   }
@@ -414,7 +425,7 @@ function furnish(room: Room, f: Frame, zone: number): RoomResult {
       const pick = walls.take(spanOf(widget), widget.place);
       if (!pick) return void out.dropped.push(widget);
       if (pick.moved) out.moved.push(widget);
-      if (kind.spare?.includes(pick.wall) && widget.place !== pick.wall) out.spilled++;
+      if (kind.spare?.includes(pick.wall as Place) && widget.place !== pick.wall) out.spilled++;
       out.placements.push({ widget, zone, mount: 'wall', ...pick.pose, span: pick.span });
     } else {
       const spot = takeCell(widget.place);
@@ -672,9 +683,14 @@ function buildHouse(world: World, hallWidgets: Widget[]): Layout {
 /** Which of the hall's two rows the front door opens from: the first, on the north. */
 const FRONT_DOOR_LANE = 0;
 
-/** The yard's margins round the house, in cells: the front (west) is where the porch and the path are. */
+/** The yard's margins round the house, in cells: the front (west) is where the porch and the path are. It starts this size and grows to fit. */
 export const YARD = { front: 6, side: 3, back: 3 } as const;
+const YARD_MAX = { front: 12, side: 8, back: 8 } as const;
+type Margins = { front: number; side: number; back: number };
 const PORCH = { w: 3, d: 2 } as const;
+/** How far a stand by the fence stands from it, and one by the path from the path's edge of its cell. */
+const FENCE_OFF = 0.45;
+const PATH_OFF = -0.3;
 
 /** Moves everything in a layout by whole cells. */
 function shifted(l: Layout, dx: number, dz: number): Layout {
@@ -693,9 +709,57 @@ function shifted(l: Layout, dx: number, dz: number): Layout {
   };
 }
 
-/** The house set in a yard: the grid grows a ring of outside cells, and the hall gets a front door at its west end. */
+/**
+ * The house set in a yard, and what the yard holds. The yard starts small and
+ * grows, a cell at a time on each side in turn, until everything the level puts
+ * outside has the place it asked for, as a room grows.
+ */
 function withYard(house: Layout, outside: Outside): Layout {
-  const m = YARD;
+  let m: Margins = { ...YARD };
+  let best: { l: Layout; r: YardResult } | null = null;
+  for (let step = 0; ; step++) {
+    const l = yardGrid(house, outside, m);
+    const r = furnishYard(l, outside);
+    const lost = (x: YardResult) => x.dropped.length * 1000 + x.lostDecor.length * 10 + x.moved.length + x.movedDecor.length;
+    if (!best || lost(r) < lost(best.r)) best = { l, r };
+    // Only what a bigger yard would help: the porch and the house's front are the size the house makes them.
+    const helps = (w: Widget) => {
+      const asked = askedPlace(outside, w);
+      return asked !== 'porch' && !(asked === 'front' && specOf(w.type).mount === 'wall');
+    };
+    if (!r.dropped.length && !r.moved.some(helps) && !r.lostDecor.length) {
+      best = { l, r };
+      break;
+    }
+    const grow = (['front', 'side', 'back'] as const)[step % 3]!;
+    if (m.front >= YARD_MAX.front && m.side >= YARD_MAX.side && m.back >= YARD_MAX.back) break;
+    m = { ...m, [grow]: Math.min(YARD_MAX[grow], m[grow] + 1) };
+  }
+  const { l, r } = best;
+  const y = l.yard!;
+  const notes = [...l.notes];
+  for (const w of r.moved) notes.push(`"${w.label}" outside couldn't go where it asked (${askedPlace(outside, w) ?? 'two faces wide'}), so it went where there was room.`);
+  for (const w of r.dropped) notes.push(`"${w.label}" didn't fit in the yard, which is as large as a yard gets.`);
+  if (r.lostDecor.length) notes.push(`The yard had no room left for ${r.lostDecor.length} of its decor (${r.lostDecor.map((d) => d.type).join(', ')}).`);
+  if (r.movedDecor.length) notes.push(`${r.movedDecor.length} of the yard's decor (${r.movedDecor.map((d) => d.type).join(', ')}) couldn't go where it asked, so it went where there was room.`);
+  // What's flagged inside shows outside: a room's window, and a lantern by the front door for anything at all.
+  const flagged = (ws: Widget[]) => ws.some((w) => attentionOf(w) !== null);
+  const windows = y.windows.map((w) => ({ ...w, lit: flagged(l.plans[w.zone - 1]!.room.widgets) }));
+  const lantern = l.placements.some((p) => p.zone !== y.zone && attentionOf(p.widget) !== null);
+  return {
+    ...l,
+    placements: [...l.placements, ...r.placements],
+    props: [...l.props, ...r.props],
+    tables: [...l.tables, ...r.tables],
+    obstacles: [...l.obstacles, ...r.obstacles],
+    dropped: [...l.dropped, ...r.dropped],
+    notes,
+    yard: { ...y, placed: r.placed, stands: r.stands, lamps: [...y.lamps, ...r.lamps], windows, lantern },
+  };
+}
+
+/** The grid of a house in a yard of given margins: no widgets or decor outside yet. */
+function yardGrid(house: Layout, outside: Outside, m: Margins): Layout {
   const l = shifted(house, m.front, m.side);
   const cols = house.cols + m.front + m.back;
   const rows = house.rows + 2 * m.side;
@@ -739,12 +803,12 @@ function withYard(house: Layout, outside: Outside): Layout {
   const posts = [porch.z0 * CELL + 0.15, (porch.z0 + porch.w) * CELL - 0.15].map((z) => ({ x: porch.x0 * CELL + 0.15, z }));
   const obstacles = [...l.obstacles, ...posts.map((p) => ({ ...p, r: 0.14 })), ...lamps.filter((p) => p.kind === 'post').map((p) => ({ x: p.x, z: p.z, r: 0.14 }))];
 
-  const notes = [...l.notes];
-  const dropped = [...l.dropped];
-  for (const w of outside.widgets) {
-    dropped.push(w);
-    notes.push(`"${w.label}" is outside${askedPlace(outside, w) ? ` (${askedPlace(outside, w)})` : ''}, and the yard has no places for widgets yet.`);
-  }
+  // A window on the house for each room, on its side of the house, in line with its door.
+  const hz1 = hz0 + house.rows;
+  const windows = l.plans.map((p) => {
+    const north = p.side === 'north';
+    return { zone: p.zone, cx: p.door.cx, cz: north ? hz0 - 1 : hz1, x: cellCentre(p.door.cx), z: (north ? hz0 : hz1) * CELL, rotY: north ? Math.PI : 0, lit: false };
+  });
 
   const yardStyle: Style = { ...l.styles[0]!, accent: outside.style.groundColour };
   const yard: Yard = {
@@ -752,7 +816,7 @@ function withYard(house: Layout, outside: Outside): Layout {
     style: outside.style,
     sky: outside.sky,
     ground,
-    house: { x0: hx0, z0: hz0, x1: hx0 + house.cols, z1: hz0 + house.rows },
+    house: { x0: hx0, z0: hz0, x1: hx0 + house.cols, z1: hz1 },
     door: { cx: dcx, cz: dz },
     porch,
     gate: { cx: 0, cz: dz },
@@ -762,8 +826,284 @@ function withYard(house: Layout, outside: Outside): Layout {
     posts,
     placed: {},
     stands: [],
+    windows,
+    lantern: false,
   };
-  return { ...l, cols, rows, floor, zone, door, obstacles, styles: [...l.styles, yardStyle], notes, dropped, yard };
+  return { ...l, cols, rows, floor, zone, door, obstacles, styles: [...l.styles, yardStyle], yard };
+}
+
+type YardResult = {
+  placements: Placement[];
+  props: Prop[];
+  tables: Table[];
+  obstacles: Obstacle[];
+  dropped: Widget[];
+  moved: Widget[];
+  lostDecor: Decor[];
+  /** Decor that went somewhere other than where it asked. */
+  movedDecor: Decor[];
+  placed: Record<string, YardPlace>;
+  stands: Yard['stands'];
+  lamps: Yard['lamps'];
+};
+
+/** The order a widget that asks for no place tries the yard's places in. */
+const YARD_ORDER: YardPlace[] = ['porch', 'front', 'path', 'gate', 'left', 'right', 'back'];
+
+/**
+ * Everything the level puts outside, in a yard of one size. Wall widgets hang
+ * on the house (the porch, the front, its sides and back) or on a stand the
+ * game puts by the path, the gate or the fence. Floor widgets and decor stand
+ * on the grass, clear of the path, facing the way the player comes.
+ */
+function furnishYard(l: Layout, outside: Outside): YardResult {
+  const y = l.yard!;
+  const { cols, rows } = l;
+  const zone = y.zone;
+  const dz = y.door.cz;
+  const { x0: hx0, x1: hx1, z0: hz0, z1: hz1 } = y.house;
+  const px0 = y.porch.x0;
+  const out: YardResult = { placements: [], props: [], tables: [], obstacles: [], dropped: [], moved: [], lostDecor: [], movedDecor: [], placed: {}, stands: [], lamps: [] };
+  const windowAt = new Set(y.windows.map((w) => `${w.cx},${w.cz}`));
+  // The path's lamp posts stand just off its edge: no stand on that side of that cell.
+  const postAt = new Set(y.lamps.filter((p) => p.kind === 'post').map((p) => `${Math.floor(p.x / CELL)},${p.z < cellCentre(dz) ? 'N' : 'S'}`));
+  const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+
+  // ---- walls: on the house, or on a stand ----
+  const house = (cx: number, cz: number, dir: Dir): Face | null => (windowAt.has(`${cx},${cz}`) ? null : { cx, cz, dir });
+  const fence = (cx: number, cz: number, dir: Dir): Face => ({ cx, cz, dir, off: FENCE_OFF, stand: true });
+  const inOrder = (w: Wall): Wall => {
+    // Faces are handed out in the order they're listed; pairs never cross a gap.
+    w.single = w.faces.map((_, i) => i).filter((i) => w.faces[i]);
+    w.pairs = w.single.filter((i) => w.faces[i + 1]);
+    return w;
+  };
+  const near = (zs: number[], to: number) => [...zs].sort((a, b) => Math.abs(a - to) - Math.abs(b - to) || a - b);
+  const porchRows = new Set(range(y.porch.z0, y.porch.z0 + y.porch.w));
+  const pathCells = range(1, px0).reverse(); // from the porch out to the gate
+  const pathFaces: Array<Face | null> = [];
+  for (const cx of pathCells) {
+    for (const dir of ['N', 'S'] as const) pathFaces.push(postAt.has(`${cx},${dir}`) ? null : { cx, cz: dz, dir, off: PATH_OFF, stand: true });
+    pathFaces.push(null);
+  }
+  const walls: Wall[] = [
+    inOrder(wall('porch', [house(hx0 - 1, dz - 1, 'E'), null, house(hx0 - 1, dz + 1, 'E')], 0)),
+    wall('front', range(hz0, hz1).map((cz) => (porchRows.has(cz) ? null : house(hx0 - 1, cz, 'E'))), dz - hz0),
+    inOrder(wall('path', pathFaces, 0)),
+    // By the gate: along the fence either side of it, outwards.
+    wall('gate', [...range(1, dz).reverse().map((cz) => fence(0, cz, 'W')), null, ...range(dz + 1, rows - 1).map((cz) => fence(0, cz, 'W'))], dz - 1),
+    inOrder(wall('left', [...range(hx0, hx1).map((cx) => house(cx, hz0 - 1, 'S')), null, ...range(1, cols - 1).map((cx) => fence(cx, 0, 'N'))], 0)),
+    inOrder(wall('right', [...range(hx0, hx1).map((cx) => house(cx, hz1, 'N')), null, ...range(1, cols - 1).map((cx) => fence(cx, rows - 1, 'S'))], 0)),
+    inOrder(wall('back', [...near(range(hz0, hz1), (hz0 + hz1 - 1) / 2).map((cz) => house(hx1, cz, 'W')), null, ...near(range(1, rows - 1), (rows - 1) / 2).map((cz) => fence(cols - 1, cz, 'E'))], 0)),
+  ];
+  // The gate's faces, nearest the gate first, on both sides in turn.
+  const gate = walls[3]!;
+  const gateZ = (i: number) => gate.faces[i]!.cz;
+  gate.single = gate.faces.map((_, i) => i).filter((i) => gate.faces[i]).sort((a, b) => Math.abs(gateZ(a) - dz) - Math.abs(gateZ(b) - dz) || gateZ(a) - gateZ(b));
+  gate.pairs = gate.single.filter((i) => gate.faces[i + 1]);
+  // The front wall's faces, nearest the porch first, on both sides in turn.
+  const front = walls[1]!;
+  front.single = front.faces.map((_, i) => i).filter((i) => front.faces[i]).sort((a, b) => Math.abs(a + hz0 - dz) - Math.abs(b + hz0 - dz) || a - b);
+  const byPlace = new Map(walls.map((w) => [w.place, w]));
+  const order = YARD_ORDER.map((p) => byPlace.get(p)!);
+  const slots = new WallSlots(walls, order, order.flatMap((w) => w.single.map((i): [Wall, number] => [w, i])));
+
+  // ---- floor: cells of grass, by where they are ----
+  type Cell = { cx: number; cz: number; region: YardPlace; rotY: number; taken: boolean };
+  const cells: Cell[] = [];
+  for (let cz = 0; cz < rows; cz++) {
+    for (let cx = 0; cx < cols; cx++) {
+      if (y.ground[cz * cols + cx] !== GROUND.grass) continue;
+      // The cells along the house are where it's looked at from: what hangs there, and the windows.
+      const alongHouse = (cx === hx0 - 1 && cz >= hz0 - 1 && cz <= hz1) || (cx === hx1 && cz >= hz0 - 1 && cz <= hz1) || ((cz === hz0 - 1 || cz === hz1) && cx >= hx0 - 1 && cx <= hx1);
+      if (alongHouse) continue;
+      const region: YardPlace = cx < hx0 ? 'front' : cx >= hx1 ? 'back' : cz < hz0 ? 'left' : 'right';
+      const rotY = region === 'back' ? -Math.PI / 2 : region === 'left' ? 0 : region === 'right' ? Math.PI : cz < dz ? 0 : Math.PI;
+      cells.push({ cx, cz, region, rotY, taken: false });
+    }
+  }
+  const porchCells: Cell[] = [-1, 1].map((k) => ({ cx: px0, cz: dz + k, region: 'porch', rotY: k < 0 ? 0 : Math.PI, taken: false }));
+  const regionRank: Record<YardPlace, (c: Cell) => number> = {
+    porch: () => 0,
+    // Beside the path first, nearest the porch.
+    front: (c) => Math.abs(c.cz - dz) * 10 + (px0 - c.cx),
+    path: (c) => (Math.abs(c.cz - dz) === 1 && c.cx < px0 ? 0 : 1000) + (px0 - c.cx),
+    gate: (c) => c.cx * 10 + Math.abs(c.cz - dz),
+    // Out by the fence, facing the house, from the front end.
+    left: (c) => c.cz * 100 + (c.cx - hx0),
+    right: (c) => (rows - 1 - c.cz) * 100 + (c.cx - hx0),
+    back: (c) => (cols - 1 - c.cx) * 100 + Math.abs(c.cz - (hz0 + hz1 - 1) / 2),
+  };
+  const inRegion = (c: Cell, p: YardPlace) => (p === 'path' ? c.region === 'front' && Math.abs(c.cz - dz) === 1 : p === 'gate' ? c.region === 'front' && c.cx <= 2 : c.region === p);
+  const takeCell = (place: YardPlace | undefined, rank?: (c: Cell) => number): Cell | null => {
+    const pool = place === 'porch' ? porchCells : cells;
+    const order = (c: Cell) => (place ? (inRegion(c, place) ? 0 : 1e6) + (rank ?? regionRank[place])(c) : YARD_ORDER.indexOf(c.region === 'porch' ? 'front' : c.region) * 1e5 + (rank ?? regionRank[c.region])(c));
+    const best = pool.filter((c) => !c.taken && (place === 'porch' || place === undefined || inRegion(c, place) || !rank)).sort((a, b) => order(a) - order(b))[0];
+    if (!best) return place === 'porch' ? takeCell(undefined, rank) : null;
+    best.taken = true;
+    return best;
+  };
+  const centreOf = (c: Cell) => ({ x: cellCentre(c.cx), z: cellCentre(c.cz) });
+
+  // ---- widgets ----
+  const tables = groupOntoTables('outside', outside.widgets);
+  const put = (widget: Widget, asked: YardPlace | undefined): void => {
+    const mount = specOf(widget.type).mount;
+    if (mount === 'wall') {
+      const pick = slots.take(spanOf(widget), asked);
+      if (!pick) return void out.dropped.push(widget);
+      if (pick.moved) out.moved.push(widget);
+      out.placed[widget.id] = pick.wall as YardPlace;
+      out.placements.push({ widget, zone, mount: 'wall', ...pick.pose, span: pick.span });
+      if (pick.faces[0]!.stand) {
+        out.stands.push({ key: widget.id, x: pick.pose.x, z: pick.pose.z, rotY: pick.pose.rotY, span: pick.span });
+        out.obstacles.push({ x: pick.pose.x - Math.sin(pick.pose.rotY) * 0.05, z: pick.pose.z - Math.cos(pick.pose.rotY) * 0.05, r: pick.span === 2 ? 0.5 : 0.35 });
+      }
+      return;
+    }
+    if (mount === 'table') {
+      const g = tables.get(widget.id)!;
+      if (g.spot === undefined) {
+        const c = takeCell(asked);
+        g.spot = c ? centreOf(c) : null;
+        if (c) {
+          (g as TableGroup & { rotY?: number; region?: YardPlace }).rotY = c.rotY;
+          (g as TableGroup & { region?: YardPlace }).region = c.region;
+          out.tables.push({ key: g.key, zone, ...g.spot!, rotY: c.rotY, places: g.members.length });
+          out.obstacles.push({ ...g.spot!, r: TABLE.radius });
+          if (asked && c.region !== asked && !(asked === 'path' || asked === 'gate')) out.moved.push(widget);
+        }
+      }
+      if (!g.spot) return void out.dropped.push(widget);
+      const rotY = (g as TableGroup & { rotY?: number }).rotY ?? 0;
+      const off = (g.members.indexOf(widget) - (g.members.length - 1) / 2) * TABLE.pitch;
+      out.placed[widget.id] = (g as TableGroup & { region?: YardPlace }).region ?? 'front';
+      out.placements.push({ widget, zone, mount: 'table', x: g.spot.x + Math.cos(rotY) * off, y: TABLE.top, z: g.spot.z - Math.sin(rotY) * off, rotY, span: 1 });
+      return;
+    }
+    const c = takeCell(asked);
+    if (!c) return void out.dropped.push(widget);
+    if (asked && c.region !== asked && !inRegion(c, asked)) out.moved.push(widget);
+    const at = centreOf(c);
+    out.placed[widget.id] = asked && inRegion(c, asked) ? asked : c.region;
+    out.placements.push({ widget, zone, mount: 'floor', ...at, y: 0, rotY: c.rotY, span: 1 });
+    out.obstacles.push({ ...at, r: specOf(widget.type).radius });
+  };
+  // What hangs goes first, so a stand's cell of grass is known to be taken before anything stands on the grass.
+  const hangs = (w: Widget) => specOf(w.type).mount === 'wall';
+  for (const first of [true, false]) {
+    for (const w of outside.widgets) if (hangs(w) === first && askedPlace(outside, w)) put(w, askedPlace(outside, w));
+    for (const w of outside.widgets) if (hangs(w) === first && !askedPlace(outside, w)) put(w, undefined);
+    if (first) {
+      for (const st of out.stands) {
+        const c = cells.find((k) => k.cx === Math.floor(st.x / CELL) && k.cz === Math.floor(st.z / CELL));
+        if (c) c.taken = true;
+      }
+    }
+  }
+  const at = new Map(outside.widgets.map((w, i) => [w.id, i]));
+  out.placements.sort((a, b) => at.get(a.widget.id)! - at.get(b.widget.id)!);
+
+  // ---- decor ----
+  let n = 0;
+  const free = (x: number, z: number, r: number) => ![...l.obstacles, ...out.obstacles].some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) && !out.stands.some((s) => Math.hypot(s.x - x, s.z - z) < 1.2);
+  const prop = (decor: Decor, x: number, z: number, rotY: number, r: number | number[]): void => {
+    out.props.push({ key: `outside/decor-${n++}-${decor.type}`, decor, zone, x, z, rotY });
+    // A long thing blocks along its length: circles at offsets along it.
+    for (const o of Array.isArray(r) ? r : [0]) out.obstacles.push({ x: x + Math.cos(rotY) * o, z: z - Math.sin(rotY) * o, r: Array.isArray(r) ? 0.42 : r });
+  };
+  // Spots along a line, each tried in turn: beds along the house and the path, hedges inside the fence.
+  type Spot = { x: number; z: number; rotY: number; region: YardPlace };
+  const frontBeds: Spot[] = near(range(hz0, hz1).filter((cz) => !porchRows.has(cz)), dz).map((cz) => ({ x: hx0 * CELL - 0.42, z: cellCentre(cz), rotY: Math.PI / 2, region: 'front' as YardPlace }));
+  const sideBeds = (cz: number, z: number, region: YardPlace): Spot[] => range(hx0, hx1).map((cx) => ({ x: cellCentre(cx), z, rotY: 0, region })).filter(() => cz >= 0);
+  const pathBeds: Spot[] = pathCells.flatMap((cx) => [{ x: cellCentre(cx), z: dz * CELL - 0.5, rotY: 0, region: 'path' as YardPlace }, { x: cellCentre(cx), z: (dz + 1) * CELL + 0.5, rotY: 0, region: 'path' as YardPlace }]);
+  const beds: Record<YardPlace, Spot[]> = {
+    porch: frontBeds,
+    front: frontBeds,
+    path: pathBeds,
+    gate: [...pathBeds].reverse(),
+    left: sideBeds(hz0 - 1, hz0 * CELL - 0.42, 'left'),
+    right: sideBeds(hz1, hz1 * CELL + 0.42, 'right'),
+    back: near(range(hz0, hz1), (hz0 + hz1 - 1) / 2).map((cz) => ({ x: hx1 * CELL + 0.42, z: cellCentre(cz), rotY: Math.PI / 2, region: 'back' as YardPlace })),
+  };
+  const fenceRun = (region: YardPlace): Spot[] =>
+    region === 'left'
+      ? range(1, cols - 1).map((cx) => ({ x: cellCentre(cx), z: 0.62, rotY: 0, region }))
+      : region === 'right'
+        ? range(1, cols - 1).map((cx) => ({ x: cellCentre(cx), z: rows * CELL - 0.62, rotY: 0, region }))
+        : region === 'back'
+          ? range(1, rows - 1).map((cz) => ({ x: cols * CELL - 0.62, z: cellCentre(cz), rotY: Math.PI / 2, region }))
+          : near(range(1, rows - 1).filter((cz) => Math.abs(cz - dz) > 1), dz).map((cz) => ({ x: 0.62, z: cellCentre(cz), rotY: Math.PI / 2, region: 'front' as YardPlace }));
+  const used = new Set<string>();
+  const takeSpot = (lists: Spot[][], r: number): Spot | null => {
+    for (const list of lists) {
+      for (const s of list) {
+        const k = `${s.x.toFixed(2)},${s.z.toFixed(2)}`;
+        if (used.has(k) || !free(s.x, s.z, r)) continue;
+        used.add(k);
+        return s;
+      }
+    }
+    return null;
+  };
+  // Trees and rocks: out of the way, in the corners and along the sides, the front first.
+  const farRank = (c: Cell) => (c.region === 'front' ? -Math.abs(c.cz - dz) * 10 + c.cx : c.region === 'back' ? -c.cx : c.region === 'left' ? c.cz * 10 - c.cx * 0.01 : (rows - c.cz) * 10 - c.cx * 0.01);
+  const regionsFrom = (asked: YardPlace | undefined, first: YardPlace[]): YardPlace[] => (asked ? [asked, ...first.filter((p) => p !== asked)] : first);
+  for (const { decor, place } of outside.decor) {
+    const t = decor.type;
+    let ok = true;
+    if (t === 'flowers') {
+      const s = takeSpot(regionsFrom(place, ['front', 'path', 'left', 'right', 'back']).map((p) => beds[p]), 0.3);
+      if (s) prop(decor, s.x, s.z, s.rotY, [-0.5, 0.5]);
+      else ok = false;
+    } else if (t === 'hedge') {
+      const s = takeSpot(regionsFrom(place === 'gate' || place === 'path' || place === 'porch' ? 'front' : place, ['front', 'left', 'right', 'back']).map(fenceRun), 0.4);
+      if (s) prop(decor, s.x, s.z, s.rotY, [-0.6, 0, 0.6]);
+      else ok = false;
+    } else if (t === 'lamppost' && (!place || place === 'path' || place === 'gate' || place === 'front')) {
+      // Along the path, on the side and in the cells its own posts left free.
+      const spots = pathCells.flatMap((cx) => (['N', 'S'] as const).filter((d) => !postAt.has(`${cx},${d}`)).map((d) => ({ x: cellCentre(cx) + 0.7, z: cellCentre(dz) + (d === 'N' ? -1 : 1) * (CELL / 2 + 0.05), rotY: 0, region: 'path' as YardPlace })));
+      const s = takeSpot([place === 'gate' ? [...spots].reverse() : spots], 0.2);
+      if (s) {
+        prop(decor, s.x, s.z, 0, 0.14);
+        out.lamps.push({ key: `decor-${n}`, x: s.x, z: s.z, kind: 'post' });
+      } else ok = false;
+    } else if ((t === 'plant' || t === 'lamp') && (!place || place === 'porch')) {
+      // Pots and lamps stand on the porch: by its posts, then against the house beside the door.
+      const corners: Spot[] = [
+        { x: px0 * CELL + 0.45, z: y.porch.z0 * CELL + 0.5, rotY: 0, region: 'porch' },
+        { x: px0 * CELL + 0.45, z: (y.porch.z0 + y.porch.w) * CELL - 0.5, rotY: 0, region: 'porch' },
+        { x: hx0 * CELL - 0.35, z: dz * CELL - 0.4, rotY: 0, region: 'porch' },
+        { x: hx0 * CELL - 0.35, z: (dz + 1) * CELL + 0.4, rotY: 0, region: 'porch' },
+      ];
+      const s = takeSpot([corners], 0.25);
+      if (s) prop(decor, s.x, s.z, -Math.PI / 2, 0.26);
+      else {
+        const c = takeCell(undefined, farRank);
+        if (c) prop(decor, cellCentre(c.cx), cellCentre(c.cz), c.rotY, 0.3);
+        else ok = false;
+      }
+    } else {
+      // A tree, a rock, a bench, or anything else that takes a cell of grass.
+      const rank = t === 'bench' ? undefined : t === 'rock' ? (c: Cell) => farRank(c) + (hash32(`${c.cx},${c.cz}`) % 40) : farRank;
+      const c = takeCell(place, rank);
+      if (c) {
+        const at = centreOf(c);
+        prop(decor, at.x, at.z, c.rotY, t === 'tree' ? 0.4 : t === 'rock' ? 0.55 : t === 'lamppost' ? 0.14 : 0.6);
+        if (t === 'lamppost') out.lamps.push({ key: `decor-${n}`, ...at, kind: 'post' });
+        if (place && !inRegion(c, place)) out.movedDecor.push(decor);
+      } else ok = false;
+    }
+    if (!ok) out.lostDecor.push(decor);
+  }
+  return out;
+}
+
+/** A small stable hash, for variety that's the same every time. */
+function hash32(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
 }
 
 /**

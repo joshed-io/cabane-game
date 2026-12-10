@@ -2,12 +2,12 @@ import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
-import { CELL, PORCH_H, WALL_H, cellCentre, type Layout } from '../world/layout';
+import { CELL, PORCH_H, WALL_H, cellCentre, isYard, type Layout } from '../world/layout';
 import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf } from '../world/schema';
 import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
-import { Daylight, FOG, Sky, Yard, usePhase } from './outside';
+import { Daylight, FOG, Inside, Lights, Outdoors, Sky, Yard, usePhase } from './outside';
 import { DAYLIGHT, type Phase } from './sky';
 import { player } from './store';
 import { styleTextures } from './textures';
@@ -191,7 +191,10 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       {layout.yard ? (
         <>
           <Daylight layout={layout} depth={depth} phase={phase} now={now} />
-          <Yard layout={layout} />
+          <Outdoors layout={layout}>
+            <Yard layout={layout} />
+            <Lights layout={layout} phase={phase} glow={depth} rowsOf={rowsOf} />
+          </Outdoors>
           <Sky layout={layout} phase={phase} now={now} glow={depth} />
         </>
       ) : (
@@ -207,15 +210,39 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       {layout.plans.map((plan) => (
         <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} lit={plan.room.widgets.some((w) => attentionOf(w, rowsOf(w)) !== null)} glow={depth} />
       ))}
-      {layout.placements.map((p) => (
-        <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
-      ))}
-      {layout.tables.map((t) => (
-        <TableView key={t.key} t={t} style={layout.styles[t.zone]!} />
-      ))}
-      {layout.props.map((p) => (
-        <DecorView key={p.key} p={p} style={layout.styles[p.zone]!} glow={depth} phase={phase} />
-      ))}
+      {(['hall', 'rooms', 'yard'] as const).map((part) => {
+        // The hall's things are always drawn. A room's are not from the yard, which sees none of them; the yard's only where it can be seen.
+        const here = (zone: number) => (part === 'hall' ? zone === 0 : part === 'yard' ? isYard(layout, zone) : zone > 0 && !isYard(layout, zone));
+        const things = (
+          <>
+            {layout.placements
+              .filter((p) => here(p.zone))
+              .map((p) => (
+                <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
+              ))}
+            {layout.tables
+              .filter((t) => here(t.zone))
+              .map((t) => (
+                <TableView key={t.key} t={t} style={layout.styles[t.zone]!} />
+              ))}
+            {layout.props
+              .filter((p) => here(p.zone))
+              .map((p) => (
+                <DecorView key={p.key} p={p} style={layout.styles[p.zone]!} glow={depth} phase={phase} />
+              ))}
+          </>
+        );
+        if (part === 'hall' || !layout.yard) return <group key={part}>{things}</group>;
+        return part === 'yard' ? (
+          <Outdoors key={part} layout={layout}>
+            {things}
+          </Outdoors>
+        ) : (
+          <Inside key={part} layout={layout}>
+            {things}
+          </Inside>
+        );
+      })}
       {depth && (
         <Suspense fallback={null}>
           <Effects />

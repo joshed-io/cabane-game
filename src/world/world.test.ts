@@ -311,7 +311,7 @@ describe('layout', () => {
     const layout = buildLayout(world);
     expect(layout.dropped).toEqual([]);
     expect(layout.notes).toEqual([]);
-    const total = world.rooms.reduce((n, r) => n + r.widgets.length, 0) + world.hall.length;
+    const total = world.rooms.reduce((n, r) => n + r.widgets.length, 0) + world.hall.length + (world.outside?.widgets.length ?? 0);
     expect(layout.placements).toHaveLength(total);
     for (const p of layout.placements) {
       // A wall widget sits just inside its room, so the cell it's in is that room's.

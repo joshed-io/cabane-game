@@ -72,8 +72,11 @@ export function attentionOf(w: Widget, mine?: ResultRow[]): string | true | null
 }
 
 /** Decor: things a room has for the look of it. Nothing opens when you walk up to one. */
-export const DECOR = ['plant', 'rug', 'bench', 'bookshelf', 'window', 'lamp'] as const;
+export const DECOR = ['plant', 'rug', 'bench', 'bookshelf', 'window', 'lamp', 'tree', 'hedge', 'flowers', 'rock', 'lamppost'] as const;
 export type DecorType = (typeof DECOR)[number];
+/** Decor that only grows or stands outside, and decor that only belongs in a room. */
+export const OUTDOOR_ONLY: readonly DecorType[] = ['tree', 'hedge', 'flowers', 'rock', 'lamppost'];
+export const INDOOR_ONLY: readonly DecorType[] = ['rug', 'bookshelf', 'window'];
 export type Decor = {
   type: DecorType;
   place?: Place;
@@ -89,6 +92,12 @@ export const DECOR_MOUNT: Record<DecorType, 'wall' | 'floor' | 'corner' | 'flat'
   bench: 'floor',
   bookshelf: 'wall',
   window: 'wall',
+  // Outside only: the yard places these itself, and a room never gets them.
+  tree: 'floor',
+  hedge: 'floor',
+  flowers: 'floor',
+  rock: 'floor',
+  lamppost: 'floor',
 };
 
 export type Room = {
@@ -189,7 +198,8 @@ export function normalizeRoom(raw: unknown, fallback: { id: string; name?: strin
   const decor: Decor[] = [];
   for (const d of Array.isArray(o.decor) ? o.decor : []) {
     const made = normalizeDecor(d);
-    if (made) decor.push(made);
+    if (made && OUTDOOR_ONLY.includes(made.type)) warnings?.push(`"${name}" asks for a ${made.type}, which only goes outside: it was left out.`);
+    else if (made) decor.push(made);
     else warnings?.push(`"${name}" lists decor the game doesn't have (${String(JSON.stringify(d)).slice(0, 60)}), so it was left out.`);
   }
   return {

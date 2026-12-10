@@ -108,7 +108,7 @@ The hall belongs to no room. It starts with a foyer, a stretch with no doors whe
 
 ## Outside
 
-When the level has `outside`, the hall's west end is a front door. Through it: a porch, a path to a closed gate, a fenced yard with grass, hills round the horizon, and a sky by the player's own clock (or pinned by the level), with the house seen from outside under its roof. A walk still starts in the hall, with the front door behind. Without `outside` there is no door and nothing outside: the cabin as it always was.
+When the level has `outside`, the hall's west end is a front door. Through it: a porch, a path to a closed gate, a fenced yard with grass, hills round the horizon, and a sky by the player's own clock (or pinned by the level), with the house seen from outside under its roof. The level puts widgets and decor in the yard as in a room (trees, hedges, flowers, rocks, lamp posts), with places of its own: the porch, the gate, the path, the front, the sides and the back. Each room has a window on the house, lit when something in the room needs attention, and the lantern by the front door is lit when anything inside does. A walk still starts in the hall, with the front door behind. Without `outside` there is no door and nothing outside: the cabin as it always was.
 
 ## Checks
 
