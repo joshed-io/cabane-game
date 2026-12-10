@@ -203,3 +203,14 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 
 .md pre { position: relative; }
 .md pre > button.copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 0.75rem; }
+
+/* journal and timer, the widgets to do things with */
+.entry { display: grid; gap: 8px; }
+.entry textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.5em; padding: 10px 12px; font: inherit; color: var(--paper-ink); background: var(--paper); border: 2px solid var(--edge); }
+.entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.entries li { padding: 8px 12px; background: rgba(0,0,0,.22); border-left: 3px solid var(--edge); }
+.entries time { font-size: 13px; color: var(--dim); }
+.entries p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.timer-face { font-size: 72px; font-variant-numeric: tabular-nums; }
+.sessions { display: grid; gap: 6px; width: min(420px, 100%); text-align: left; }
+.sessions .rows li { padding: 4px 10px; background: rgba(0,0,0,.22); }
