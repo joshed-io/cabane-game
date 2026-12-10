@@ -3,7 +3,7 @@ import type { Prop } from '../world/layout';
 import type { DecorType } from '../world/schema';
 import type { Style } from '../world/style';
 import { drawnTexture, grain, hash, rng, shade } from './textures';
-import { Box, Face, useTexture } from './widgets';
+import { Box, Face, useTexture } from './parts';
 
 // Decor: what a room has for the look of it. Built like everything else, from
 // boxes and painted faces, and never something to use. A piece's front faces

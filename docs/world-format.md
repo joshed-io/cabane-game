@@ -2,16 +2,16 @@
 
 The game draws what a workspace writes. A **level** is a JSON file kept in the workspace: the rooms, what each holds, how each looks, and what hangs in the hall. Whoever keeps the file designs the level. A running game looks at it every 15 seconds and redraws when it has changed, keeping the player where they stand.
 
+**The level decides everything that exists.** A room is in the cabin because the level wrote it, and it holds what the level put in it, nothing more. The game reads the level and the files it names. Beyond those, it reads from Cabane only what a widget points at: an image, a file, a folder, a conversation. It never asks Cabane for its list of rooms.
+
 The level says *what* and may hint *where*. The game decides the exact spot: a room's **kind** gives it a shape and a set of **slots** (wall faces, floor cells, corners), and widgets are handed slots in the level's order.
 
-Two files, both optional. The paths are defaults, and both are settings on the game's start screen.
-
-| File | Default path | Holds |
+| File | | Holds |
 | --- | --- | --- |
-| The level | `/game/world.json` | The rooms in order, the hall, and any room written inline. |
-| A room file | `game.json` in a Cabane room's folder | What that one Cabane room adds. The level can say the same things about the room, and wins where both do. |
+| The level | `/game/world.json` by default, a setting on the start screen | The hall, the rooms in order, and any room written inline. |
+| A room file | Anywhere, named by the level with `{ "file": ... }` | One room. A Cabane room's own `game.json`, in its folder, is the usual place: the level names it like any other. |
 
-With neither file, every Cabane room the token can read becomes a game room holding what every room has: its charter (`ABOUT.md`), its chat, its conversations, and an easel if the room has a page (`index.html`).
+With no level, the cabin is an empty hall, and the map says why.
 
 ## The level: `/game/world.json`
 
@@ -27,8 +27,7 @@ With neither file, every Cabane room the token can read becomes a game room hold
     ]
   },
   "rooms": [
-    { "cabaneRoom": "study", "name": "The study", "kind": "study" },
-    { "cabaneRooms": "*" },
+    { "file": "/rooms/study/game.json", "name": "The study" },
     { "file": "/game/gallery.json" },
     { "id": "cellar", "name": "Cellar", "style": "stone", "widgets": [] }
   ]
@@ -38,15 +37,15 @@ With neither file, every Cabane room the token can read becomes a game room hold
 | Field | |
 | --- | --- |
 | `name` | The cabin's name. Default: the workspace's. |
-| `hall` | What hangs in the hall: a list of widgets, or `{ "style", "widgets" }`. Wall widgets only. They hang in the foyer, the stretch of hall beside the player as they walk in, which grows to fit them; the welcome note follows them. Without `hall`, the hall holds a mailbox. |
-| `rooms` | The rooms, in order along the hall. Without it, the level behaves as `[{ "cabaneRooms": "*" }]`. |
+| `hall` | What hangs in the hall: a list of widgets, or `{ "style", "widgets" }`. Wall widgets only. They hang in the foyer, the stretch of hall beside the player as they walk in, which grows to fit them; the welcome note follows them. Without `hall`, the hall holds only the welcome note. |
+| `rooms` | The rooms, in order along the hall. |
 
 | Room entry | Makes |
 | --- | --- |
-| `{ "cabaneRoom": "slug" }` | That Cabane room, with its room file if it has one. Other fields here override the file's. |
-| `{ "cabaneRooms": "*" }` | Every Cabane room not named elsewhere in the list. |
-| `{ "file": "/path.json" }`, or a bare path | A room written in a file anywhere in the workspace, in the room shape below. |
-| `{ "id", "name", ... }` | A room written inline, in the room shape below. A game room doesn't have to be a Cabane room. |
+| `{ "file": "/path.json" }`, or a bare path | A room written in a file anywhere in the workspace, in the room shape below. Other fields in the entry override the file's: `{ "file": "/rooms/french/game.json", "id": "french" }`. Without an `id`, a file called `game.json` takes its folder's name and any other file its own. |
+| `{ "id", "name", ... }` | A room written inline, in the room shape below. |
+
+**From the first format,** and no longer read: `{ "cabaneRooms": "*" }` (every Cabane room) adds nothing; `{ "cabaneRoom": "slug" }` is read as `{ "file": "/rooms/slug/game.json", "id": "slug" }`, or as the entry alone when there's no such file; a room's `"standard"` is ignored. A level that has them still loads, and the map's notes say which to rewrite.
 
 Keys the game doesn't know are ignored, so a level can carry notes for its own keeper (`"derived": true`, `"sources": [...]`, `"curated": "..."`).
 
@@ -69,13 +68,12 @@ The same shape in a room file, a file room, or inline.
 
 | Field | |
 | --- | --- |
-| `id`, `name` | `name` is shown above the door. For a Cabane room, both default to the room's. |
+| `id`, `name` | `name` is shown above the door. |
 | `kind` | The room's shape and slots: see below. Default `room`. |
 | `style` | How it looks: a preset's name, or an object. Default: the kind's own, or one picked from the room's id, the same every time. |
 | `widgets` | What can be used, most important first. |
 | `decor` | What is only there to be seen. |
 | `furnish` | `false` leaves out the furniture a kind brings. |
-| `standard` | Cabane rooms only: `false` leaves out the charter, chat, conversations and page. |
 
 ### Kinds
 
@@ -92,7 +90,7 @@ A wall face is 2 m wide and takes one widget. A room holds up to 39 faces; past 
 Optional on every widget and every piece of decor:
 
 - `"place"`: `back`, `left`, `right`, `front` or `centre`, as seen on walking in. For a wall widget it names the wall; for a floor widget, the part of the floor. Widgets that name a place choose first; the rest take the best slots left, in order. A room grows until each can have what it asked. In the hall, `left` and `right` are the foyer's walls and `back` is the far end.
-- `"size"`: `large` or `small`, for the types that have two sizes (`painting`, `board`, `chart`). A large widget takes two faces side by side, 4 m of wall.
+- `"size"`: `large` or `small`, for the types that have two sizes (`painting`, `board`, `chart`, `sign`). A large widget takes two faces side by side, 4 m of wall.
 
 When a widget can't go where it asked, it goes where there's room, and the map's notes say so.
 
@@ -138,9 +136,18 @@ A bookshelf, a window or a bench takes a slot a widget could have had, so widget
 
 ## The widget library
 
-Every widget has a `type`. Optional on all of them: `id` (stable across edits; otherwise its position in the list), `label` (what the prompt says; default: its `title`), `place` and `size`.
+Every widget has a `type`. A widget is a thing to look at or a thing to do, never something of Cabane's own: a charter is a `note` pointed at the file, a conversation is a `chalkboard` pointed at its id. **The game has a showroom of them:** "Widget library" on the start screen opens a cabin with one of each, each beside a sign with its name and a card with its fields and a sample to copy. It is built from the widgets themselves, so it is never behind.
 
-A **bound** widget points at live workspace data, read when the player uses it. A **prepared** widget carries its content in the level, written by whoever keeps it.
+Optional on every widget:
+
+| Field | |
+| --- | --- |
+| `id` | Stable across edits, which keeps results attributable. Otherwise its position in the list. |
+| `label` | What the prompt says. Default: its `title`, or the type's name. |
+| `place`, `size` | Where it would like to be, and how large. See above. |
+| `attention` | `true`, or a few words saying why: this needs looking at. See "Attention" below. |
+
+A **bound** widget points at workspace data, read when the player uses it. A **prepared** widget carries its content in the level, written by whoever keeps it.
 
 ### To read
 
@@ -151,7 +158,8 @@ A **bound** widget points at live workspace data, read when the player uses it. 
 | `board` | wall, large by default | `title`, `pins`, `results` | A bulletin board: post-its, todos and photos on cork. See below. |
 | `documents` | floor | `folder` (every text file in it, newest first) and/or `files: [{ file, title }]`, `limit` (default 12) | A desk with the papers on it; the stacks grow with the count. Bound. |
 | `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | A plain checklist, its first six lines written on the sheet. Prepared. |
-| `page` | floor | `path`, `title` | An easel. A link out to a Cabane page: the game doesn't draw HTML. |
+| `chalkboard` | wall | `conversation` (an id) | A slate showing a conversation's last 30 messages, live. |
+| `easel` | floor | `path`, `title` | An easel standing for a file the game doesn't draw, such as an HTML page: it links out to it in Cabane. Was `page`, which still reads. |
 
 ### To look at
 
@@ -166,7 +174,7 @@ A **bound** widget points at live workspace data, read when the player uses it. 
 | --- | --- | --- | --- |
 | `gauge` | wall | `label`, `value`, `max`, `unit`, `detail` (Markdown) | A dial. |
 | `chart` | wall, two sizes | `title`, `values` with optional `labels`, or `points: [{ label, value }]`; `unit`, `draw` (`line` or `bars`), `goal`, `detail` | A framed chart, with the latest figure beside its title. At least two values. |
-| `mailbox` | wall | `target` (a person's `@handle`; default: everyone's) | The exchanges waiting for an answer. Its flag is up when there are any. Bound. |
+| `mailbox` | wall | `target` (a person's `@handle`; default: everyone's) | The exchanges waiting for an answer. Its flag is up, and it needs attention by itself, when there are any. Bound. |
 
 ### To do
 
@@ -175,14 +183,19 @@ A **bound** widget points at live workspace data, read when the player uses it. 
 | `flashcards` | floor | `title`, `cards: [{ front, back, hint, image }]`, `results` | A lectern with a deck. |
 | `quiz` | floor | `title`, `questions: [{ prompt, options, answer, explain, image }]`, `results` | A plinth. `answer` is the index of the right option, from 0. |
 
-### Live from Cabane
-
-| `type` | Where | Fields | |
-| --- | --- | --- | --- |
-| `chalkboard` | wall | `chat: { "room": slug }` or `conversation: id` | The last 30 messages. |
-| `notebooks` | floor | `conversations: { "room": slug, "limit": 12 }` | A table with a notebook per conversation. |
-
 Anything else is a crate on the floor. Using it shows what the file said, so a level can be written ahead of the game.
+
+**Gone:** `notebooks` (a Cabane room's conversations) is no longer a widget; an answerphone pointed at conversations is to replace it. A chalkboard's `chat: { "room": slug }` is no longer read: give it the chat's `conversation` id. Either becomes a crate that says so.
+
+### Attention
+
+Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map lists it, a click away. Some widgets raise it by themselves: a mailbox with mail, and a board with a pin that's `urgent` or due within two days.
+
+This is the daily walk: follow the lanterns. If everything is flagged, nothing is.
+
+```json
+{ "type": "gauge", "label": "Code: cards seen", "value": 3, "max": 40, "attention": "Behind: ten a day to be ready" }
+```
 
 ### The board
 
@@ -203,8 +216,8 @@ Anything else is a crate on the floor. Using it shows what the file said, so a l
 | `text` | What's written on the post-it in the room. A few words are written large; up to about twenty are written smaller to fit; past that the end is cut. |
 | `detail` | The rest, in Markdown. Read in the panel. |
 | `colour` | `yellow`, `pink`, `green`, `blue`, `orange`, `white`. Default: they take turns. |
-| `urgent` | `true` gives it a red pin and a red edge, and puts a marker above the board. |
-| `due` | A date. The panel says how far off it is; from two days before, the pin turns red by itself. |
+| `urgent` | `true` gives it a red pin and a red edge, and the board needs attention. |
+| `due` | A date. The panel says how far off it is; from two days before, the pin turns red and the board needs attention by itself. |
 | `done` | `true` shows a todo ticked and faded. |
 | `image` | A photo's picture. |
 | `file`, `conversation` | Where it came from: a workspace path or a conversation id, linked from the panel. |
@@ -247,7 +260,7 @@ date,widget,item,result
 
 ## How a change reaches a running game
 
-Every 15 seconds the game asks Cabane for the hash of each level file: the level itself, every Cabane room's room file (whether or not it exists yet), and every file room. That is one small request. When a hash has changed it reads the world again and redraws, and the player stays in the room they were in. Every two minutes it reads the world again anyway, for what no level file says: a new Cabane room, a new conversation, new mail, a new image in a gallery's folder.
+Every 15 seconds the game asks Cabane for the hash of each level file: the level itself and every room file it names, whether or not it exists yet. That is one small request. When a hash has changed it reads the world again and redraws, and the player stays in the room they were in. Every two minutes it reads the world again anyway, for what no level file says: new mail, a new image in a gallery's folder.
 
 ## Bad data
 
@@ -255,12 +268,7 @@ Nothing in a level can stop the game. A widget with an unknown type or a missing
 
 ## Adding to the game
 
-**A widget type:**
-
-1. Its fields and how to read them: `src/world/schema.ts` (a type in `WidgetBody`, an entry in `WIDGETS`, a case in `normalizeWidget`).
-2. What it looks like in the room: a component in `src/game/widgets.tsx`, added to `VIEW`. It is given `p.span`, the faces it got.
-3. What opens when it's used: a panel in `src/ui/panels.tsx`, added to `Panel`.
-4. An example in `scripts/make-demo-workspace.mjs`, so the demo and the tests cover it, and a row in the tables above.
+**A widget type:** a folder of its own. [adding-a-widget.md](adding-a-widget.md) is the contract.
 
 **A kind:** an entry in `KINDS` (`schema.ts`) and in `KIND` (`src/world/layout.ts`): its sizes, its wall order, how it ranks floor cells, and in `furnish` whatever it brings.
 

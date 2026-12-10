@@ -3,7 +3,6 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 
 const iso = (daysAgo, h = 9) => new Date(Date.UTC(2026, 0, 20 - daysAgo, h, 15)).toISOString();
-const room = (name, slug) => ({ id: `room-${slug}`, name, slug, mainConversationId: `chat-${slug}`, visibility: 'public', archived: false, homeFolder: `/rooms/${slug}` });
 const msg = (id, author, role, daysAgo, body, h = 9) => ({ id, role, kind: 'message', createdAt: iso(daysAgo, h), author, body });
 
 const images = Object.fromEntries(
@@ -14,9 +13,8 @@ const images = Object.fromEntries(
 
 const data = {
   workspace: { id: 'demo', name: 'Demo cabin' },
-  rooms: [room('Reading room', 'reading'), room('Study', 'study'), room('Workshop', 'workshop')],
   files: {
-    // The level: what hangs in the hall, every Cabane room, then three rooms that are no Cabane room at all.
+    // The level: what hangs in the hall, then every room, in order. Three have a file of their own; three are written here.
     '/game/world.json': {
       version: 2,
       name: 'Demo cabin',
@@ -40,7 +38,9 @@ const data = {
         ],
       },
       rooms: [
-        { cabaneRooms: '*' },
+        { file: '/rooms/reading/game.json' },
+        { file: '/rooms/study/game.json', name: 'Study' },
+        { file: '/rooms/workshop/game.json', name: 'Workshop' },
         { file: '/game/gallery.json' },
         {
           id: 'office',
@@ -83,10 +83,21 @@ const data = {
     '/papers/summer-books.md': '# Books for the summer\n\n1. The long novel, part two\n2. A history of maps\n3. Poems, the short ones\n4. A cookbook, to read not to cook from\n5. The atlas, again\n6. Something chosen on the day',
     '/papers/letter-to-the-carpenter.md': '# Letter to the carpenter\n\nThank you for the offcuts. The shelf is going up in the hall this month, oak if the budget holds.',
 
-    '/rooms/reading/ABOUT.md': '# Reading room\n\nWhat the household is reading, and what it thought of it.\n\nThis room has **no room file**. What you see is what every Cabane room gets: this charter, the chalkboard for the room chat, the notebooks for its conversations, and an easel because the room has a page.',
+    '/rooms/reading/ABOUT.md': '# Reading room\n\nWhat the household is reading, and what it thought of it.\n\nThis note is a file, `/rooms/reading/ABOUT.md`, which the room\'s own file hangs on the wall. Nothing is in a room unless a level puts it there: this note, a chalkboard showing one conversation, and an easel standing for a page.',
+    '/rooms/reading/game.json': {
+      name: 'Reading room',
+      style: 'cabin',
+      decor: ['window', 'lamp'],
+      widgets: [
+        { type: 'note', id: 'about', title: 'Reading room', file: '/rooms/reading/ABOUT.md' },
+        { type: 'chalkboard', id: 'novel', label: 'The long novel', conversation: 'conv-reading-1' },
+        { type: 'easel', id: 'page', title: 'The reading list, as a page', path: '/rooms/reading/index.html' },
+        { type: 'painting', id: 'atlas', image: '/pictures/pine-ridge.svg', title: 'From the atlas', attention: 'Hung this week: say if it stays' },
+      ],
+    },
     '/rooms/reading/index.html': '<!doctype html><title>Reading room</title>',
 
-    '/rooms/study/ABOUT.md': '# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which makes it a room of the kind `study` and adds the cards, the quiz, the streak and the plan for the week.',
+
     '/rooms/study/game.json': {
       kind: 'study',
       decor: [{ type: 'plant', place: 'front' }],
@@ -115,14 +126,21 @@ const data = {
           ],
         },
         { type: 'gauge', label: 'Streak', place: 'left', value: 12, max: 30, unit: 'days', detail: 'Twelve days in a row. The best so far is **19**.' },
-        { type: 'list', title: 'This week', items: [{ text: 'Verbs of movement', done: true }, { text: 'Signs: priorities', done: true }, 'Listening: a radio programme', { text: 'Mock test', detail: 'Forty questions, timed.' }] },
+        { type: 'list', title: 'This week', attention: 'The mock test is this week', items: [{ text: 'Verbs of movement', done: true }, { text: 'Signs: priorities', done: true }, 'Listening: a radio programme', { text: 'Mock test', detail: 'Forty questions, timed.' }] },
         { type: 'sign', id: 'daily', place: 'front', text: 'Un peu chaque jour' },
       ],
     },
     '/rooms/study/reviews.csv': 'date,widget,item,result\n',
 
-    '/rooms/workshop/ABOUT.md': '# Workshop\n\nWidgets being built. A room whose file sets only a theme.',
-    '/rooms/workshop/game.json': { style: 'workshop', decor: ['bench'] },
+    '/rooms/workshop/game.json': {
+      style: 'workshop',
+      decor: ['bench', 'lamp'],
+      widgets: [
+        { type: 'documents', id: 'plans', title: 'Plans for the shelf', files: [{ file: '/papers/cutting-list.md', title: 'Cutting list' }, { file: '/papers/letter-to-the-carpenter.md', title: 'Letter to the carpenter' }] },
+        { type: 'chalkboard', id: 'shelf', label: 'A shelf for the hall', conversation: 'conv-workshop-1' },
+        { type: 'sign', id: 'measure', look: 'chalk', text: 'Measure twice\ncut once' },
+      ],
+    },
   },
   images,
   conversations: [

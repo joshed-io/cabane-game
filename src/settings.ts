@@ -7,7 +7,6 @@ import { DEFAULTS } from './world/load';
 export type Settings = {
   workspaceId: string;
   worldPath: string;
-  roomFile: string;
   pixels: PixelMode;
   /** Whether the person picked the picture themselves. Until they do, the default applies, whatever was saved. */
   pixelsChosen?: boolean;
@@ -20,7 +19,6 @@ const TOKEN = 'walkable-cabane.token';
 export const defaultSettings: Settings = {
   workspaceId: '',
   worldPath: DEFAULTS.worldPath,
-  roomFile: DEFAULTS.roomFile,
   pixels: 'smooth',
   remember: false,
 };

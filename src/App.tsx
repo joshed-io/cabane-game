@@ -11,7 +11,7 @@ import type { World } from './world/schema';
  * A running game looks at its level files every few seconds, which costs one
  * small request, and reads the whole world again as soon as one of them has
  * changed. Now and then it reads the whole world anyway, for what no level file
- * says: a new room, a new conversation, mail.
+ * says: a new image in a gallery's folder, mail.
  */
 const WATCH_MS = 15_000;
 const REFRESH_MS = 120_000;
@@ -50,7 +50,7 @@ export function App() {
     setPhase({ name: 'loading', label: `Reading ${workspace.name}…` });
     try {
       const source = new CabaneSource(workspace, token);
-      const world = await loadWorld(source, { worldPath: s.worldPath, roomFile: s.roomFile });
+      const world = await loadWorld(source, { worldPath: s.worldPath });
       setPhase({ name: 'playing', source, world, refresh: true });
     } catch (e) {
       setPhase({ name: 'setup', error: explain(e) });
@@ -112,7 +112,7 @@ export function App() {
         stamp = now;
         if (!edited && Date.now() - readAt < REFRESH_MS) return;
         readAt = Date.now();
-        const world = await loadWorld(source, { worldPath: settings.worldPath, roomFile: settings.roomFile });
+        const world = await loadWorld(source, { worldPath: settings.worldPath });
         sources = world.sources;
         const next = fingerprint(world);
         if (next !== current) {
@@ -136,7 +136,7 @@ export function App() {
     };
     // The world itself is left out on purpose: a refresh must not restart its own timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing?.source, playing?.refresh, settings.worldPath, settings.roomFile]);
+  }, [playing?.source, playing?.refresh, settings.worldPath]);
 
   if (phase.name === 'playing') {
     return <Game source={phase.source} world={phase.world} pixels={pixelsFrom(params.current.get('pixels'), settings.pixels)} steady={params.current.has('steady')} onExit={() => setPhase({ name: 'setup' })} />;
@@ -220,7 +220,7 @@ function Setup({
     <main className="start">
       <div className="start-card">
         <h1>Walkable Cabane</h1>
-        <p className="tagline">Walk through a Cabane workspace: its rooms, its chat, its conversations, and whatever each room puts on show.</p>
+        <p className="tagline">Walk through a Cabane workspace, as a level kept in the workspace draws it: rooms, and what each puts on show.</p>
 
         <section>
           <h2>Walk your own</h2>
@@ -278,11 +278,7 @@ function Setup({
                   Level file
                   <input value={s.worldPath} spellCheck={false} onChange={(e) => setS({ ...s, worldPath: e.target.value || defaultSettings.worldPath })} />
                 </label>
-                <label>
-                  Room file, in each room's folder
-                  <input value={s.roomFile} spellCheck={false} onChange={(e) => setS({ ...s, roomFile: e.target.value || defaultSettings.roomFile })} />
-                </label>
-                <p className="muted">Neither file has to exist: without them, every room gets its charter, chat and conversations. A running game looks at both every 15 seconds.</p>
+                <p className="muted">Everything in the cabin is drawn from this file and the files it names. A running game looks at them every 15 seconds.</p>
               </details>
               <button className="primary" disabled={!chosen} onClick={() => chosen && onEnter(chosen, token.trim() || null, s)}>
                 Walk in

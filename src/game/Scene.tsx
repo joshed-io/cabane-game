@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
 import { CELL, WALL_H, cellCentre, type Layout } from '../world/layout';
+import { attentionOf } from '../world/schema';
 import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
 import { player } from './store';
@@ -170,7 +171,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       <Lamps layout={layout} depth={depth} />
       <Surfaces layout={layout} />
       {layout.plans.map((plan) => (
-        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} activeAt={plan.room.activeAt} glow={depth} />
+        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} lit={plan.room.widgets.some((w) => attentionOf(w) !== null)} glow={depth} />
       ))}
       {layout.placements.map((p) => (
         <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />

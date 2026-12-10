@@ -24,9 +24,10 @@ function welcome(world: World): Widget {
   const rooms = world.rooms.map((r) => `- **${r.name}**: ${r.widgets.length} ${r.widgets.length === 1 ? 'widget' : 'widgets'}`).join('\n');
   const text = [
     `# ${world.name}`,
-    world.rooms.length ? `${world.rooms.length} rooms off this hall:\n\n${rooms}` : 'No rooms yet.',
-    'Everything here is drawn from a level kept in the workspace. Change the level and the cabin changes within a few seconds; the game itself knows no room by name.',
-    '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse. **E** uses what you are looking at, **M** opens the map.',
+    world.rooms.length ? `${world.rooms.length} ${world.rooms.length === 1 ? 'room' : 'rooms'} off this hall:\n\n${rooms}` : world.levelFound ? 'The level writes no rooms yet.' : 'There is no level file yet, so there are no rooms. Write one, and the cabin appears around you within a few seconds.',
+    'Everything here is drawn from a level kept in the workspace: a room is here because the level wrote it, and holds what the level put in it. The game itself knows no room by name.',
+    'A lit lantern beside a door means something in that room needs you; the map lists each one.',
+    '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse. **E** uses what you are looking at and closes it again, **M** opens the map.',
   ].join('\n\n');
   return normalizeWidget({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
 }

@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DemoSource, type DemoData } from '../source/demo';
 import { appendLine, readText } from '../source/api';
 import { CELL, ascii, blocked, buildLayout, carryOver, slide, wallOf, zoneAt } from './layout';
 import { levelStamp, loadWorld } from './load';
-import { WIDGETS, normalizeRoom, normalizeWidget, spanOf, type World } from './schema';
+import { attentionOf, normalizeRoom, normalizeWidget, specOf, spanOf, type World } from './schema';
+import type { OpCall, OpResult, Source } from '../source/types';
+import { allDefs, defOf } from '../widgets/registry';
 import { resolveStyle } from './style';
 
 const demo = () => new DemoSource(JSON.parse(readFileSync('public/demo/workspace.json', 'utf8')) as DemoData);
@@ -16,6 +18,7 @@ const worldOf = (rooms: Array<Record<string, unknown>>, hall: unknown[] = []): W
   hallStyle: resolveStyle(undefined, 'cabin'),
   sources: [],
   warnings: [],
+  levelFound: true,
   rooms: rooms.map((r, i) => normalizeRoom(r, { id: `r${i}` })),
 });
 
@@ -27,21 +30,22 @@ describe('schema', () => {
   });
 
   it('turns a known type with missing fields into a crate, never throws', () => {
-    const bad = [{ type: 'gauge' }, { type: 'flashcards', cards: [] }, { type: 'chalkboard' }, null, 7, 'x', { type: 'quiz', questions: [{ prompt: 'p', options: ['a'], answer: 0 }] }, { type: 'board' }, { type: 'chart', values: [1] }, { type: 'documents' }];
+    const bad = [{ type: 'gauge' }, { type: 'flashcards', cards: [] }, { type: 'chalkboard' }, { type: 'chalkboard', chat: { room: 'french' } }, { type: 'notebooks', conversations: { room: 'x' } }, null, 7, 'x', { type: 'quiz', questions: [{ prompt: 'p', options: ['a'], answer: 0 }] }, { type: 'board' }, { type: 'chart', values: [1] }, { type: 'documents' }];
     for (const raw of bad) expect(normalizeWidget(raw, 'r', 0).type).toBe('unknown');
   });
 
   it('drops a quiz question whose answer is out of range', () => {
     const t = normalizeWidget({ type: 'quiz', questions: [{ prompt: 'a', options: ['x', 'y'], answer: 2 }, { prompt: 'b', options: ['x', 'y'], answer: 1 }] }, 'r', 0);
-    expect(t.type === 'quiz' && t.questions.map((q) => q.prompt)).toEqual(['b']);
+    expect(t.type === 'quiz' && (t.questions as Array<{ prompt: string }>).map((q) => q.prompt)).toEqual(['b']);
   });
 
   it('reads a board: a bare string is a post-it, `done` makes a todo, an image alone a photo', () => {
     const t = normalizeWidget({ type: 'board', pins: ['Buy oak', { text: 'Call', done: false, due: '2026-12-24', urgent: true }, { image: '/a.png' }, { text: 'x', due: 'soon' }, {}, 4] }, 'r', 0);
     if (t.type !== 'board') throw new Error('not a board');
-    expect(t.pins.map((p) => p.kind)).toEqual(['note', 'todo', 'photo', 'note']);
-    expect(t.pins[1]).toMatchObject({ text: 'Call', done: false, due: '2026-12-24', urgent: true });
-    expect(t.pins[3]!.due).toBeUndefined();
+    const pins = t.pins as Array<Record<string, unknown>>;
+    expect(pins.map((p) => p.kind)).toEqual(['note', 'todo', 'photo', 'note']);
+    expect(pins[1]).toMatchObject({ text: 'Call', done: false, due: '2026-12-24', urgent: true });
+    expect(pins[3]!.due).toBeUndefined();
     expect(spanOf(t)).toBe(2);
     expect(spanOf({ ...t, size: 'small' })).toBe(1);
   });
@@ -91,24 +95,46 @@ describe('schema', () => {
   });
 });
 
+/** A stand-in Cabane: files by path, and a log of every operation asked of it. */
+function standIn(files: Record<string, unknown>): Source & { asked: string[] } {
+  const asked: string[] = [];
+  return {
+    kind: 'demo',
+    workspace: { id: 'w', name: 'Stand-in' },
+    asked,
+    async batch(ops: OpCall[]): Promise<OpResult[]> {
+      return ops.map(({ op, args = {} }): OpResult => {
+        asked.push(op);
+        const v = files[String(args.path)];
+        if (op === 'files.read' && v !== undefined) return { ok: true, result: { content: typeof v === 'string' ? v : JSON.stringify(v), sha256: 'x', more: null } };
+        if (op === 'asks.list') return { ok: true, result: { asks: [{ id: 'a' }, { id: 'b' }] } };
+        return { ok: false, error: { kind: 'not_found', code: 'not_found', message: String(args.path) } };
+      });
+    },
+    async mutate() {
+      throw new Error('no writes');
+    },
+    async imageBlob() {
+      throw new Error('no images');
+    },
+  };
+}
+
 describe('loadWorld on the demo workspace', () => {
-  it('builds Cabane rooms, a file room and inline rooms, in the level’s order', async () => {
+  it('builds the rooms the level writes, in its order: from their own files and inline', async () => {
     const world = await loadWorld(demo());
     expect(world.name).toBe('Demo cabin');
     expect(world.rooms.map((r) => r.id)).toEqual(['reading', 'study', 'workshop', 'gallery', 'office', 'cellar']);
+    expect(world.rooms.map((r) => r.name)).toEqual(['Reading room', 'Study', 'Workshop', 'Gallery', 'Office', 'Cellar']);
+    expect(world.warnings.filter((w) => !w.includes('jukebox'))).toEqual([]);
   });
 
-  it('gives a room with no file its charter, chat, conversations and page', async () => {
-    const reading = (await loadWorld(demo())).rooms.find((r) => r.id === 'reading')!;
-    expect(reading.widgets.map((t) => t.type)).toEqual(['note', 'chalkboard', 'notebooks', 'page']);
-    const notebooks = reading.widgets.find((t) => t.type === 'notebooks')!;
-    expect(notebooks.type === 'notebooks' && notebooks.count).toBe(3);
-  });
-
-  it("puts a room file's widgets before the standard ones, with its kind and style", async () => {
-    const study = (await loadWorld(demo())).rooms.find((r) => r.id === 'study')!;
-    expect(study).toMatchObject({ kind: 'study', style: { base: 'study' } });
-    expect(study.widgets.map((t) => t.type)).toEqual(['flashcards', 'quiz', 'gauge', 'list', 'sign', 'note', 'chalkboard', 'notebooks']);
+  it('puts in a room only what its file wrote, in order', async () => {
+    const world = await loadWorld(demo());
+    const types = (id: string) => world.rooms.find((r) => r.id === id)!.widgets.map((t) => t.type);
+    expect(types('reading')).toEqual(['note', 'chalkboard', 'easel', 'painting']);
+    expect(types('study')).toEqual(['flashcards', 'quiz', 'gauge', 'list', 'sign']);
+    expect(world.rooms.find((r) => r.id === 'study')).toMatchObject({ kind: 'study', style: { base: 'study' } });
   });
 
   it('hangs one painting per image in a gallery folder', async () => {
@@ -117,7 +143,6 @@ describe('loadWorld on the demo workspace', () => {
     expect(paintings).toHaveLength(8);
     expect(paintings[0]).toMatchObject({ image: '/pictures/harbour-grid.svg', title: 'harbour grid' });
   });
-
   it('counts the documents in a folder', async () => {
     const office = (await loadWorld(demo())).rooms.find((r) => r.id === 'office')!;
     expect(office.widgets.find((w) => w.type === 'documents')).toMatchObject({ folder: '/papers', count: 3 });
@@ -129,23 +154,118 @@ describe('loadWorld on the demo workspace', () => {
     expect(world.warnings.some((w) => w.includes('jukebox'))).toBe(true);
   });
 
-  it('hangs what the level says in the hall, counting the mail, and dates each room by its newest conversation', async () => {
+  it('hangs what the level says in the hall, counting the mail', async () => {
     const world = await loadWorld(demo());
     expect(world.hall).toMatchObject([{ type: 'board', id: 'hall/0-board' }, { type: 'mailbox', id: 'hall/mailbox', count: 1 }, { type: 'sign', look: 'banner' }]);
-    expect(world.rooms.find((r) => r.id === 'reading')!.activeAt).toBe('2026-01-19T09:15:00.000Z');
-    expect(world.rooms.find((r) => r.id === 'cellar')!.activeAt).toBeUndefined();
   });
 
-  it('makes a room of every Cabane room when there is no level file, with a mailbox in the hall', async () => {
+  it('draws an empty hall when there is no level, and says so', async () => {
     const world = await loadWorld(demo(), { worldPath: '/nowhere/world.json' });
-    expect(world.rooms.map((r) => r.id)).toEqual(['reading', 'study', 'workshop']);
-    expect(world.hall).toMatchObject([{ type: 'mailbox' }]);
+    expect(world.rooms).toEqual([]);
+    expect(world.hall).toEqual([]);
+    expect(world.levelFound).toBe(false);
+    expect(world.warnings[0]).toContain('no level at /nowhere/world.json');
     expect(world.name).toBe('Demo cabin');
   });
 });
 
+describe('the level-only world', () => {
+  const room = { name: 'Den', widgets: [{ type: 'note', text: 'hi' }] };
+
+  it('reads the level and the files it names, and asks Cabane for no list of rooms or conversations', async () => {
+    const source = standIn({
+      '/game/world.json': { hall: [{ type: 'mailbox' }], rooms: [{ file: '/rooms/french/game.json' }, { id: 'inline', name: 'Inline', widgets: [] }] },
+      '/rooms/french/game.json': { name: 'Français', kind: 'study', widgets: [{ type: 'gauge', value: 3 }] },
+    });
+    const world = await loadWorld(source);
+    expect(world.rooms.map((r) => [r.id, r.name])).toEqual([['french', 'Français'], ['inline', 'Inline']]);
+    expect(world.rooms[0]!.widgets.map((w) => w.id)).toEqual(['french/0-gauge']);
+    expect(new Set(source.asked)).toEqual(new Set(['files.read', 'asks.list']));
+    expect(world.sources).toEqual(['/game/world.json', '/rooms/french/game.json']);
+  });
+
+  it('still loads a level with `cabaneRooms`, `cabaneRoom` and `standard`, and says each is no longer read', async () => {
+    const source = standIn({
+      '/game/world.json': { rooms: [{ cabaneRoom: 'french', kind: 'study' }, { cabaneRoom: 'empty', name: 'Empty', standard: false }, { cabaneRooms: '*' }] },
+      '/rooms/french/game.json': { ...room, name: 'Français' },
+    });
+    const world = await loadWorld(source);
+    // A named Cabane room is its room file, with the entry on top; with no file, the entry alone.
+    expect(world.rooms.map((r) => [r.id, r.name, r.kind])).toEqual([['french', 'Français', 'study'], ['empty', 'Empty', 'room']]);
+    expect(world.rooms[0]!.widgets.map((w) => w.type)).toEqual(['note']);
+    expect(source.asked).not.toContain('rooms.list');
+    expect(world.warnings.some((w) => w.includes('"cabaneRooms"'))).toBe(true);
+    expect(world.warnings.filter((w) => w.includes('"cabaneRoom"'))).toHaveLength(2);
+    expect(world.warnings.some((w) => w.includes('"standard"'))).toBe(true);
+  });
+
+  it('names a room file after its folder when the file is a game.json, and after itself otherwise', async () => {
+    const source = standIn({ '/game/world.json': { rooms: ['/rooms/den/game.json', { file: '/levels/cellar.json' }, { file: '/levels/cellar.json', id: 'again' }] }, '/rooms/den/game.json': room, '/levels/cellar.json': room });
+    expect((await loadWorld(source)).rooms.map((r) => r.id)).toEqual(['den', 'cellar', 'again']);
+  });
+
+  it('says when a file the level names is missing, and watches for it', async () => {
+    const world = await loadWorld(standIn({ '/game/world.json': { rooms: [{ file: '/rooms/later/game.json' }] } }));
+    expect(world.rooms).toEqual([]);
+    expect(world.warnings[0]).toContain('/rooms/later/game.json');
+    expect(world.sources).toContain('/rooms/later/game.json');
+  });
+});
+
+describe('the widget library', () => {
+  const folders = readdirSync('src/widgets', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+
+  it('finds every widget by its folder, which holds its fields, its look and its panel', () => {
+    expect(folders.length).toBeGreaterThan(10);
+    for (const f of folders) {
+      expect(readdirSync(`src/widgets/${f}`).sort(), f).toEqual(expect.arrayContaining(['fields.ts', 'look.tsx', 'panel.tsx']));
+      expect(defOf(f)?.type, f).toBe(f);
+    }
+    expect(allDefs().map((d) => d.type).sort()).toEqual([...folders].sort());
+  });
+
+  it('reads every example as the widget it is, and says what each field is', () => {
+    for (const def of allDefs()) {
+      const w = normalizeWidget(def.example, 'library', 0);
+      expect(w.type, def.type).toBe(def.type);
+      expect(Object.keys(def.fields).length, def.type).toBeGreaterThan(0);
+      expect(def.about.length, def.type).toBeGreaterThan(20);
+    }
+  });
+
+  it('reads an old name as the widget it became, and a retired one as a crate that says why', () => {
+    expect(normalizeWidget({ type: 'page', path: '/rooms/a/index.html' }, 'r', 0)).toMatchObject({ type: 'easel', path: '/rooms/a/index.html', label: 'Easel' });
+    expect(normalizeWidget({ type: 'picture', image: '/a.png' }, 'r', 0)).toMatchObject({ type: 'painting' });
+    expect(normalizeWidget({ type: 'notebooks', conversations: { room: 'x' } }, 'r', 0)).toMatchObject({ type: 'unknown', originalType: 'notebooks', why: expect.stringContaining('answerphone') });
+    expect(normalizeWidget({ type: 'chalkboard', chat: { room: 'x' } }, 'r', 0)).toMatchObject({ type: 'unknown', why: expect.stringContaining('conversation') });
+    expect(normalizeWidget({ type: 'chalkboard', conversation: 'c1' }, 'r', 0)).toMatchObject({ type: 'chalkboard', conversation: 'c1' });
+  });
+});
+
+describe('attention', () => {
+  it('is what the level says on any widget: true, or why', () => {
+    expect(attentionOf(normalizeWidget({ type: 'note', text: 'a', attention: true }, 'r', 0))).toBe(true);
+    expect(attentionOf(normalizeWidget({ type: 'gauge', value: 3, attention: 'Falling' }, 'r', 0))).toBe('Falling');
+    expect(attentionOf(normalizeWidget({ type: 'gauge', value: 3, attention: false }, 'r', 0))).toBeNull();
+    expect(attentionOf(normalizeWidget({ type: 'jukebox', attention: 'Even a crate' }, 'r', 0))).toBe('Even a crate');
+  });
+
+  it('is raised by a mailbox with mail and a board with an urgent or due pin, by themselves', async () => {
+    const world = await loadWorld(standIn({ '/game/world.json': { hall: [{ type: 'mailbox' }, { type: 'board', pins: ['calm'] }, { type: 'board', pins: [{ text: 'Now', urgent: true }] }, { type: 'board', pins: [{ text: 'Soon', due: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) }, { text: 'Done', urgent: true, kind: 'todo', done: true }] }] } }));
+    expect(world.hall.map(attentionOf)).toEqual(['2 waiting', null, 'Now', 'Soon']);
+  });
+
+  it('follows a gallery onto its first painting', async () => {
+    const gallery = (await loadWorld(demo())).rooms.find((r) => r.id === 'gallery')!;
+    const flagged = normalizeRoom({ widgets: [{ type: 'gallery', images: ['/a.png', '/b.png'], attention: 'New' }] }, { id: 'g' });
+    expect(gallery.widgets.every((w) => attentionOf(w) === null)).toBe(true);
+    const world = await loadWorld(standIn({ '/game/world.json': { rooms: [{ id: 'g', name: 'G', widgets: flagged.widgets.map(() => ({ type: 'gallery', images: ['/a.png', '/b.png'], attention: 'New' })) }] } }));
+    expect(world.rooms[0]!.widgets.map(attentionOf)).toEqual(['New', null]);
+  });
+});
+
 describe('watching the level files', () => {
-  it('names every file the world depends on, including room files that are not written yet', async () => {
+  it('names every file the world depends on', async () => {
     const world = await loadWorld(demo());
     expect(world.sources).toEqual(['/game/world.json', '/rooms/reading/game.json', '/rooms/study/game.json', '/rooms/workshop/game.json', '/game/gallery.json']);
   });
@@ -178,7 +298,7 @@ describe('layout', () => {
       const x = p.x + Math.sin(p.rotY) * inward;
       const z = p.z + Math.cos(p.rotY) * inward;
       expect(zoneAt(layout, p.mount === 'wall' ? x : p.x, p.mount === 'wall' ? z : p.z)).toBe(p.zone);
-      expect(WIDGETS[p.widget.type].mount).toBe(p.mount);
+      expect(specOf(p.widget.type).mount).toBe(p.mount);
     }
     const spots = layout.placements.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rotY.toFixed(2)}`);
     expect(new Set(spots).size).toBe(spots.length);

@@ -30,7 +30,7 @@ const level = (extra = {}) => ({
   version: 2,
   name: 'Stand-in cabin',
   hall: [{ type: 'board', title: 'Pinned', pins: ['one', { kind: 'photo', image: '/art/sun.svg', text: 'Sun' }] }],
-  rooms: [{ cabaneRooms: '*' }, { id: 'wall', name: 'Wall', widgets: [{ type: 'painting', image: '/art/sun.svg', title: 'Sun', size: 'large' }] }],
+  rooms: [{ file: '/rooms/den/game.json', name: 'Den' }, { id: 'wall', name: 'Wall', widgets: [{ type: 'painting', image: '/art/sun.svg', title: 'Sun', size: 'large' }] }],
   ...extra,
 });
 put('/game/world.json', level());
@@ -38,16 +38,15 @@ put('/rooms/den/ABOUT.md', '# Den');
 put('/art/sun.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#f2b06a"/><circle cx="200" cy="150" r="80" fill="#d8402e"/></svg>');
 
 const mime = (p) => (p.endsWith('.svg') ? 'image/svg+xml' : p.endsWith('.json') ? 'application/json' : 'text/markdown');
-const seen = { reads: 0, downloads: 0, blobs: 0 };
+const seen = { reads: 0, downloads: 0, blobs: 0, ops: new Set() };
 
 /** The few operations the game calls, answered from the folder. */
 function run({ op, args = {} }) {
   const path = String(args.path ?? '');
   const disk = join(root, path);
   const notFound = { ok: false, error: { kind: 'not_found', code: 'not_found', message: `no file at ${path}` } };
+  seen.ops.add(op);
   switch (op) {
-    case 'rooms.list':
-      return { ok: true, result: { rooms: [{ id: 'r1', name: 'Den', slug: 'den', mainConversationId: null, visibility: 'public', archived: false, homeFolder: '/rooms/den' }] } };
     case 'files.read': {
       seen.reads++;
       if (!existsSync(disk) || !statSync(disk).isFile()) return notFound;
@@ -64,8 +63,6 @@ function run({ op, args = {} }) {
       seen.downloads++;
       if (!existsSync(disk)) return notFound;
       return { ok: true, result: { path, mime: mime(path), size: statSync(disk).size, sha256: 'x', downloadUrl: `http://127.0.0.1:${CABANE_PORT}/blob${path}`, expiresAt: '' } };
-    case 'conversations.list':
-      return { ok: true, result: { conversations: [] } };
     case 'asks.list':
       return { ok: true, result: { asks: [] } };
     default:
@@ -120,7 +117,7 @@ try {
 
   await page.goto(`http://127.0.0.1:${GAME_PORT}/?ws=${WS}&pixels=retro`);
   await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
-  check(JSON.stringify(await wc('rooms')) === '["den","wall"]', 'walks into a Cabane read through the game server');
+  check(JSON.stringify(await wc('rooms')) === '["wall"]', 'walks into the rooms the level writes, read through the game server');
 
   // Stand in the room with the painting, so its image is fetched.
   await wc('goto', 'wall');
@@ -140,12 +137,14 @@ try {
   check(arrived, `an edit to the level reaches the running game (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   check(await page.locator('.toast').count() > 0, 'the game says the cabin was rearranged');
   const after = (await wc('state')).player;
-  check((await wc('state')).zone === 2 || Math.hypot(after.x - before.x, after.z - before.z) < 0.01, 'the player is still standing in the same room');
+  check((await wc('state')).zone === 1 || Math.hypot(after.x - before.x, after.z - before.z) < 0.01, 'the player is still standing in the same room');
 
-  // A room file appearing where there was none is seen too.
+  // A room file the level names, appearing where there was none, is seen too.
   put('/rooms/den/game.json', { style: 'stone', widgets: [{ type: 'gauge', id: 'g', label: 'Heat', value: 3, max: 10 }] });
   const gauge = await page.waitForFunction(() => window.__wc.widgets().includes('den/g'), null, { timeout: 40_000 }).then(() => true, () => false);
   check(gauge, 'a room file that appears is picked up');
+  const asked = [...seen.ops].sort().join(', ');
+  check(!seen.ops.has('rooms.list') && !seen.ops.has('conversations.list'), `the game read no list of rooms or conversations (it asked for ${asked})`);
   console.log(`(${seen.reads - readsBefore} file reads since the first edit)`);
 } catch (e) {
   problems.push(`the check itself failed: ${e.message}`);
