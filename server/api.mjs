@@ -459,6 +459,10 @@ export function createApi({ cabaneUrl = DEFAULT_CABANE_URL, store = null, tokenS
           'Content-Type': file.mime,
           'Cache-Control': 'private, max-age=600',
           'X-Content-Type-Options': 'nosniff',
+          // An SVG is an image that can carry script. Opened as a page on this
+          // origin it would act as the signed-in person, so it's given no rights.
+          // As a picture in the game it draws the same.
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         },
       });
     }

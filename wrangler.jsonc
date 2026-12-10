@@ -16,7 +16,9 @@
   "vars": {
     "CABANE_URL": "https://app.cabane.ai"
   },
-  "observability": { "enabled": true },
+  // The Worker's own lines (a failure's route and status) are kept. The line
+  // Cloudflare would add per request, with its address and headers, is not.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Accounts, games and saved places. Tables in migrations/:
   //   wrangler d1 migrations apply cabane-game --remote
   "d1_databases": [

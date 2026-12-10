@@ -249,6 +249,7 @@ describe('games and their tokens', () => {
     calls.length = 0;
     const res = await ask(`/api/games/${game.id}/image?path=${encodeURIComponent('/art/a.png')}`, { headers: { cookie } });
     expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('content-security-policy')).toContain('sandbox');
     expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 3, 4]);
     expect(calls[0]).toMatchObject({ auth: `Bearer ${TOKEN}`, body: { op: 'files.download', args: { path: '/art/a.png' } } });
     expect(calls[1]).toMatchObject({ url: 'https://storage.example/signed', auth: undefined });
