@@ -70,7 +70,7 @@ Anywhere that runs Node works too, since `pnpm start` is the whole server: set `
 | --- | --- |
 | `W` `A` `S` `D`, arrows | Move. Left and right arrows turn. `Shift` runs. |
 | Mouse | Look, after clicking the view. `Esc` frees the mouse. |
-| `E`, `Enter`, click | Use what the crosshair is on. `E` again closes it. |
+| `E`, `Enter`, click | Use what the centre square is on: it must be on the thing itself (or within 5 cm of it), with nothing in front, and within 3.6 m. `E` again closes it. |
 | `M` | The map. Click a room to go to its door. What needs attention is listed above it: click one to stand in front of it. |
 
 Words are part of the room: a sign says what the level wrote on it, a post-it, a note and a list show their text. Using a widget opens a panel, in ordinary HTML, for everything else. While a panel or the map is open the mouse is free to click with; it goes back to looking around when the panel closes.

@@ -22,8 +22,12 @@ export type LookProps<B extends object = Record<string, unknown>> = { p: Placeme
 /** The font small handwriting is set in: post-its, lists, notes. */
 export const HAND = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
-/** Registers a widget so the player can look at it, and gives it a generous box to aim at. Every look is wrapped in one. */
-export function Interactable({ p, box, children }: { p: Placement; box: { size: [number, number, number]; at: [number, number, number] }; children: ReactNode }) {
+/**
+ * Registers a widget so the player can look at it. Every look is wrapped in one.
+ * What's aimed at is what the look draws, within a small margin (src/game/aim.ts);
+ * `box` is no longer used and is kept so existing looks need no change.
+ */
+export function Interactable({ p, children }: { p: Placement; box?: { size: [number, number, number]; at: [number, number, number] }; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null);
   useEffect(() => {
     const g = ref.current!;
@@ -35,9 +39,6 @@ export function Interactable({ p, box, children }: { p: Placement; box: { size: 
   return (
     <group ref={ref} position={[p.x, p.y, p.z]} rotation={[0, p.rotY, 0]} userData={{ widgetId: p.widget.id }}>
       {children}
-      <mesh visible={false} position={box.at}>
-        <boxGeometry args={box.size} />
-      </mesh>
     </group>
   );
 }
@@ -78,7 +79,7 @@ export function Marker({ y, color }: { y: number; color: string }) {
     m.position.y = y + Math.sin(clock.elapsedTime * 2.2) * 0.06;
   });
   return (
-    <mesh ref={ref} position={[0, y, 0]}>
+    <mesh ref={ref} position={[0, y, 0]} userData={{ aim: false }}>
       <octahedronGeometry args={[0.11, 0]} />
       <meshBasicMaterial color={color} />
     </mesh>

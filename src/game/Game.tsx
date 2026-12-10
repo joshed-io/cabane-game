@@ -7,7 +7,8 @@ import { Ctx } from './context';
 import { Hud, MapOverlay, Modal } from './Overlay';
 import { Player, poseFacing, type StartAt } from './Player';
 import { Scene } from './Scene';
-import { game, player } from './store';
+import { aimPoint } from './aim';
+import { game, interactables, player } from './store';
 import { setTextureDetail } from './textures';
 
 /**
@@ -97,7 +98,7 @@ function installDebug(layout: Layout): () => void {
     },
     face(widgetId: string, distance?: number): boolean {
       const p = layout.placements.find((pl) => pl.widget.id === widgetId);
-      if (p) Object.assign(player, poseFacing(p, distance));
+      if (p) Object.assign(player, poseFacing(p, distance, aimPoint(interactables.get(p.widget.id))));
       return Boolean(p);
     },
     open(widgetId: string): boolean {

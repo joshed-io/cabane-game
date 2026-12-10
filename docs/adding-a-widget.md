@@ -87,7 +87,7 @@ import { FONT, drawnTexture } from '../../game/textures';
 export default function Clock({ p, style }: LookProps<ClockBody>) {
   const tex = useTexture(() => drawnTexture(128, 128, `clock:${p.widget.id}`, (ctx, r, w, h) => { /* paint it */ }), [p.widget.id, p.widget.until]);
   return (
-    <Interactable p={p} box={{ size: [0.9, 0.9, 0.3], at: [0, 0, 0.15] }}>
+    <Interactable p={p}>
       <Box size={[0.8, 0.8, 0.05]} at={[0, 0, 0.025]} color={style.wood} />
       <Face size={[0.7, 0.7]} at={[0, 0, 0.055]} map={tex} glow={0.12} />
     </Interactable>
@@ -96,7 +96,7 @@ export default function Clock({ p, style }: LookProps<ClockBody>) {
 ```
 
 - The default export is the component. It's given `p` (the placement: `p.widget`, and `p.span`, the wall faces it got), `style` (the room's colours: `wood`, `trim`, `accent`), `source`, and `glow` (true in Smooth, where something brighter than white blooms).
-- **Wrap everything in `<Interactable p={p} box={...}>`.** It puts the object where the layout placed it and registers the box the player aims at. Make the box generous.
+- **Wrap everything in `<Interactable p={p}>`.** It puts the object where the layout placed it and registers it to be aimed at. What the player aims at is what the look draws: the centre square picks a widget when it's on one of its visible meshes or within `AIM_MARGIN` (5 cm) of one, with nothing drawn in front, within `REACH` (3.6 m). Both numbers are in `src/game/aim.ts`. An invisible mesh is never aimed at, so there's no hit box to size; a drawn piece that should be neither aimed at nor in the way takes `userData={{ aim: false }}`. The old `box` prop is ignored.
 - **Where its origin is.** A wall widget's origin is on the wall at the height it hangs (1.55 m), its front facing +z: build it from z = 0 outwards. A floor widget's origin is on the floor at its centre, its front facing the door. A thing on a table has its origin on the table's top (0.76 m up), at the middle of its place, its front facing the door: build it from y = 0 upwards, and don't draw the table.
 - **Sizes.** A wall face is 2 m wide: a one-face widget fits in about 1.4 m, a two-face one in about 3.2 m. A floor cell is 2 m square. A place on a table is about 0.45 m wide and 0.7 m deep; the player looks down at it from 1.5 m away.
 - **Built from boxes and painted faces**, no model files. `parts.tsx` has `Box`, `Face`, `useTexture`, `usePicture` (a workspace image as a texture, fetched when the player first enters the room), `glyphTexture` and `HAND`. `textures.ts` has `drawnTexture` (a canvas painted in code; paint in its logical size, never read `w`/`h` as canvas pixels), `fitText` and `wrapText` for lettering, `grain` and `shade`.

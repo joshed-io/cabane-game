@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EYE_H, carryOver, slide, zoneAt, type Layout, type Placement } from '../world/layout';
+import { REACH, pick } from './aim';
 import { game, interactables, paused, player } from './store';
 
 // The player: a camera at eye height that walks the floor plan.
@@ -19,15 +20,26 @@ import { game, interactables, paused, player } from './store';
 const WALK = 4.6;
 const RUN = 8;
 const TURN = 2.4;
-const REACH = 3.6;
 const LOOK = 0.0022;
 
 const centre = new THREE.Vector2(0, 0);
 
-/** Stand in front of a widget, facing it, and looking down at it when it's on a table or the floor. */
-export function poseFacing(p: Placement, distance = p.mount === 'table' ? 1.5 : 1.9): { x: number; z: number; yaw: number; pitch: number } {
+/**
+ * Stand in front of a widget, facing it. With `aim`, the middle of what it draws (see `aimPoint`),
+ * the centre square lands on that; without, the view looks down at something on a table or the floor.
+ */
+export function poseFacing(
+  p: Placement,
+  distance = p.mount === 'table' ? 1.5 : 1.9,
+  aim?: { x: number; y: number; z: number } | null,
+): { x: number; z: number; yaw: number; pitch: number } {
   const x = p.x + Math.sin(p.rotY) * distance;
   const z = p.z + Math.cos(p.rotY) * distance;
+  if (aim) {
+    const dx = aim.x - x;
+    const dz = aim.z - z;
+    return { x, z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(aim.y - EYE_H, Math.hypot(dx, dz)) };
+  }
   return { x, z, yaw: Math.atan2(-(p.x - x), -(p.z - z)), pitch: p.mount === 'table' ? -0.4 : p.mount === 'floor' ? -0.25 : 0 };
 }
 
@@ -41,7 +53,7 @@ const typing = (e: KeyboardEvent): boolean => {
 export type StartAt = (layout: Layout) => { x: number; z: number; yaw: number; pitch: number } | null;
 
 export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const keys = useRef(new Set<string>());
   const raycaster = useMemo(() => {
     const r = new THREE.Raycaster();
@@ -50,6 +62,7 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
   }, []);
   const byId = useMemo(() => new Map(layout.placements.map((p) => [p.widget.id, p])), [layout]);
   const step = useRef(0);
+  const aimed = useRef<{ view: number; layout: Layout | null; frames: number; id: string | null }>({ view: NaN, layout: null, frames: 0, id: null });
 
   // A new layout keeps the player where they were in their room, when that room is still there;
   // otherwise they start again at the door.
@@ -178,16 +191,18 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     const zone = zoneAt(layout, player.x, player.z);
     let target = null;
     if (!paused()) {
-      camera.updateMatrixWorld();
-      raycaster.setFromCamera(centre, camera);
-      // The nearest widget under the crosshair, if it's in the room the player is in.
-      for (const hit of raycaster.intersectObjects([...interactables.values()], true)) {
-        let o: THREE.Object3D | null = hit.object;
-        while (o && !o.userData.widgetId) o = o.parent;
-        const p = o ? byId.get(o.userData.widgetId as string) : undefined;
-        if (p && p.zone === zone) target = p.widget;
-        break;
+      // What the centre square is on, if it's a widget in the room the player is in (aim.ts).
+      // Picked again when the view moves, and twice a second anyway in case something in the room did.
+      const view = camera.position.x + camera.position.y * 7 + camera.position.z * 13 + player.yaw * 17 + player.pitch * 19;
+      const last = aimed.current;
+      if (last.view !== view || last.layout !== layout || ++last.frames > 30) {
+        camera.updateMatrixWorld();
+        raycaster.setFromCamera(centre, camera);
+        const id = pick(raycaster, scene, interactables, (wid) => byId.get(wid)?.zone === zone);
+        aimed.current = { view, layout, frames: 0, id };
       }
+      const id = aimed.current.id;
+      target = id ? (byId.get(id)?.widget ?? null) : null;
     } else target = game.get().target;
     game.set({ zone, target });
   });

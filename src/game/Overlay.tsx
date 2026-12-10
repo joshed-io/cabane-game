@@ -5,7 +5,8 @@ import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf, specOf } from '../world/schema';
 import { useGameContext } from './context';
 import { poseFacing } from './Player';
-import { game, player, useGame } from './store';
+import { aimPoint } from './aim';
+import { game, interactables, player, useGame } from './store';
 
 // Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
 // widget opens, and the map.
@@ -246,7 +247,7 @@ export function MapOverlay() {
     game.set({ mapOpen: false });
   };
   const goTo = (p: (typeof flagged)[number]['p']) => {
-    Object.assign(player, poseFacing(p));
+    Object.assign(player, poseFacing(p, undefined, aimPoint(interactables.get(p.widget.id))));
     game.set({ mapOpen: false });
   };
   return (
