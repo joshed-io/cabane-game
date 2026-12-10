@@ -291,7 +291,11 @@ export function App() {
               </p>
               <SignIn
                 mode={place.at === 'signup' ? 'signup' : 'signin'}
-                onMode={(m) => show(m === 'signup' ? { at: 'signup' } : { at: 'start' })}
+                onMode={(m) => {
+                  // Changing form drops a waiting link from the address, so its notice goes with it.
+                  setNotice(null);
+                  show(m === 'signup' ? { at: 'signup' } : { at: 'start' });
+                }}
                 onSignedIn={(who) => {
                   userRef.current = who;
                   setUser(who);
