@@ -39,5 +39,5 @@ export const allDefs = (): Array<WidgetDef<any>> => [...byType.values()].sort((a
  */
 export const RETIRED: Record<string, string> = {
   notebooks:
-    "The `notebooks` widget showed a Cabane room's conversations, and it is gone: a widget no longer means something in Cabane's own terms. An answerphone pointed at conversations is coming in its place.",
+    "The `notebooks` widget showed a Cabane room's conversations, and it is gone: a widget no longer means something in Cabane's own terms. In its place, an `answerphone` on a table is pointed at the conversations themselves: `{ \"type\": \"answerphone\", \"conversations\": [{ \"id\": \"…\", \"title\": \"…\" }] }`.",
 };

@@ -125,7 +125,7 @@ node scripts/reload-check.mjs                # after pnpm build
 ## Not there yet
 
 - Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results and ticked todos.
-- More widgets: an answerphone for conversations, more things that sit on tables, clocks and calendars, checklists that write their ticks.
+- More widgets: clocks and wall calendars, checklists that write their ticks.
 - Floor widgets in the hall, and rooms with a shape of their own (pillars, alcoves).
 - Agents in the rooms, at work.
 - Answering an exchange from the mailbox: Cabane has no operation for it, so the mailbox links out.

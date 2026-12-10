@@ -1,0 +1,106 @@
+import { defineWidget, isObj, str, unwrap } from '../kit';
+import { resultLines, resultsCall } from './results';
+
+/** One conversation as the answerphone knows it once the world has loaded. */
+export type Recording = {
+  id: string;
+  title?: string;
+  /** When its last message was written. */
+  last?: string;
+  /** Who wrote it, and how it starts. */
+  by?: string;
+  preview?: string;
+  /** Something came in since it was last heard. */
+  fresh?: boolean;
+};
+
+export type AnswerphoneBody = {
+  title?: string;
+  conversations: Recording[];
+  /** Messages before this date are not new, for a conversation never heard here. */
+  since?: string;
+  /** A person's handle: a conversation whose last message is theirs is not new. */
+  me?: string;
+  results?: string;
+  /** How many conversations have something new. Set when the world loads, never by a level. */
+  count?: number;
+};
+
+const date = (v: unknown): string | undefined => {
+  const s = str(v);
+  return s && !Number.isNaN(Date.parse(s)) ? s : undefined;
+};
+
+const handle = (v: string | null | undefined) => (v ?? '').replace(/^@/, '').toLowerCase();
+
+/** The result a line carries when a conversation is played in the panel. */
+export const HEARD = 'heard';
+
+export default defineWidget<AnswerphoneBody>({
+  type: 'answerphone',
+  mount: 'table',
+  label: 'Answerphone',
+  verb: 'Listen to',
+  top: 0.16,
+  about:
+    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. The count can be up to two minutes old.',
+  fields: {
+    title: 'Its name, on the panel.',
+    conversations: '`[{ id, title }]`: conversation ids, each with the name it goes by here. Plain ids work too.',
+    results:
+      'A CSV path. Playing a conversation that had something new adds a `heard` line, and only later messages count as new after that. Give it a file of its own: the game reads the first 23 KiB.',
+    since: 'A date, `2026-12-01`. A conversation never heard here counts as new only for messages after it. Without it, any message counts.',
+    me: 'A person’s `@handle`: when the last message is theirs, it isn’t new.',
+  },
+  example: {
+    type: 'answerphone',
+    title: 'Messages',
+    since: '2026-01-15',
+    results: '/game/heard.csv',
+    conversations: [
+      { id: 'conv-study-1', title: 'Exercise of the day' },
+      { id: 'conv-reading-1', title: 'The long novel' },
+      { id: 'conv-reading-3', title: 'Poems' },
+    ],
+  },
+  read(o, refuse) {
+    if (!Array.isArray(o.conversations)) return null;
+    const conversations = o.conversations.flatMap((c): Recording[] => {
+      if (typeof c === 'string' && c.trim()) return [{ id: c.trim() }];
+      if (isObj(c) && str(c.id)) return [{ id: str(c.id)!.trim(), title: str(c.title) }];
+      return [];
+    });
+    if (!conversations.length) return refuse('An answerphone needs `conversations`: a list of conversation ids.');
+    return { title: str(o.title), conversations, since: date(o.since), me: str(o.me), results: str(o.results) };
+  },
+  attention: (w) => (w.count ? `${w.count} new` : null),
+  hydrate: {
+    calls: (w) => [
+      ...w.conversations.map((c) => ({ op: 'conversations.listMessages', args: { id: c.id, limit: 1, order: 'desc', maxBytes: 4096 } })),
+      ...(w.results ? [resultsCall(w.results)] : []),
+    ],
+    apply(w, results, ctx) {
+      // When each conversation was last heard here: the newest `heard` line for it, from any answerphone.
+      const heard = new Map<string, number>();
+      if (w.results) {
+        for (const l of resultLines(results[w.conversations.length], w.results, ctx)) {
+          const t = Date.parse(l.date);
+          if (l.result === HEARD && !Number.isNaN(t) && t > (heard.get(l.item) ?? 0)) heard.set(l.item, t);
+        }
+      }
+      const since = w.since ? Date.parse(w.since) : 0;
+      const me = handle(w.me);
+      const conversations = w.conversations.map((c, i): Recording => {
+        const got = unwrap<{ messages: Array<{ createdAt?: string; author?: string | null; body?: string | null }> }>(results[i]);
+        if (!got) ctx.warn(`The answerphone couldn't read the conversation ${c.id}.`);
+        const m = got?.messages[0];
+        if (!m?.createdAt) return { ...c, fresh: false };
+        const at = Date.parse(m.createdAt);
+        const mine = !!me && handle(m.author) === me;
+        const preview = (m.body ?? '').replace(/[#*_`>[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+        return { ...c, last: m.createdAt, by: m.author ?? undefined, preview, fresh: !mine && at > Math.max(heard.get(c.id) ?? 0, since) };
+      });
+      return [{ ...w, conversations, count: conversations.filter((c) => c.fresh).length }];
+    },
+  },
+});

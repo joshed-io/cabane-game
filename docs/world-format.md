@@ -96,7 +96,7 @@ When a widget can't go where it asked, it goes where there's room, and the map's
 
 ### Tables
 
-Some widgets sit on a table: `documents` today, and more to come. A level lists them like any other widget, and the game puts tables in the room for them: in the level's order, those that asked for the same `place` together, three to a table. A table takes a floor cell, faces the door, and the room grows for tables as it does for walls. The hall has no floor for one.
+Some widgets sit on a table: `documents`, `answerphone`, `book`, `frame`, `calendar`, `tray` and `jar`. A level lists them like any other widget, and the game puts tables in the room for them: in the level's order, those that asked for the same `place` together, three to a table. A table takes a floor cell, faces the door, and the room grows for tables as it does for walls. The hall has no floor for one.
 
 ### Style
 
@@ -164,6 +164,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | A plain checklist, its first six lines written on the sheet. Prepared. |
 | `chalkboard` | wall | `conversation` (an id) | A slate showing a conversation's last 30 messages, live. |
 | `easel` | floor | `path`, `title` | An easel standing for a file the game doesn't draw, such as an HTML page: it links out to it in Cabane. Was `page`, which still reads. |
+| `book` | table | `file` (a text file), `title` (on the cover), `colour` | A book lying on the table. Opened, a contents list from the file's headings, read a chapter at a time with next and previous (or the arrows). With one `#` title at the top, the chapters are the `##` headings; otherwise the shallowest headings. Bound. |
 
 ### To look at
 
@@ -171,6 +172,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | --- | --- | --- | --- |
 | `painting` | wall, two sizes | `image` (a workspace path or an `https://` address), `title`, `caption` | One framed picture. |
 | `gallery` | wall | `folder` (every image in it) and/or `images: [{ image, title, caption }]`, `limit` (default 24) | One painting per image. Bound: add a file to the folder and a painting appears. |
+| `frame` | table | `image` (a workspace path or an `https://` address), `caption` (Markdown) | A photo standing on the table. Opened, the picture large with its caption. |
 
 ### To check at a glance
 
@@ -179,6 +181,9 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `gauge` | wall | `label`, `value`, `max`, `unit`, `detail` (Markdown) | A dial. |
 | `chart` | wall, two sizes | `title`, `values` with optional `labels`, or `points: [{ label, value }]`; `unit`, `draw` (`line` or `bars`), `goal`, `detail` | A framed chart, with the latest figure beside its title. At least two values. |
 | `mailbox` | wall | `target` (a person's `@handle`; default: everyone's) | The exchanges waiting for an answer. Its flag is up, and it needs attention by itself, when there are any. Bound. |
+| `answerphone` | table | `conversations: [{ id, title }]` (or plain ids), `results`, `since` (a date), `me` (a person's `@handle`), `title` | An answering machine for the conversations named. Its light blinks and its display shows how many have something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last 30 messages. "New" is a last message later than the newest `heard` line for that conversation in `results` (written when one with something new is played), or later than `since` when there's none; one whose last message is by `me` isn't new. Counted when the cabin loads, so up to two minutes old. Bound. |
+| `calendar` | table | `title`, `dates: [{ date, text, detail }]` (`date` as `2027-01-15`) | A desk calendar showing the nearest date to come and what it is. Opened, every date in order. A date today or tomorrow raises attention by itself. |
+| `jar` | table | `label` (on the jar), `value`, `max` (default 30), `unit`, `colour`, `detail` (Markdown) | A glass jar filled as far as the count has come: a streak, or anything counted towards a number. |
 
 ### To do
 
@@ -186,14 +191,15 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | --- | --- | --- | --- |
 | `flashcards` | floor | `title`, `cards: [{ front, back, hint, image }]`, `results` | A lectern with a deck. |
 | `quiz` | floor | `title`, `questions: [{ prompt, options, answer, explain, image }]`, `results` | A plinth. `answer` is the index of the right option, from 0. |
+| `tray` | table | `title`, `items: [{ title, detail, file, id }]` (or plain titles), `marks` (default `yes`, `no`, `later`), `results` | An in-tray of papers waiting for a decision. Each is marked in the panel (or with `1`, `2`, `3`…), and each mark is a `date,widget,item,result` line, the item being the paper's `id` (default its title). A paper marked anything but `later` leaves the tray when the cabin next loads. The pile follows the count, and a tray with papers in it needs attention by itself. |
 
 Anything else is a crate on the floor. Using it shows what the file said, so a level can be written ahead of the game.
 
-**Gone:** `notebooks` (a Cabane room's conversations) is no longer a widget; an answerphone pointed at conversations is to replace it. A chalkboard's `chat: { "room": slug }` is no longer read: give it the chat's `conversation` id. Either becomes a crate that says so.
+**Gone:** `notebooks` (a Cabane room's conversations) is no longer a widget; an `answerphone` pointed at the conversations takes its place. A chalkboard's `chat: { "room": slug }` is no longer read: give it the chat's `conversation` id. Either becomes a crate that says so.
 
 ### Attention
 
-Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map (`M`) lists it first, with the why: a click there stands the player in front of it. Some widgets raise it by themselves: a mailbox with mail, and a board with a pin that's `urgent` or due within two days.
+Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map (`M`) lists it first, with the why: a click there stands the player in front of it. Some widgets raise it by themselves: a mailbox with mail, a board with a pin that's `urgent` or due within two days, an answerphone with something new, a calendar with a date today or tomorrow, and a tray with papers in it.
 
 This is the daily walk: follow the lanterns. If everything is flagged, nothing is.
 
