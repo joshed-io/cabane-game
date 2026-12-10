@@ -90,6 +90,10 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     let was = paused();
     let holdAgain = false;
     let closedAt = -Infinity;
+    // Taking the mouse and letting it go. Q does both from the keyboard, for when Esc is wanted
+    // elsewhere (it ends dictation, for one): it acts only while walking, never in a panel's field.
+    const hold = () => void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+    const free = () => document.exitPointerLock();
     const unsubscribe = game.subscribe(() => {
       const now = paused();
       if (now === was) return;
@@ -97,11 +101,11 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       keys.current.clear();
       if (now) {
         holdAgain = document.pointerLockElement === canvas;
-        if (holdAgain) document.exitPointerLock();
+        if (holdAgain) free();
       } else {
         closedAt = performance.now();
         // No click is needed for this: the browser allows taking the mouse back after the page itself let it go.
-        if (holdAgain && document.hasFocus()) void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+        if (holdAgain && document.hasFocus()) hold();
         holdAgain = false;
       }
     });
@@ -125,6 +129,13 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
         game.set({ mapOpen: true });
         return;
       }
+      if (e.code === 'KeyQ') {
+        // Lets the mouse go, or takes it back where the browser allows it from a key press.
+        if (e.repeat || typing(e)) return;
+        if (document.pointerLockElement === canvas) free();
+        else hold();
+        return;
+      }
       if (e.code.startsWith('Arrow')) e.preventDefault();
       keys.current.add(e.code);
     };
@@ -139,7 +150,7 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       // The click that closed a panel isn't also a click on what's behind it.
       if (paused() || performance.now() - closedAt < 300) return;
       if (document.pointerLockElement === canvas) use();
-      else void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+      else hold();
     };
     const lock = () => game.set({ locked: document.pointerLockElement === canvas });
 

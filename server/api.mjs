@@ -21,6 +21,8 @@
 //   POST   /api/signin  { email, password }
 //   POST   /api/signout
 //   POST   /api/lookup  { token }           the workspaces a token reaches; nothing kept
+//   POST   /api/level-check { path, gameId } or { path, token, workspaceId }
+//                                           whether a level file is there, before a game is saved; nothing kept
 //   GET    /api/games                       the person's games, each with its saved state
 //   POST   /api/games   { name, workspaceId, levelPath, token }
 //   PATCH  /api/games/:id { name?, levelPath?, token? }
@@ -336,6 +338,43 @@ export function createApi({ cabaneUrl = DEFAULT_CABANE_URL, store = null, tokenS
       const token = bare((await readJson(request)).token).slice(0, 512);
       if (!token) return json(400, { error: 'token_missing' });
       return json(200, { workspaces: await workspacesFor(token) });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/level-check') {
+      const body = await readJson(request);
+      const path = levelPath(body.path);
+      let token, workspaceId;
+      if (body.gameId !== undefined) {
+        // An existing game's settings: its own token and workspace.
+        const id = text(body.gameId, 64);
+        const game = GAME_ID.test(id) ? await store.gameWithToken(user.id, id) : null;
+        if (!game) return json(404, { error: 'not_found' });
+        token = await gameToken(game);
+        workspaceId = game.workspace_id;
+      } else {
+        // A game being made: the token typed into the form, which is not kept.
+        token = bare(body.token).slice(0, 512);
+        workspaceId = text(body.workspaceId, 64);
+        if (!token) return json(400, { error: 'token_missing' });
+        if (!UUID.test(workspaceId)) return json(400, { error: 'invalid_workspace' });
+        await limit('tokenChecks', user.id);
+      }
+      const asked = await cabane(`/api/workspaces/${workspaceId}/ops/query`, token, { method: 'POST', body: JSON.stringify({ op: 'files.read', args: { path, maxBytes: 23552 } }) });
+      if (asked.status === 401 || asked.status === 403) return json(400, { error: 'token_refused' });
+      const answer = await asked.json().catch(() => null);
+      if (answer?.ok === false && answer.error?.kind === 'not_found') return json(200, { path, found: false, level: false });
+      if (!asked.ok || !answer?.ok) return json(502, { error: 'upstream_failed' });
+      // Whether it is a level, when the whole file came back: an object, as the game reads it. A longer file is taken on trust.
+      let level = null;
+      if (!answer.result?.more) {
+        try {
+          const v = JSON.parse(String(answer.result?.content ?? ''));
+          level = Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+        } catch {
+          level = false;
+        }
+      }
+      return json(200, { path, found: true, level });
     }
 
     if (parts[1] !== 'games') return json(404, { error: 'not_found' });

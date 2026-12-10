@@ -97,6 +97,12 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
   const levelObj = isObj(level) ? level : null;
   if (levelText === null) warnings.push(`There is no level at ${opts.worldPath}: the cabin is an empty hall until one is written there.`);
   else if (!levelObj && level !== null) warnings.push(`${opts.worldPath} holds no level (a level is an object with \`rooms\` and \`hall\`).`);
+  const levelState: World['level'] =
+    levelText === null
+      ? { path: opts.worldPath, state: 'missing' }
+      : levelObj
+        ? { path: opts.worldPath, state: 'found' }
+        : { path: opts.worldPath, state: 'notLevel', why: level === null ? "it isn't valid JSON" : 'it holds JSON that is not a level (a level is an object with `rooms` and `hall`)' };
   if (levelObj && typeof levelObj.version === 'number' && levelObj.version > WORLD_VERSION) {
     warnings.push(`${opts.worldPath} is version ${levelObj.version}; this game reads version ${WORLD_VERSION}, so some of it may be ignored.`);
   }
@@ -200,6 +206,7 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     sources: [opts.worldPath, ...paths.filter((p) => p !== opts.worldPath)],
     warnings,
     levelFound: levelText !== null,
+    level: levelState,
     ...(yard ? { outside: yard } : {}),
   };
 }

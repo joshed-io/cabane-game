@@ -124,6 +124,8 @@ export type World = {
   warnings: string[];
   /** False when there was no level file to read: the cabin is an empty hall. */
   levelFound: boolean;
+  /** The level file this world was read from, and what was found there: said in the cabin when it isn't a level (`levelNotice`). */
+  level: { path: string; state: 'found' | 'missing' | 'notLevel'; why?: string };
   /** The yard, the front door and the sky. Without it, there is no way out of the hall. */
   outside?: Outside;
 };

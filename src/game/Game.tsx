@@ -29,7 +29,7 @@ function welcome(world: World): Widget {
     'Everything here is drawn from a level kept in the workspace: a room is here because the level wrote it, and holds what the level put in it. The game itself knows no room by name.',
     'A lit lantern beside a door means something in that room needs you; the map lists each one.',
     ...(world.outside ? ['The front door is behind you, at this end of the hall: the yard is outside.'] : []),
-    '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse. **E** uses what you are looking at and closes it again, **M** opens the map.',
+    '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse; **Q** or **Esc** frees it, and **Q** again takes it back. **E** uses what you are looking at and closes it again, **M** opens the map.',
   ].join('\n\n');
   return normalizeWidget({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
 }

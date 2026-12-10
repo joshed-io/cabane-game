@@ -69,7 +69,7 @@ Anywhere that runs Node works too, since `pnpm start` is the whole server: set `
 | | |
 | --- | --- |
 | `W` `A` `S` `D`, arrows | Move. Left and right arrows turn. `Shift` runs. |
-| Mouse | Look, after clicking the view. `Esc` frees the mouse. |
+| Mouse | Look, after clicking the view or pressing `Q`. `Q` or `Esc` frees the mouse; `Q` again takes it back, where the browser allows it (otherwise click the view). |
 | `E`, `Enter`, click | Use what the centre square is on: it must be on the thing itself (or within 5 cm of it), with nothing in front, and within 3.6 m. `E` again closes it. |
 | `M` | The map. Click a room to go to its door. What needs attention is listed above it: click one to stand in front of it. |
 

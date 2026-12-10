@@ -198,6 +198,11 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .big-number .delta { font-size: 16px; }
 
 /* ---- said when the level changes under the player ---- */
+.warning { color: var(--gold); border-left: 3px solid var(--gold); padding-left: 10px; }
+.level-notice { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); width: min(560px, calc(100% - 28px)); font-size: 16px; line-height: 1.4;
+  background: rgba(13,10,8,.88); border: 2px solid var(--gold); padding: 10px 16px; }
+.level-notice b { display: block; font-size: 19px; color: var(--gold); margin-bottom: 4px; }
+.level-notice p { margin: 4px 0 0; }
 .toast { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; background: rgba(13,10,8,.8); border: 1px solid var(--gold); padding: 4px 14px; animation: toast 5s ease both; }
 @keyframes toast { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 

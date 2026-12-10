@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PixelMode } from '../game/Game';
 import type { WorkspaceInfo } from '../source/types';
 import { DEFAULTS } from '../world/load';
-import { createGame, deleteGame, explain, lookUp, saveState, signIn, signOut, updateGame, type GameRecord, type ServerConfig, type User } from './api';
+import { checkLevel, createGame, deleteGame, explain, lookUp, saveState, signIn, signOut, updateGame, type GameRecord, type LevelCheck, type ServerConfig, type User } from './api';
 
 // The start screen's account half: signing in, the list of games, and the
 // forms that make and change a game. App.tsx puts it together with the demo
@@ -23,6 +23,50 @@ function ago(t: number | null): string {
   const h = Math.round(m / 60);
   if (h < 36) return `${h} h ago`;
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** What was found at a level path: checked before a game is saved, so a path with nothing there is said plainly. */
+type Checked = { path: string; result: LevelCheck } | { path: string; failed: string } | { path: string; checking: true };
+
+/** Does a level path need a second look before saving? True when nothing is there, or what is there is no level. */
+const doubtful = (c: Checked | null, path: string): boolean => Boolean(c && c.path === path && 'result' in c && (!c.result.found || c.result.level === false));
+
+function useLevelCheck(ask: (path: string) => Promise<LevelCheck>) {
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const check = async (path: string): Promise<Checked> => {
+    setChecked({ path, checking: true });
+    let out: Checked;
+    try {
+      out = { path, result: await ask(path) };
+    } catch (e) {
+      out = { path, failed: explain(e) };
+    }
+    setChecked(out);
+    return out;
+  };
+  return { checked, check, reset: () => setChecked(null) };
+}
+
+function LevelStatus({ checked, path, workspace }: { checked: Checked | null; path: string; workspace: string }) {
+  if (!checked || checked.path !== path) return null;
+  if ('checking' in checked) return <p className="muted small">Looking for {path}…</p>;
+  if ('failed' in checked) return <p className="muted small">Couldn’t check the level file: {checked.failed}</p>;
+  const { found, level } = checked.result;
+  if (!found) {
+    return (
+      <p className="warning" role="alert">
+        There is no file at <code>{path}</code> in {workspace}. The game can still be saved, and its cabin is an empty hall until a level is written there.
+      </p>
+    );
+  }
+  if (level === false) {
+    return (
+      <p className="warning" role="alert">
+        <code>{path}</code> is there, but it holds no level (a level is a JSON object with <code>rooms</code> and <code>hall</code>). The game can still be saved.
+      </p>
+    );
+  }
+  return <p className="muted small">A level is there.</p>;
 }
 
 export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
@@ -176,6 +220,8 @@ function NewGame({ cabaneUrl, onCancel, onCreated }: { cabaneUrl: string; onCanc
   const [levelPath, setLevelPath] = useState(DEFAULTS.worldPath);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const level = useLevelCheck((path) => checkLevel({ path, token: token.trim(), workspaceId }));
+  const path = levelPath.trim() || DEFAULTS.worldPath;
 
   const find = async () => {
     setBusy(true);
@@ -199,7 +245,9 @@ function NewGame({ cabaneUrl, onCancel, onCreated }: { cabaneUrl: string; onCanc
     setBusy(true);
     setProblem(undefined);
     try {
-      await createGame({ name: name.trim(), workspaceId, levelPath: levelPath.trim() || DEFAULTS.worldPath, token: token.trim() });
+      // The path is looked up first. When nothing is there, that is said, and a second press saves it anyway.
+      if (!doubtful(level.checked, path) && doubtful(await level.check(path), path)) return;
+      await createGame({ name: name.trim(), workspaceId, levelPath: path, token: token.trim() });
       onCreated();
     } catch (e) {
       setProblem(explain(e));
@@ -247,6 +295,7 @@ function NewGame({ cabaneUrl, onCancel, onCreated }: { cabaneUrl: string; onCanc
               onChange={(e) => {
                 const before = workspaces.find((w) => w.id === workspaceId);
                 setWorkspaceId(e.target.value);
+                level.reset();
                 if (!name || name === before?.name) setName(workspaces.find((w) => w.id === e.target.value)?.name ?? '');
               }}
             >
@@ -265,9 +314,10 @@ function NewGame({ cabaneUrl, onCancel, onCreated }: { cabaneUrl: string; onCanc
             Level file, in the workspace
             <input value={levelPath} spellCheck={false} onChange={(e) => setLevelPath(e.target.value)} />
           </label>
+          <LevelStatus checked={level.checked} path={path} workspace={workspaces.find((w) => w.id === workspaceId)?.name ?? 'this workspace'} />
           <div className="row">
             <button className="primary" disabled={busy || !workspaceId} onClick={() => void create()}>
-              {busy ? 'Creating…' : 'Create the game'}
+              {busy ? 'Creating…' : doubtful(level.checked, path) ? 'Create it anyway' : 'Create the game'}
             </button>
             <button className="link" onClick={onCancel}>
               Cancel
@@ -288,6 +338,13 @@ function EditGame({ game, pixels, onDone }: { game: GameRecord; pixels: PixelMod
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const level = useLevelCheck((path) => checkLevel({ path, gameId: game.id }));
+  const path = levelPath.trim() || DEFAULTS.worldPath;
+  // Opening the settings says at once whether the level file is there.
+  useEffect(() => {
+    void level.check(game.levelPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.id, game.levelPath]);
 
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -302,7 +359,17 @@ function EditGame({ game, pixels, onDone }: { game: GameRecord; pixels: PixelMod
     }
   };
 
-  const save = () =>
+  // A new path is looked up before saving: when nothing is there, that is said, and a second press saves it anyway.
+  const save = async () => {
+    if (path !== game.levelPath && !doubtful(level.checked, path)) {
+      setBusy(true);
+      const c = await level.check(path);
+      setBusy(false);
+      if (doubtful(c, path)) return;
+    }
+    await saveNow();
+  };
+  const saveNow = () =>
     run(async () => {
       const patch: { name?: string; levelPath?: string; token?: string } = {};
       if (name.trim() !== game.name) patch.name = name.trim();
@@ -321,8 +388,9 @@ function EditGame({ game, pixels, onDone }: { game: GameRecord; pixels: PixelMod
       </label>
       <label>
         Level file, in the workspace
-        <input value={levelPath} spellCheck={false} onChange={(e) => setLevelPath(e.target.value)} />
+        <input value={levelPath} spellCheck={false} onChange={(e) => setLevelPath(e.target.value)} onBlur={() => path !== level.checked?.path && void level.check(path)} />
       </label>
+      <LevelStatus checked={level.checked} path={path} workspace={game.workspace.name} />
       <label>
         Picture
         <select value={picture} onChange={(e) => setPicture(e.target.value as PixelMode)}>
@@ -339,7 +407,7 @@ function EditGame({ game, pixels, onDone }: { game: GameRecord; pixels: PixelMod
       </label>
       <div className="row">
         <button className="primary" disabled={busy} onClick={() => void save()}>
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? 'Saving…' : path !== game.levelPath && doubtful(level.checked, path) ? 'Save anyway' : 'Save'}
         </button>
         <button disabled={busy} className={sure ? 'danger' : ''} onClick={() => (sure ? void run(() => deleteGame(game.id)) : setSure(true))}>
           {sure ? 'Delete it, and where it was left' : 'Delete this game'}

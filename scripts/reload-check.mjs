@@ -172,6 +172,28 @@ try {
   const back = (await wc('state')).player;
   check(Math.hypot(back.x - stood.x, back.z - stood.z) < 0.05 && Math.abs(back.yaw - stood.yaw) < 0.05, 'Continue puts the player back where they stood, facing the same way');
 
+  // A game whose level isn't there, made from the start screen: said before saving, saved anyway, and said again in the cabin.
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByLabel('Personal access token').fill('standin');
+  await page.getByRole('button', { name: 'Find its workspaces' }).click();
+  await page.getByLabel('Name').last().fill('Nowhere');
+  await page.getByLabel('Level file, in the workspace').last().fill('/nowhere/world.json');
+  await page.getByRole('button', { name: 'Create the game' }).click();
+  const warned = await page.getByText('There is no file at /nowhere/world.json in Stand-in').waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  check(warned, 'making a game with no level at its path says so before saving');
+  await page.getByRole('button', { name: 'Create it anyway' }).click();
+  const listed = await page.getByRole('heading', { name: 'Nowhere' }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  check(listed, 'the game is saved anyway');
+  const card = page.locator('.game-card').filter({ has: page.getByRole('heading', { name: 'Nowhere' }) });
+  await card.getByRole('button', { name: 'Settings' }).click();
+  check(await card.getByText('There is no file at /nowhere/world.json').waitFor({ timeout: 20_000 }).then(() => true, () => false), 'its Settings say the level file isn’t there');
+  await card.getByRole('button', { name: 'Walk in' }).click();
+  await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
+  const notice = await page.locator('.level-notice').innerText({ timeout: 20_000 }).catch(() => '');
+  check(notice.includes('No level here') && notice.includes('/nowhere/world.json') && notice.includes('Settings on the start screen'), `the cabin says there is no level, the path it tried and where to change it (${notice.replace(/\s+/g, ' ').slice(0, 90)})`);
+  await page.getByRole('button', { name: 'Leave' }).click();
+
   const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie);
   check(!kept.includes('standin') && !kept.includes('session='), 'the browser holds no token, and its script can’t read the session');
 } catch (e) {

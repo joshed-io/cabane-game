@@ -21,6 +21,7 @@ const worldOf = (rooms: Array<Record<string, unknown>>, hall: unknown[] = [], ou
   sources: [],
   warnings: [],
   levelFound: true,
+  level: { path: '/game/world.json', state: 'found' },
   rooms: rooms.map((r, i) => normalizeRoom(r, { id: `r${i}` })),
   ...(outside ? { outside } : {}),
 });

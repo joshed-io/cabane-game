@@ -3,6 +3,7 @@ import { CELL, GROUND, isYard, type Layout, type Placement } from '../world/layo
 import { Panel } from '../ui/panels';
 import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf, specOf } from '../world/schema';
+import { levelNotice } from '../world/notice';
 import { useGameContext } from './context';
 import { poseFacing } from './Player';
 import { aimPoint } from './aim';
@@ -24,7 +25,8 @@ export function whereIs(layout: Layout, p: Placement): string {
 }
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { world, layout } = useGameContext();
+  const { world, layout, source } = useGameContext();
+  const notice = levelNotice(world, source.kind === 'cabane');
   // Said for a few seconds when the level was redrawn under the player's feet.
   const [changed, setChanged] = useState(false);
   const first = useRef(world);
@@ -55,6 +57,14 @@ export function Hud({ onExit }: { onExit: () => void }) {
         </span>
       </div>
       {changed && <div className="toast">The cabin was rearranged.</div>}
+      {notice && !busy && (
+        <div className="level-notice" role="alert">
+          <b>{notice.title}</b>
+          {notice.lines.map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
+      )}
       {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
       {!busy && target && (
         <div className="prompt-line">
@@ -68,11 +78,11 @@ export function Hud({ onExit }: { onExit: () => void }) {
               <kbd>W</kbd>
               <kbd>A</kbd>
               <kbd>S</kbd>
-              <kbd>D</kbd> move · mouse looks · <kbd>Shift</kbd> run · <kbd>Esc</kbd> frees the mouse
+              <kbd>D</kbd> move · mouse looks · <kbd>Shift</kbd> run · <kbd>Q</kbd> or <kbd>Esc</kbd> frees the mouse
             </>
           ) : (
             <>
-              Click the view to look around with the mouse · <kbd>W</kbd>
+              Click the view or press <kbd>Q</kbd> to look around with the mouse · <kbd>W</kbd>
               <kbd>A</kbd>
               <kbd>S</kbd>
               <kbd>D</kbd> or arrows to move

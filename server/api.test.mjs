@@ -30,6 +30,12 @@ function fakeCabane() {
       if (path === '/gone.png') return new Response(JSON.stringify({ ok: false, error: { kind: 'not_found', code: 'not_found', message: 'no file' } }));
       return new Response(JSON.stringify({ ok: true, result: { path, mime: path.endsWith('.md') ? 'text/markdown' : 'image/png', size: 4, sha256: 'x', downloadUrl: 'https://storage.example/signed' } }));
     }
+    if (String(url).includes('/ops/query') && body?.op === 'files.read') {
+      const { path } = body.args;
+      const files = { '/level.json': '{"rooms":[],"hall":[]}', '/notes.md': '# not a level' };
+      if (!(path in files)) return new Response(JSON.stringify({ ok: false, error: { kind: 'not_found', code: 'not_found', message: `no file at ${path}` } }));
+      return new Response(JSON.stringify({ ok: true, result: { path, content: files[path], sha256: 'x', more: null } }));
+    }
     if (String(url) === 'https://storage.example/signed') return new Response(new Uint8Array([1, 2, 3, 4]));
     if (String(url).includes('/ops/')) return new Response(JSON.stringify({ ok: true, echoed: body }), { status: 200 });
     return new Response('{}', { status: 404 });
@@ -320,6 +326,52 @@ describe('games and their tokens', () => {
       expect(line).not.toContain(TOKEN);
       expect(line).not.toContain(cookie.split('=')[1]);
     }
+  });
+});
+
+describe('checking a level path before saving', () => {
+  it('says when nothing is at the path, for a game being made, with the token typed and nothing kept', async () => {
+    const { send, signUp, calls, db } = await setup();
+    const cookie = await signUp();
+    const res = await send('POST', '/api/level-check', { path: '/game/world.json', token: TOKEN, workspaceId: WS }, cookie);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ path: '/game/world.json', found: false, level: false });
+    const asked = calls.at(-1);
+    expect(asked.url).toBe(`https://c.example/api/workspaces/${WS}/ops/query`);
+    expect(asked.auth).toBe(`Bearer ${TOKEN}`);
+    expect(asked.body).toMatchObject({ op: 'files.read', args: { path: '/game/world.json' } });
+    expect(await db.first('SELECT COUNT(*) AS n FROM games')).toEqual({ n: 0 });
+  });
+
+  it('finds a level, and a file that holds none, for a saved game with its own token', async () => {
+    const { send, signUp, newGame, calls } = await setup();
+    const cookie = await signUp();
+    const { game } = await newGame(cookie);
+    const there = await send('POST', '/api/level-check', { path: '/level.json', gameId: game.id }, cookie);
+    expect(await there.json()).toEqual({ path: '/level.json', found: true, level: true });
+    expect(calls.at(-1).auth).toBe(`Bearer ${TOKEN}`);
+    const other = await send('POST', '/api/level-check', { path: '/notes.md', gameId: game.id }, cookie);
+    expect(await other.json()).toEqual({ path: '/notes.md', found: true, level: false });
+  });
+
+  it('still saves a game whose level isn’t there yet', async () => {
+    const { send, signUp, newGame } = await setup();
+    const cookie = await signUp();
+    const { res, game } = await newGame(cookie, { levelPath: '/game/world.json' });
+    expect(res.status).toBe(201);
+    expect(game.levelPath).toBe('/game/world.json');
+    const check = await send('POST', '/api/level-check', { path: '/game/world.json', gameId: game.id }, cookie);
+    expect((await check.json()).found).toBe(false);
+  });
+
+  it('checks only for the signed-in person’s own games, and needs a session', async () => {
+    const { send, signUp, newGame } = await setup();
+    const sam = await signUp();
+    const { game } = await newGame(sam);
+    const kim = await signUp('kim@example.com', '10.0.0.2');
+    expect((await send('POST', '/api/level-check', { path: '/level.json', gameId: game.id }, kim)).status).toBe(404);
+    expect((await send('POST', '/api/level-check', { path: '/level.json', gameId: game.id })).status).toBe(401);
+    expect((await send('POST', '/api/level-check', { path: 'level.json', gameId: game.id }, sam)).status).toBe(400);
   });
 });
 

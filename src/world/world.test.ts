@@ -4,6 +4,7 @@ import { DemoSource, type DemoData } from '../source/demo';
 import { appendLine, readText } from '../source/api';
 import { CELL, ascii, blocked, buildLayout, carryOver, slide, wallOf, zoneAt } from './layout';
 import { levelStamp, loadWorld } from './load';
+import { levelNotice } from './notice';
 import { attentionOf, normalizeRoom, normalizeWidget, specOf, spanOf, type World } from './schema';
 import type { OpCall, OpResult, Source } from '../source/types';
 import { allDefs, defOf } from '../widgets/registry';
@@ -21,6 +22,7 @@ const worldOf = (rooms: Array<Record<string, unknown>>, hall: unknown[] = []): W
   sources: [],
   warnings: [],
   levelFound: true,
+  level: { path: '/game/world.json', state: 'found' },
   rooms: rooms.map((r, i) => normalizeRoom(r, { id: `r${i}` })),
 });
 
@@ -168,6 +170,32 @@ describe('loadWorld on the demo workspace', () => {
     expect(world.levelFound).toBe(false);
     expect(world.warnings[0]).toContain('no level at /nowhere/world.json');
     expect(world.name).toBe('Demo cabin');
+  });
+
+  it('says in the cabin that there is no level, with the path tried and where to change it', async () => {
+    const world = await loadWorld(demo(), { worldPath: '/nowhere/world.json' });
+    expect(world.level).toEqual({ path: '/nowhere/world.json', state: 'missing' });
+    const notice = levelNotice(world, true)!;
+    expect(notice.title).toBe('No level here');
+    expect(notice.lines[0]).toContain('/nowhere/world.json');
+    expect(notice.lines[0]).toContain('no file there');
+    expect(notice.lines[1]).toContain('Settings on the start screen');
+    // The demo has no settings to point at.
+    expect(levelNotice(world, false)!.lines[1]).not.toContain('Settings');
+  });
+
+  it('says in the cabin when the file holds no level', async () => {
+    const notJson = await loadWorld(demo().withFiles('Demo cabin', { '/odd.json': 'not json' }), { worldPath: '/odd.json' });
+    expect(notJson.level.state).toBe('notLevel');
+    expect(levelNotice(notJson, true)!.lines[0]).toContain("/odd.json, but it isn't valid JSON");
+    const list = await loadWorld(demo().withFiles('Demo cabin', { '/list.json': '[1, 2]' }), { worldPath: '/list.json' });
+    expect(levelNotice(list, true)!.title).toBe('This file holds no level');
+  });
+
+  it('says nothing over a cabin whose level was read', async () => {
+    const world = await loadWorld(demo());
+    expect(world.level.state).toBe('found');
+    expect(levelNotice(world, true)).toBeNull();
   });
 });
 

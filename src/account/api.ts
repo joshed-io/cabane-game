@@ -86,6 +86,11 @@ export const signOut = (): Promise<unknown> => call('POST', '/api/signout', {});
 /** The workspaces a token reaches. The server keeps nothing of it. */
 export const lookUp = async (token: string): Promise<WorkspaceInfo[]> => (await call<{ workspaces: WorkspaceInfo[] }>('POST', '/api/lookup', { token })).workspaces;
 
+/** Whether a level file is there: for a game being made (its token and workspace) or an existing one (its id). The server keeps nothing. */
+export type LevelCheck = { path: string; found: boolean; level: boolean | null };
+export const checkLevel = (args: { path: string } & ({ gameId: string } | { token: string; workspaceId: string })): Promise<LevelCheck> =>
+  call<LevelCheck>('POST', '/api/level-check', args);
+
 export const listGames = async (): Promise<GameRecord[]> => (await call<{ games: GameRecord[] }>('GET', '/api/games')).games;
 
 export const createGame = async (g: { name: string; workspaceId: string; levelPath: string; token: string }): Promise<GameRecord> =>
