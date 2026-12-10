@@ -1,27 +1,8 @@
+import type { FileRow } from '../widgets/kit';
 import { SourceError, isNotFound, type OpCall, type OpResult, type Source } from './types';
 
 // What the game reads from a Source, as typed calls. Every Cabane operation the
-// game depends on is named in this file and nowhere else.
-
-export type CabaneRoom = {
-  id: string;
-  name: string;
-  slug: string;
-  mainConversationId: string | null;
-  visibility: string;
-  archived: boolean;
-  homeFolder: string | null;
-};
-
-export type ConversationRow = {
-  id: string;
-  title: string | null;
-  updatedAt: string;
-  messageCount: number;
-  roomSlug?: string;
-  lastMessage?: { preview?: string; createdAt?: string; author?: { handle?: string } } | null;
-  summary?: { text?: string } | null;
-};
+// game calls is named in this file, or in a widget's `hydrate` (its fields.ts).
 
 export type Message = {
   id: string;
@@ -32,7 +13,7 @@ export type Message = {
   body: string;
 };
 
-export type FileRow = { name: string; path: string; mime: string; size: number; updatedAt: string };
+export type { FileRow };
 
 export async function query<T>(source: Source, op: string, args: Record<string, unknown> = {}): Promise<T> {
   const [r] = await source.batch([{ op, args }]);
@@ -42,11 +23,6 @@ export async function query<T>(source: Source, op: string, args: Record<string, 
 }
 
 export const unwrap = <T>(r: OpResult | undefined): T | null => (r && r.ok ? (r.result as T) : null);
-
-export async function listRooms(source: Source): Promise<CabaneRoom[]> {
-  const { rooms } = await query<{ rooms: CabaneRoom[] }>(source, 'rooms.list');
-  return rooms.filter((r) => !r.archived);
-}
 
 /** A text file, whole. `null` when there is no file at the path. */
 export async function readText(source: Source, path: string): Promise<string | null> {
@@ -87,11 +63,6 @@ export async function listFolder(source: Source, path: string, mime?: string): P
     if (isNotFound(e)) return [];
     throw e;
   }
-}
-
-export async function listConversations(source: Source, roomSlug: string, limit = 12): Promise<ConversationRow[]> {
-  const r = await query<{ conversations: ConversationRow[] }>(source, 'conversations.list', { roomSlug, limit });
-  return r.conversations;
 }
 
 /** The newest `limit` messages of a conversation, oldest first. */

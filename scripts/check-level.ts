@@ -5,23 +5,24 @@
 //   pnpm check-level <level.json> [--root <dir>]
 //
 // `--root` is a folder laid out like the workspace, for a level that points at
-// other files (`{ "file": ... }`, a gallery's `folder`). A Cabane room the
-// level names is stood in for by an empty room with the usual chat and
-// conversations; `{ "cabaneRooms": "*" }` adds nothing here.
+// other files (`{ "file": ... }`, a gallery's `folder`).
+//
+// It runs through Vite (scripts/check-level.mjs), which is what finds the
+// widget folders, as it does in the game.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpCall, OpResult, Source } from '../src/source/types';
 import { CELL, ascii, buildLayout, wallOf } from '../src/world/layout';
 import { loadWorld } from '../src/world/load';
-import { normalizeWidget } from '../src/world/schema';
+import { attentionOf, normalizeWidget } from '../src/world/schema';
 
-const args = process.argv.slice(2);
+export async function main(args: string[]): Promise<number> {
 const rootAt = args.indexOf('--root');
 const root = rootAt >= 0 ? args[rootAt + 1] : undefined;
 const file = args.find((a, i) => !a.startsWith('--') && (rootAt < 0 || i !== rootAt + 1));
 if (!file) {
   console.error('usage: pnpm check-level <level.json> [--root <dir>]');
-  process.exit(2);
+  return 2;
 }
 
 let raw: unknown;
@@ -29,17 +30,16 @@ try {
   raw = JSON.parse(readFileSync(file, 'utf8'));
 } catch (e) {
   console.error(`${file} is not valid JSON: ${(e as Error).message}`);
-  process.exit(1);
+  return 1;
 }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 if (!isObj(raw)) {
   console.error(`${file} holds ${Array.isArray(raw) ? 'a list' : typeof raw}, not a level: a level is an object.`);
-  process.exit(1);
+  return 1;
 }
 // A file with no `rooms` and no `hall` is one room: it's checked as the only room of a level.
 const level = 'rooms' in raw || 'hall' in raw ? raw : { rooms: [{ id: 'room', name: 'This room', ...raw }] };
 const LEVEL = '/level.json';
-const slugs = (Array.isArray(level.rooms) ? level.rooms : []).flatMap((r) => (isObj(r) && typeof r.cabaneRoom === 'string' ? [r.cabaneRoom] : []));
 
 const notFound = (path: string): OpResult => ({ ok: false, error: { kind: 'not_found', code: 'not_found', message: `no file at ${path}` } });
 const mime = (name: string) => (/\.(png|jpe?g|gif|webp|svg)$/i.test(name) ? `image/${name.split('.').pop()}` : /\.json$/i.test(name) ? 'application/json' : 'text/markdown');
@@ -49,7 +49,6 @@ const source: Source = {
   async batch(ops: OpCall[]): Promise<OpResult[]> {
     return ops.map(({ op, args: a = {} }): OpResult => {
       const path = String(a.path ?? '');
-      if (op === 'rooms.list') return { ok: true, result: { rooms: slugs.map((slug) => ({ id: slug, name: slug, slug, mainConversationId: null, visibility: 'public', archived: false, homeFolder: `/rooms/${slug}` })) } };
       if (op === 'files.read') {
         if (path === LEVEL) return { ok: true, result: { path, content: JSON.stringify(level), more: null } };
         const disk = root && join(root, path);
@@ -61,7 +60,6 @@ const source: Source = {
         const want = typeof a.mime === 'string' ? a.mime : '';
         return { ok: true, result: { path, folders: [], files: names.map((name) => ({ name, path: `${path}/${name}`, mime: mime(name), size: 0, updatedAt: '' })).filter((f) => f.mime.startsWith(want)) } };
       }
-      if (op === 'conversations.list') return { ok: true, result: { conversations: [] } };
       if (op === 'asks.list') return { ok: true, result: { asks: [] } };
       return { ok: false, error: { kind: 'unknown_op', code: 'unknown_op', message: op } };
     });
@@ -85,8 +83,10 @@ const describe = (zone: number) => {
   for (const p of layout.placements.filter((x) => x.zone === zone)) {
     const where = p.mount === 'floor' ? 'floor' : zone === 0 ? 'wall' : `${wallOf(layout, p)} wall`;
     const wide = p.span === 2 ? ', two faces wide' : '';
-    const crate = p.widget.type === 'unknown' ? `  <- a crate: the game can't read this "${p.widget.originalType}"` : '';
-    console.log(`  ${(p.widget.type === 'unknown' ? 'crate' : p.widget.type).padEnd(11)} ${where}${wide}  "${p.widget.label}"${crate}`);
+    const crate = p.widget.type === 'unknown' ? `  <- a crate: the game can't read this "${String(p.widget.originalType)}"` : '';
+    const flag = attentionOf(p.widget);
+    const attention = flag ? `  (needs attention${flag === true ? '' : `: ${flag}`})` : '';
+    console.log(`  ${(p.widget.type === 'unknown' ? 'crate' : p.widget.type).padEnd(11)} ${where}${wide}  "${p.widget.label}"${crate}${attention}`);
   }
   const decor = layout.props.filter((x) => x.zone === zone).map((x) => (x.key.includes('/auto-') ? `${x.decor.type} (comes with the kind)` : x.decor.type));
   if (decor.length) console.log(`  decor: ${decor.join(', ')}`);
@@ -95,7 +95,7 @@ console.log('\nHall (foyer)');
 describe(0);
 for (const plan of layout.plans) {
   const s = plan.room.style;
-  console.log(`\n${plan.room.name}  [${plan.room.kind}, ${m(plan.w)} x ${m(plan.d)}, ${s.wall} walls, ${s.floor} floor, ${s.light} light${plan.room.cabaneRoom ? `, Cabane room "${plan.room.cabaneRoom}"` : ''}]`);
+  console.log(`\n${plan.room.name}  [${plan.room.kind}, ${m(plan.w)} x ${m(plan.d)}, ${s.wall} walls, ${s.floor} floor, ${s.light} light]`);
   describe(plan.zone);
 }
 const notes = [...world.warnings.filter((w) => !w.startsWith('The level points at') || root), ...layout.notes];
@@ -104,6 +104,9 @@ console.log(`\n${layout.placements.length} widgets placed (${walls} on walls), $
 if (notes.length) {
   console.log(`\n${notes.length} ${notes.length === 1 ? 'note' : 'notes'}:`);
   for (const n of notes) console.log(` - ${n}`);
-  process.exitCode = 1;
-} else console.log('No notes: the game reads all of it.');
+  return 1;
+}
+console.log('No notes: the game reads all of it.');
+return 0;
+}
 

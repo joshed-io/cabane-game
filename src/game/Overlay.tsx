@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CELL, type Layout } from '../world/layout';
 import { Panel } from '../ui/panels';
-import { WIDGETS } from '../world/schema';
+import { specOf } from '../world/schema';
 import { useGameContext } from './context';
 import { game, player, useGame } from './store';
 
@@ -48,7 +48,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
       {!busy && target && (
         <div className="prompt-line">
-          <kbd>E</kbd> {WIDGETS[target.type].verb} <b>{target.label}</b>
+          <kbd>E</kbd> {specOf(target.type).verb} <b>{target.label}</b>
         </div>
       )}
       {!busy && (
@@ -98,7 +98,7 @@ export function Modal() {
         <header className="panel-head">
           <div>
             <span className="panel-room">{placement ? zoneName(layout, placement.zone) : ''}</span>
-            <h2>{('title' in widget && widget.title) || widget.label}</h2>
+            <h2>{(typeof widget.title === 'string' && widget.title) || widget.label}</h2>
           </div>
           <button className="close" onClick={() => game.set({ open: null })} aria-label="Close">
             <kbd>Esc</kbd> Close

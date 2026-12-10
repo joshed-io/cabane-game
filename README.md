@@ -1,8 +1,8 @@
 # Cabane game
 
-A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room what that room holds: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else has been put there: a bulletin board, paintings, a chart, a desk of documents, flashcards, a quiz.
+A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room what the level put there: a bulletin board, signs, paintings, a chart, a desk of documents, flashcards, a quiz.
 
-"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from a level file kept in the workspace**. The level says which rooms there are, what kind each is, how it looks, which widgets it holds and roughly where, and how it's decorated. The game knows how to draw kinds of rooms and types of widgets, and fixes the exact spots. Whoever keeps the file, a person or an agent on a timer, is the level designer: a running game picks up a change within 15 seconds. [docs/world-format.md](docs/world-format.md) is the format.
+"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from a level file kept in the workspace, and only from it**. The level says which rooms there are, what kind each is, how it looks, which widgets it holds and roughly where, and how it's decorated. A room exists because the level wrote it; the game never asks Cabane for its rooms. The game knows how to draw kinds of rooms and types of widgets, and fixes the exact spots. Whoever keeps the file, a person or an agent on a timer, is the level designer: a running game picks up a change within 15 seconds. [docs/world-format.md](docs/world-format.md) is the format.
 
 ## Run it
 
@@ -79,31 +79,32 @@ Words are part of the room: a sign says what the level wrote on it, a post-it, a
 
 ```
 workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layout ──▶ scene (Three.js)
-  world.json        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, widgets.tsx, decor.tsx
-  game.json                    widgets,              placements,  panels (HTML): panels.tsx
-                               decor                 props
+  the level,        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, decor.tsx, and each
+  the room files               widgets,              placements,  widget's look.tsx; panels (HTML):
+  it names                     decor                 props        each widget's panel.tsx
 ```
 
-- **`src/world/schema.ts`** is the level format: rooms, their kinds, widgets and decor. `WIDGETS` is the widget library: for each type, whether it hangs or stands, how much wall it takes, and what the prompt calls using it. A widget of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
+- **`src/widgets/`** is the widget library: one folder per type, holding its fields (`fields.ts`), its look in the room (`look.tsx`), its panel (`panel.tsx`) and an example. The game finds the folders by itself (`registry.ts`), so adding a widget is adding a folder: [docs/adding-a-widget.md](docs/adding-a-widget.md).
+- **`src/world/schema.ts`** is the level format: rooms, their kinds, decor, and what every widget shares. A widget of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
 - **`src/world/style.ts`** is how a room looks: presets, materials, colours and light, as data.
-- **`src/world/load.ts`** reads a workspace into a `World`, and takes the stamp of its level files that a running game watches.
+- **`src/world/load.ts`** reads a level, and the room files it names, into a `World`, and takes the stamp of those files that a running game watches.
 - **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions and the map are read off that one grid. Each room's walls, floor and corners are slots; a room's kind sets its shape and the order slots are handed out in, a widget's `place` and `size` are honoured where they can be, and a room grows until they are.
-- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every surface is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`widgets.tsx`, `decor.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
+- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every surface is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`parts.tsx`, each widget's `look.tsx`, `decor.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
 - **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server, as one of the person's games) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
 - **`src/account/`** is the start screen's account half (signing in, the list of games, their settings), the calls behind it, the password's browser-side hash, and `resume.ts`, which saves where a game was left and puts the player back there.
 - **`server/api.mjs`** is the server: accounts and games, and the door to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. For a game, it forwards every read and only two writes (`files.edit`, `files.write`, which is how an activity or a ticked todo saves its results) to the game's workspace, with the game's token. It keeps no workspace content and logs no header. `server/crypto.mjs` hashes and seals; `server/store.mjs` is the SQL, over D1 or SQLite (`server/sqlite.mjs`). All of it is written against web standards (`Request`, `Response`, `fetch`, Web Crypto) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
 
 ## What it reads and writes
 
-Reads, all through the game's token and its own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images `files.download`, which gives a short-lived signed address the server fetches and passes on. The list of workspaces when making a game, and the check that a token reaches its game's workspace, come from the MCP tool `list_workspaces`.
+Reads, all through the game's token and its own access: the level and the room files it names (`files.read`), and what a widget points at: a folder (`files.list`), a file (`files.read`), a conversation's messages (`conversations.listMessages`), the open exchanges (`asks.list`), and for images `files.download`, which gives a short-lived signed address the server fetches and passes on. Nothing else: no list of rooms, no list of conversations. The list of workspaces when making a game, and the check that a token reaches its game's workspace, come from the MCP tool `list_workspaces`.
 
 Writes: one. A widget with a `results` path (an activity, or a board whose todos get ticked) appends lines to that file.
 
-A running game watches its level files: every 15 seconds it asks for their hashes in one small request, and reads the world again when one has changed, keeping the player where they stand. Every two minutes it reads the world again anyway, which is when the mailbox's flag goes up and a door's lantern lights.
+A running game watches its level files: every 15 seconds it asks for their hashes in one small request, and reads the world again when one has changed, keeping the player where they stand. Every two minutes it reads the world again anyway, which is when the mailbox's flag goes up.
 
 ## The hall
 
-The hall belongs to no room. It starts with a foyer, a stretch with no doors where the hall's own widgets hang beside the player as they walk in: whatever the level lists (a board of what not to miss, say), a welcome note, and by default a mailbox whose flag is up when exchanges are waiting on the person. Beside each door hangs a lantern, lit when a conversation in that room moved in the last 24 hours: standing in the hall shows where widgets are happening.
+The hall belongs to no room. It starts with a foyer, a stretch with no doors where the hall's own widgets hang beside the player as they walk in: whatever the level lists (a board of what not to miss, a mailbox), then a welcome note. Beside each door hangs a lantern, lit when something in that room needs attention: the level flagged a widget (`"attention"`), or a mailbox has mail, or a board has an urgent pin. A marker turns above each such widget. Standing in the hall shows where to go.
 
 ## Checks
 
@@ -124,7 +125,7 @@ node scripts/reload-check.mjs                # after pnpm build
 ## Not there yet
 
 - Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results and ticked todos.
-- Widgets bound to more of Cabane: a room's tasks, a chart read from a CSV.
+- More widgets: an answerphone for conversations, things that sit on tables, clocks and calendars, checklists that write their ticks.
 - Floor widgets in the hall, and rooms with a shape of their own (pillars, alcoves).
 - Agents in the rooms, at work.
 - Answering an exchange from the mailbox: Cabane has no operation for it, so the mailbox links out.

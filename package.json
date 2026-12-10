@@ -12,7 +12,7 @@
     "deploy:cloudflare": "pnpm build && wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check-level": "tsx scripts/check-level.ts"
+    "check-level": "node scripts/check-level.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

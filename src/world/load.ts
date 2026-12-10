@@ -1,39 +1,29 @@
-import { listRooms, unwrap, type Ask, type CabaneRoom, type ConversationRow, type FileRow } from '../source/api';
+import { unwrap } from '../source/api';
 import type { OpCall, Source } from '../source/types';
+import { defOf } from '../widgets/registry';
+import { isObj, type Obj } from '../widgets/kit';
 import { WORLD_VERSION, dedupe, normalizeRoom, normalizeWidget, slugify, widgetList, type Room, type Widget, type World } from './schema';
 import { resolveStyle } from './style';
 
-// Turns a workspace into a world.
+// Turns a level into a world.
 //
-// Two files, both optional, both the workspace's to keep:
+// The level is one file (default /game/world.json): the hall, and the rooms in
+// order. A room is written inline, or in a file of its own that the level names
+// with `{ "file": ... }`. That is everything that exists: no room is found by
+// asking Cabane for its rooms, and nothing is put in a room that the level
+// didn't put there.
 //
-//   the level      one per workspace (default /game/world.json): the rooms, in
-//                  order, what each holds, and what hangs in the hall. Without
-//                  it, every Cabane room is a room.
-//   a room file    one per Cabane room, `game.json` in the room's own folder:
-//                  what that room adds, and how it looks. The level can say
-//                  the same things about a room, and wins where both do.
-//
-// A Cabane room with no file still gets a room, with what every room has: its
-// charter, its chat, its conversations, and an easel when it has a page.
+// Beyond the level and the files it names, the game reads from Cabane only what
+// a widget points at: a folder's images, the mail, a file when it's opened.
 
 export type LoadOptions = {
-  /** The index file. */
+  /** The level file. */
   worldPath?: string;
-  /** The room file's name, looked for in each Cabane room's folder. */
-  roomFile?: string;
-  /** How many paintings one gallery hangs when it doesn't say. */
-  galleryLimit?: number;
 };
 
 export const DEFAULTS: Required<LoadOptions> = {
   worldPath: '/game/world.json',
-  roomFile: 'game.json',
-  galleryLimit: 24,
 };
-
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function parse(text: string | null, path: string, warnings: string[]): unknown | null {
   if (text === null) return null;
@@ -53,200 +43,126 @@ async function readMany(source: Source, paths: string[]): Promise<Map<string, st
   return out;
 }
 
-/** What every Cabane room has, whether or not it wrote a room file. */
-function standardWidgets(room: CabaneRoom, files: FileRow[]): Obj[] {
-  const has = (name: string) => files.some((f) => f.name === name);
-  const folder = room.homeFolder;
-  const widgets: Obj[] = [];
-  if (folder && has('ABOUT.md')) widgets.push({ type: 'note', id: 'charter', label: 'Charter', title: room.name, file: `${folder}/ABOUT.md` });
-  widgets.push({ type: 'chalkboard', id: 'chat', label: 'Room chat', chat: { room: room.slug } });
-  widgets.push({ type: 'notebooks', id: 'conversations', label: 'Conversations', conversations: { room: room.slug } });
-  if (folder && has('index.html')) widgets.push({ type: 'page', id: 'page', label: 'Page', title: `${room.name} page`, path: `${folder}/index.html` });
-  return widgets;
+/** A room file's id when the entry gives none: its name, or its folder's for a `game.json`. */
+function idFromPath(path: string): string {
+  const parts = path.split('/').filter(Boolean);
+  const file = (parts.pop() ?? 'room').replace(/\.json$/i, '');
+  return slugify(file === 'game' && parts.length ? parts[parts.length - 1]! : file);
 }
 
-function cabaneRoomToRoom(room: CabaneRoom, files: FileRow[], file: unknown | null, warnings: string[]): Room {
-  const own = isObj(file) ? file : {};
-  const standard = own.standard === false ? [] : standardWidgets(room, files);
-  // The room's own widgets come first: the wall you face on walking in is theirs.
-  return normalizeRoom({ ...own, things: undefined, widgets: [...widgetList(own), ...standard] }, { id: room.slug, name: room.name, cabaneRoom: room.slug }, warnings);
-}
-
-const prettyName = (file: string) =>
-  file
-    .replace(/\.[a-z0-9]+$/i, '')
-    .replace(/^\d{4}-\d{2}-\d{2}[-_ ]?/, '')
-    .replace(/[-_]+/g, ' ')
-    .trim() || file;
-
-/** Replace each gallery with its paintings, and tell each table how many notebooks to hold. */
-async function hydrate(source: Source, input: Room[], hall: Widget[], opts: Required<LoadOptions>, warnings: string[]): Promise<{ rooms: Room[]; hall: Widget[] }> {
+/** Each widget that reads what it points at does so here, all in one request, and is replaced by what it becomes. */
+async function hydrate(source: Source, lists: Widget[][], warnings: string[]): Promise<Widget[][]> {
   const calls: OpCall[] = [];
-  const slots: Array<{ widget: Widget; index: number }> = [];
-  // The hall is hydrated like a room, then taken back out.
-  const HALL = '\u0000hall';
-  const rooms: Room[] = [...input, { ...normalizeRoom({}, { id: 'hall' }), id: HALL, widgets: hall }];
-  for (const room of rooms) {
-    for (const widget of room.widgets) {
-      if (widget.type === 'gallery' && widget.folder) {
-        slots.push({ widget, index: calls.length });
-        calls.push({ op: 'files.list', args: { path: widget.folder, mime: 'image/' } });
-      } else if (widget.type === 'notebooks') {
-        slots.push({ widget, index: calls.length });
-        calls.push({ op: 'conversations.list', args: { roomSlug: widget.conversations.room, limit: widget.conversations.limit ?? 12, summary: false } });
-      } else if (widget.type === 'documents' && widget.folder) {
-        slots.push({ widget, index: calls.length });
-        calls.push({ op: 'files.list', args: { path: widget.folder, mime: 'text/' } });
-      } else if (widget.type === 'mailbox') {
-        slots.push({ widget, index: calls.length });
-        calls.push({ op: 'asks.list', args: { state: 'open', limit: 50, ...(widget.target ? { target: widget.target } : {}) } });
-      }
+  const jobs = new Map<string, { from: number; n: number }>();
+  for (const widgets of lists) {
+    for (const w of widgets) {
+      const made = defOf(w.type)?.hydrate?.calls(w as never) ?? [];
+      if (!made.length && !defOf(w.type)?.hydrate) continue;
+      jobs.set(w.id, { from: calls.length, n: made.length });
+      calls.push(...made);
     }
   }
+  if (!jobs.size) return lists;
   const results = calls.length ? await source.batch(calls) : [];
-  const byWidget = new Map(slots.map((s) => [s.widget.id, results[s.index]]));
-
-  const out = rooms.map((room) => {
-    // A room is as recent as the newest conversation on its tables.
-    let activeAt: string | undefined;
-    const widgets = room.widgets.flatMap((widget): Widget[] => {
-      if (widget.type === 'gallery') {
-        const listed = unwrap<{ files: FileRow[] }>(byWidget.get(widget.id))?.files ?? [];
-        if (widget.folder && !listed.length && !widget.images?.length) warnings.push(`The gallery "${widget.label}" found no images in ${widget.folder}.`);
-        const images = [
-          ...(widget.images ?? []),
-          ...[...listed].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ image: f.path, title: prettyName(f.name), caption: undefined })),
-        ].slice(0, widget.limit ?? opts.galleryLimit);
-        return images.map((im, i) => ({
-          type: 'painting',
-          place: widget.place,
-          size: widget.size,
-          id: `${widget.id}/${i}`,
-          label: im.title ?? `${widget.label} ${i + 1}`,
-          image: im.image,
-          title: im.title,
-          caption: im.caption,
-        }));
-      }
-      if (widget.type === 'notebooks') {
-        const convs = unwrap<{ conversations: ConversationRow[] }>(byWidget.get(widget.id))?.conversations;
-        for (const c of convs ?? []) if (!activeAt || c.updatedAt > activeAt) activeAt = c.updatedAt;
-        return [{ ...widget, count: convs?.length }];
-      }
-      if (widget.type === 'documents') {
-        const listed = unwrap<{ files: FileRow[] }>(byWidget.get(widget.id))?.files ?? [];
-        const limit = widget.limit ?? 12;
-        return [{ ...widget, count: Math.min(limit, (widget.files?.length ?? 0) + listed.length) }];
-      }
-      if (widget.type === 'mailbox') {
-        return [{ ...widget, count: unwrap<{ asks: Ask[] }>(byWidget.get(widget.id))?.asks.length ?? 0 }];
-      }
-      return [widget];
-    });
-    return { ...room, widgets, ...(activeAt ? { activeAt } : {}) };
-  });
-  const hallRoom = out.pop()!;
-  return { rooms: out, hall: hallRoom.widgets };
+  const warn = (m: string) => warnings.push(m);
+  return lists.map((widgets) =>
+    widgets.flatMap((w) => {
+      const job = jobs.get(w.id);
+      const h = defOf(w.type)?.hydrate;
+      return job && h ? h.apply(w as never, results.slice(job.from, job.from + job.n), { warn }) : [w];
+    }),
+  );
 }
 
 export async function loadWorld(source: Source, options: LoadOptions = {}): Promise<World> {
   const opts = { ...DEFAULTS, ...options };
   const warnings: string[] = [];
 
-  const [cabaneRooms, indexText] = await Promise.all([
-    listRooms(source),
-    readMany(source, [opts.worldPath]).then((m) => m.get(opts.worldPath) ?? null),
-  ]);
-  const index = parse(indexText, opts.worldPath, warnings);
-  const indexObj = isObj(index) ? index : null;
-  if (indexObj && typeof indexObj.version === 'number' && indexObj.version > WORLD_VERSION) {
-    warnings.push(`${opts.worldPath} is version ${indexObj.version}; this game reads version ${WORLD_VERSION}, so some of it may be ignored.`);
+  const levelText = (await readMany(source, [opts.worldPath])).get(opts.worldPath) ?? null;
+  const level = parse(levelText, opts.worldPath, warnings);
+  const levelObj = isObj(level) ? level : null;
+  if (levelText === null) warnings.push(`There is no level at ${opts.worldPath}: the cabin is an empty hall until one is written there.`);
+  else if (!levelObj && level !== null) warnings.push(`${opts.worldPath} holds no level (a level is an object with \`rooms\` and \`hall\`).`);
+  if (levelObj && typeof levelObj.version === 'number' && levelObj.version > WORLD_VERSION) {
+    warnings.push(`${opts.worldPath} is version ${levelObj.version}; this game reads version ${WORLD_VERSION}, so some of it may be ignored.`);
   }
 
-  // What each Cabane room's folder holds, in one request, then its room file.
-  const withFolder = cabaneRooms.filter((r) => r.homeFolder);
-  const listings = await source.batch(withFolder.map((r): OpCall => ({ op: 'files.list', args: { path: r.homeFolder! } })));
-  const filesOf = new Map<string, FileRow[]>(withFolder.map((r, i) => [r.slug, unwrap<{ files: FileRow[] }>(listings[i])?.files ?? []]));
-  const roomFilePath = (r: CabaneRoom) => (filesOf.get(r.slug)?.some((f) => f.name === opts.roomFile) ? `${r.homeFolder}/${opts.roomFile}` : null);
-
-  const bySlug = new Map(cabaneRooms.map((r) => [r.slug, r]));
-  const entries: unknown[] = indexObj && Array.isArray(indexObj.rooms) ? indexObj.rooms : [{ cabaneRooms: '*' }];
-
-  // Collect every file the entries need, read them together, then build in order.
-  const named = new Set<string>();
-  for (const e of entries) if (isObj(e) && typeof e.cabaneRoom === 'string') named.add(e.cabaneRoom);
-  const wanted = new Set<string>();
-  const expanded: Array<{ kind: 'cabane'; room: CabaneRoom; extra: Obj } | { kind: 'file'; path: string; extra: Obj } | { kind: 'inline'; def: Obj }> = [];
-  for (const e of entries) {
-    if (typeof e === 'string') {
-      expanded.push({ kind: 'file', path: e, extra: {} });
-      wanted.add(e);
-    } else if (!isObj(e)) {
-      warnings.push('A room entry in the index is neither a path nor an object, so it was skipped.');
-    } else if (e.cabaneRooms === '*') {
-      for (const r of cabaneRooms) if (!named.has(r.slug)) expanded.push({ kind: 'cabane', room: r, extra: {} });
+  // Each entry is a room written inline, or a file to read. Every file is read in one request, then the rooms are built in order.
+  type Entry = { kind: 'file'; path: string; extra: Obj; legacy?: string } | { kind: 'inline'; def: Obj };
+  const entries: Entry[] = [];
+  const raw: unknown[] = levelObj && Array.isArray(levelObj.rooms) ? levelObj.rooms : [];
+  for (const e of raw) {
+    if (typeof e === 'string') entries.push({ kind: 'file', path: e, extra: {} });
+    else if (!isObj(e)) warnings.push('A room entry in the level is neither a path nor an object, so it was skipped.');
+    else if (e.cabaneRooms !== undefined) {
+      // The first format could ask for every Cabane room. The game no longer reads Cabane's list of rooms.
+      warnings.push('The level asks for every Cabane room (`"cabaneRooms"`). The game no longer reads Cabane’s rooms: a room is here because the level writes it, inline or with `{ "file": ... }`.');
     } else if (typeof e.cabaneRoom === 'string') {
-      const r = bySlug.get(e.cabaneRoom);
-      if (r) expanded.push({ kind: 'cabane', room: r, extra: e });
-      else warnings.push(`The index names the Cabane room "${e.cabaneRoom}", which this token can't see.`);
+      // A Cabane room named by its slug is read as its room file, if it has one, with what the entry says on top.
+      const { cabaneRoom, ...extra } = e;
+      entries.push({ kind: 'file', path: `/rooms/${cabaneRoom}/game.json`, extra: { id: cabaneRoom, ...extra }, legacy: cabaneRoom });
     } else if (typeof e.file === 'string') {
-      expanded.push({ kind: 'file', path: e.file, extra: e });
-      wanted.add(e.file);
-    } else {
-      expanded.push({ kind: 'inline', def: e });
-    }
+      const { file, ...extra } = e;
+      entries.push({ kind: 'file', path: file, extra });
+    } else entries.push({ kind: 'inline', def: e });
   }
-  for (const x of expanded) {
-    if (x.kind === 'cabane') {
-      const p = roomFilePath(x.room);
-      if (p) wanted.add(p);
-    }
-  }
-  const texts = await readMany(source, [...wanted]);
+  const paths = [...new Set(entries.flatMap((x) => (x.kind === 'file' ? [x.path] : [])))];
+  const texts = await readMany(source, paths);
 
   const rooms: Room[] = [];
-  for (const x of expanded) {
-    if (x.kind === 'cabane') {
-      const p = roomFilePath(x.room);
-      const file = p ? parse(texts.get(p) ?? null, p, warnings) : null;
-      const { cabaneRoom: _c, ...overrides } = x.extra;
-      rooms.push(cabaneRoomToRoom(x.room, filesOf.get(x.room.slug) ?? [], { ...(isObj(file) ? file : {}), ...overrides }, warnings));
-    } else if (x.kind === 'file') {
+  let standard = false;
+  for (const x of entries) {
+    let def: Obj;
+    let fallbackId: string;
+    if (x.kind === 'file') {
       const text = texts.get(x.path) ?? null;
-      if (text === null) {
-        warnings.push(`The index points at ${x.path}, and there is no file there.`);
+      const file = parse(text, x.path, warnings);
+      if (x.legacy) {
+        warnings.push(`The level names the Cabane room "${x.legacy}" (\`"cabaneRoom"\`), which the game no longer reads: write \`{ "file": "${x.path}" }\`${text === null ? ', or the room inline' : ''}.`);
+        // With no room file, what the entry says is the room, named after the slug.
+        if (text === null) {
+          rooms.push(normalizeRoom(x.extra, { id: x.legacy, name: x.legacy }, warnings));
+          standard ||= x.extra.standard !== undefined;
+          continue;
+        }
+      } else if (text === null) {
+        warnings.push(`The level points at ${x.path}, and there is no file there.`);
         continue;
       }
-      const file = parse(text, x.path, warnings);
       if (!isObj(file)) continue;
-      const { file: _f, ...overrides } = x.extra;
-      const fallbackId = slugify(x.path.split('/').pop()!.replace(/\.json$/i, ''));
-      rooms.push(normalizeRoom({ ...file, ...overrides }, { id: fallbackId }, warnings));
+      def = { ...file, ...x.extra };
+      fallbackId = idFromPath(x.path);
     } else {
-      rooms.push(normalizeRoom(x.def, { id: slugify(String(x.def.name ?? `room-${rooms.length + 1}`)) }, warnings));
+      def = x.def;
+      fallbackId = slugify(String(x.def.name ?? `room-${rooms.length + 1}`));
     }
+    standard ||= def.standard !== undefined;
+    rooms.push(normalizeRoom(def, { id: fallbackId }, warnings));
   }
+  if (standard) warnings.push('A room says `"standard"`, which the game no longer reads: a room holds only what the level puts in it.');
 
-  // The hall holds a mailbox unless the level says what it holds: a list of widgets, or `{ style, widgets }`.
-  const hallDef = indexObj && isObj(indexObj.hall) ? indexObj.hall : null;
-  const listed = indexObj && Array.isArray(indexObj.hall) ? indexObj.hall : hallDef && (Array.isArray(hallDef.widgets) || Array.isArray(hallDef.things)) ? widgetList(hallDef) : null;
-  const hallRaw: unknown[] = listed ?? [{ type: 'mailbox', id: 'mailbox' }];
-  const { rooms: hydrated, hall } = await hydrate(source, dedupe(rooms), hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), opts, warnings);
-  for (const room of hydrated) {
+  // The hall holds what the level says: a list of widgets, or `{ style, widgets }`.
+  const hallDef = levelObj && isObj(levelObj.hall) ? levelObj.hall : null;
+  const hallRaw: unknown[] = levelObj && Array.isArray(levelObj.hall) ? levelObj.hall : hallDef ? widgetList(hallDef) : [];
+  const deduped = dedupe(rooms);
+  const [hall = [], ...lists] = await hydrate(source, [hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), ...deduped.map((r) => r.widgets)], warnings);
+  const hydrated = deduped.map((room, i) => ({ ...room, widgets: lists[i]! }));
+  for (const room of [{ name: 'the hall', widgets: hall }, ...hydrated]) {
     for (const t of room.widgets) {
-      if (t.type === 'unknown') warnings.push(`"${room.name}" has a widget of type "${t.originalType}" the game doesn't draw yet: it's a crate.`);
+      if (t.type === 'unknown') warnings.push(`"${room.name}" has a widget of type "${String(t.originalType)}" the game can't read: it's a crate.`);
     }
   }
 
   return {
     version: WORLD_VERSION,
-    name: (indexObj && typeof indexObj.name === 'string' && indexObj.name) || source.workspace.name,
+    name: (levelObj && typeof levelObj.name === 'string' && levelObj.name) || source.workspace.name,
     rooms: hydrated,
     hall,
-    hallStyle: resolveStyle(hallDef?.style ?? indexObj?.hallStyle, 'cabin'),
+    hallStyle: resolveStyle(hallDef?.style ?? levelObj?.hallStyle, 'cabin'),
     // Every file a change to which would change this world, including the ones that don't exist yet.
-    sources: [...new Set([opts.worldPath, ...withFolder.map((r) => `${r.homeFolder}/${opts.roomFile}`), ...wanted])],
+    sources: [opts.worldPath, ...paths.filter((p) => p !== opts.worldPath)],
     warnings,
+    levelFound: levelText !== null,
   };
 }
 

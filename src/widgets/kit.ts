@@ -1,0 +1,104 @@
+import type { OpCall, OpResult } from '../source/types';
+
+// The contract every widget folder fills in. A widget is one folder under
+// src/widgets/, named after its type:
+//
+//   fields.ts    what the level writes for it, and how to read that (this file's `defineWidget`)
+//   look.tsx     what it looks like in a room                  (src/game/parts.tsx has the pieces)
+//   panel.tsx    what opens when it's used                    (src/ui/kit.tsx has the pieces)
+//
+// Nothing else names a widget. The registries find the folders by themselves,
+// so adding a widget is adding a folder. docs/adding-a-widget.md is the long
+// version of this comment.
+//
+// This file and every fields.ts run in Node too (the tests, check-level), so
+// they import no React and nothing from src/game or src/ui.
+
+export type Obj = Record<string, unknown>;
+
+/** Where in a room something should go, as seen on walking in. The game picks the exact spot. */
+export const PLACES = ['back', 'left', 'right', 'front', 'centre'] as const;
+export type Place = (typeof PLACES)[number];
+
+/** Hung on a wall, standing on the floor, or sitting on a table the game puts there for it. */
+export type Mount = 'wall' | 'floor' | 'table';
+
+/** What every widget has, whatever its type. */
+export type WidgetBase = {
+  type: string;
+  /** Unique in the world: `<room id>/<n>-<type>` unless the level gives an `id`. */
+  id: string;
+  /** What the prompt and the panel's title say. */
+  label: string;
+  /** Where the level would like it. */
+  place?: Place;
+  /** `large` takes two wall faces where the type has a large form; `small` takes one. */
+  size?: 'small' | 'large';
+  /** The level says this needs looking at: `true`, or why. */
+  attention?: true | string;
+};
+
+/** A widget as the game uses it: the common fields, and its type's own. */
+export type Widget<B extends object = Obj> = WidgetBase & B;
+
+export type HydrateContext = { warn: (message: string) => void };
+
+export type WidgetDef<B extends object = Obj> = {
+  /** The name a level writes in `type`. Also the folder's name. */
+  type: string;
+  /** Older names for the same thing, so a level written before a rename still loads. */
+  aliases?: string[];
+  mount: Mount;
+  /** Wall faces (2 m each) it takes when the level sets no `size`. Default 1. */
+  span?: 1 | 2;
+  /** True when `size` changes it: `large` takes two faces, `small` one. */
+  sizes?: boolean;
+  /** How much floor it blocks, in metres from its centre. Floor widgets only. */
+  radius?: number;
+  /** How far above its origin its top is, in metres, for the attention marker. `span` is the faces it got. */
+  top?: number | ((span: 1 | 2) => number);
+  /** Its label when the level gives none. */
+  label: string;
+  /** What the prompt says you can do with it: "Read", "Open", "Look at". */
+  verb: string;
+  /** One or two sentences: what it is and what it's for. Shown in the widget library. */
+  about: string;
+  /** Each field a level can write, and what it does. Shown in the widget library. */
+  fields: Record<string, string>;
+  /** A working example, as a level would write it. The widget library hangs exactly this. */
+  example: Obj;
+  /**
+   * Reads what the level wrote into the type's own fields. Returns null when
+   * something it needs is missing (the widget becomes a crate), or `refuse(why)`
+   * to say why. The common fields (`id`, `label`, `place`, `size`, `attention`)
+   * are read by the game; `label` here is only a default. A different `type` in
+   * the result hands the widget to that type, which is how an old form is read.
+   */
+  read: (o: Obj, refuse: (why: string) => null) => (B & { type?: string; label?: string }) | null;
+  /** When it needs attention by itself, why (a mailbox with mail, a board with an urgent pin). */
+  attention?: (w: Widget<B>) => string | null;
+  /** Reads what it points at in the workspace when the world loads (a folder's images, the mail). */
+  hydrate?: {
+    calls: (w: Widget<B>) => OpCall[];
+    /** What it becomes: itself with something counted, or several widgets (a gallery becomes its paintings). */
+    apply: (w: Widget<B>, results: OpResult[], ctx: HydrateContext) => Widget[];
+  };
+};
+
+export const defineWidget = <B extends object>(def: WidgetDef<B>): WidgetDef<B> => def;
+
+// ---- reading what a level wrote: never throws, and turns anything odd into undefined ----
+
+export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
+export const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+/** A `#rrggbb` colour, lower-cased. */
+export const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : undefined);
+export const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => ((list as readonly string[]).includes(String(v)) ? (v as T) : undefined);
+/** `center` and `middle` are read as `centre`. */
+export const place = (v: unknown): Place | undefined => oneOf(PLACES, v === 'center' || v === 'middle' ? 'centre' : v);
+
+/** The result of a call, or null when it failed. */
+export const unwrap = <T>(r: OpResult | undefined): T | null => (r && r.ok ? (r.result as T) : null);
+
+export type FileRow = { name: string; path: string; mime: string; size: number; updatedAt: string };

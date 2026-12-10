@@ -1,0 +1,157 @@
+# Adding a widget
+
+A widget is one folder. Adding one is adding a folder under `src/widgets/`, named after its type, and nothing else: no list to add it to, no shared file to edit. The game, the tests, `pnpm check-level` and the widget library in the game all find it by themselves. Two people can each add a widget at the same time and never touch the same file.
+
+This page is the contract. [world-format.md](world-format.md) is the level format as a level's author sees it; add your widget to its tables when you're done.
+
+## What a widget is
+
+A widget is **a thing to look at or a thing to do**: a sign, a dial, a deck of cards, a letterbox. It is never a Cabane concept. There is no "charter" widget or "room chat" widget: a charter is shown when a level hangs a `note` pointed at that file, and a conversation when a level points a `chalkboard` at its id. A widget that reads from Cabane reads only what the level points it at: a path, a folder, a conversation id. It never goes looking for things by itself (no list of rooms, no "this room's" anything).
+
+## The folder
+
+```
+src/widgets/clock/
+  fields.ts     what the level writes, how to read it, its example     (Node and browser: no React)
+  look.tsx      what it looks like in a room                           (React Three Fiber)
+  panel.tsx     what opens when it's used                              (React, plain HTML)
+```
+
+All three are required. The folder's name and the `type` in `fields.ts` are the same word. A test fails otherwise.
+
+## fields.ts
+
+```ts
+import { defineWidget, num, str } from '../kit';
+
+export type ClockBody = { until: string; detail?: string };
+
+export default defineWidget<ClockBody>({
+  type: 'clock',
+  mount: 'wall',
+  label: 'Clock',
+  verb: 'Read',
+  about: 'A clock face counting down to a date.',
+  fields: { until: 'The date it counts down to, `2027-01-15`.', detail: 'Markdown, in the panel.' },
+  example: { type: 'clock', label: 'Passport', until: '2027-01-15' },
+  read(o, refuse) {
+    const until = str(o.until);
+    if (!until || Number.isNaN(Date.parse(until))) return null;
+    return { until, detail: str(o.detail) };
+  },
+});
+```
+
+| Field | |
+| --- | --- |
+| `type` | The word a level writes. |
+| `aliases` | Older names, so a level written before a rename still loads. A rename always keeps the old name here. |
+| `mount` | `wall`: hung on a wall face. `floor`: stands on a floor cell. |
+| `span`, `sizes` | Wall widgets: how many faces (2 m each) it takes, 1 by default. With `sizes: true` the level's `"size": "large"` takes two and `"small"` one. |
+| `radius` | Floor widgets: how much floor it blocks around its centre, in metres. Default 0.5. |
+| `top` | How far above its origin its top is, in metres, so the attention marker floats just above it. A number, or `(span) => number`. |
+| `label`, `verb` | Its name when the level gives none, and what the prompt says: "**E** Read *Passport*". |
+| `about` | One or two sentences, for the widget library and the docs. |
+| `fields` | Every field a level can write, and what it does. The widget library shows this table beside the widget. |
+| `example` | A working example, exactly as a level would write it. The widget library hangs exactly this, and a test reads it. See "Examples" below. |
+| `read(o, refuse)` | Reads the type's own fields from what the level wrote. Return `null` when something it needs is missing, and the widget becomes a crate; return `refuse('why')` to tell the level's author why. Never throw. |
+| `attention(w)` | Optional. When the widget needs looking at by itself, why, in a few words; otherwise `null`. A mailbox with mail and a board with an urgent pin do this. |
+| `hydrate` | Optional. What it reads from the workspace when the world loads: see below. |
+
+The game reads the fields every widget has, so `read` never does: `id`, `label`, `place`, `size` and `attention`. `read` may return a `label` as a default (a sign's is its text); what the level wrote wins.
+
+`kit.ts` has the readers: `str`, `num`, `hex`, `oneOf`, `isObj`, `place`. Each returns `undefined` for anything it can't use. Bad data in a level must never stop the game.
+
+**Only `import type` from outside `src/widgets/`** in `fields.ts`. It runs in Node too: the tests and `check-level` load every one.
+
+### Reading from the workspace when the world loads
+
+Most widgets read nothing until they're opened: the panel fetches. A widget that must know something to draw itself (how many letters, which images) says so in `hydrate`, and the loader asks for every widget's calls in one request:
+
+```ts
+hydrate: {
+  calls: (w) => [{ op: 'asks.list', args: { state: 'open', limit: 50 } }],
+  apply: (w, [asks]) => [{ ...w, count: unwrap<{ asks: unknown[] }>(asks)?.asks.length ?? 0 }],
+},
+```
+
+`apply` returns what the widget becomes: itself with something counted, or several widgets (a `gallery` becomes one `painting` per image). A field the loader sets, like `count`, is never read from the level. Read only what the level pointed at.
+
+## look.tsx
+
+```tsx
+import type { ClockBody } from './fields';
+import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
+import { FONT, drawnTexture } from '../../game/textures';
+
+export default function Clock({ p, style }: LookProps<ClockBody>) {
+  const tex = useTexture(() => drawnTexture(128, 128, `clock:${p.widget.id}`, (ctx, r, w, h) => { /* paint it */ }), [p.widget.id, p.widget.until]);
+  return (
+    <Interactable p={p} box={{ size: [0.9, 0.9, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[0.8, 0.8, 0.05]} at={[0, 0, 0.025]} color={style.wood} />
+      <Face size={[0.7, 0.7]} at={[0, 0, 0.055]} map={tex} glow={0.12} />
+    </Interactable>
+  );
+}
+```
+
+- The default export is the component. It's given `p` (the placement: `p.widget`, and `p.span`, the wall faces it got), `style` (the room's colours: `wood`, `trim`, `accent`), `source`, and `glow` (true in Smooth, where something brighter than white blooms).
+- **Wrap everything in `<Interactable p={p} box={...}>`.** It puts the object where the layout placed it and registers the box the player aims at. Make the box generous.
+- **Where its origin is.** A wall widget's origin is on the wall at the height it hangs (1.55 m), its front facing +z: build it from z = 0 outwards. A floor widget's origin is on the floor at its centre, its front facing the door.
+- **Sizes.** A wall face is 2 m wide: a one-face widget fits in about 1.4 m, a two-face one in about 3.2 m. A floor cell is 2 m square.
+- **Built from boxes and painted faces**, no model files. `parts.tsx` has `Box`, `Face`, `useTexture`, `usePicture` (a workspace image as a texture, fetched when the player first enters the room), `glyphTexture` and `HAND`. `textures.ts` has `drawnTexture` (a canvas painted in code; paint in its logical size, never read `w`/`h` as canvas pixels), `fitText` and `wrapText` for lettering, `grain` and `shade`.
+- A new mesh that should cast and take shadows in Smooth needs `castShadow receiveShadow`; `Box` has them.
+- **Don't draw the attention marker.** The game draws it above any widget that needs attention, at the height `top` says.
+
+## panel.tsx
+
+```tsx
+import type { ClockBody } from './fields';
+import { Markdown, type PanelProps } from '../../ui/kit';
+
+export default function ClockPanel({ widget }: PanelProps<ClockBody>) {
+  const days = Math.ceil((Date.parse(widget.until) - Date.now()) / 86_400_000);
+  return (
+    <>
+      <p className="big-number">{days}<small> days</small></p>
+      {widget.detail && <Markdown text={widget.detail} />}
+    </>
+  );
+}
+```
+
+- The default export is the component, given `widget`. The panel's frame, its title (the widget's `title`, else its `label`) and closing it (`Esc`, `E`, a click outside) are the game's.
+- It's plain HTML. `ui/kit.tsx` has the pieces: `Markdown` (workspace links open in Cabane, images load), `Loading` with `useAsync` for a fetch, `Messages` (a conversation's last messages), `WorkspaceImage`, `CabaneLink` with `cabaneLink`, `when` for dates, and `useResults` with `SavedNote` for writing results.
+- The classes in `src/styles.css` (`big-number`, `rows`, `checklist`, `muted`, `error`, `activity`, `choices`) give it the game's look. Add a class there only when none fits.
+- Keys: the panel may use `Space`, `Enter`, digits and arrows. `E` and `Esc` close it, except while typing in a field.
+
+### Writing
+
+A widget that keeps what was done appends lines to a CSV the level names in `results`, with `useResults(widget)`: `record(item, result)` while the panel is open, and the lines are written when it closes. The columns are `date,widget,item,result`, and the agent who keeps the level reads them. That is the only way the game writes, and the server allows only `files.edit` (to append) and `files.write` (to create the file). A widget that needs any other write is a change to `server/api.mjs` and something Josh hears about first.
+
+## Examples
+
+The `example` is what the widget library hangs, and the library runs on the demo workspace, so an example that points at the workspace points at what the demo has:
+
+| | |
+| --- | --- |
+| Images | `/pictures/harbour-grid.svg`, `lake-at-dawn.svg`, `low-tide.svg`, `market-day.svg`, `orchard.svg`, `pine-ridge.svg`, `red-roofs.svg`, `three-suns.svg` |
+| Text files | `/papers/cutting-list.md`, `/papers/summer-books.md`, `/papers/letter-to-the-carpenter.md`, `/rooms/reading/ABOUT.md` |
+| Conversations | `conv-reading-1`, `conv-reading-2`, `conv-reading-3`, `conv-study-1`, `conv-workshop-1` |
+| Open exchanges | one, from `sage` |
+
+A widget that needs something the demo doesn't have adds it in `scripts/make-demo-workspace.mjs` and runs `node scripts/make-demo-workspace.mjs`. That file is shared, so add to the end of a list, and keep it to what the example needs.
+
+## Checks
+
+```sh
+pnpm test        # every folder has its three files, its type is its folder's name, its example reads as itself
+pnpm build       # the typecheck
+pnpm dev         # then "Widget library" on the start screen: the new widget has a room of its own
+```
+
+Then a row in the tables of [world-format.md](world-format.md) and the cabane-level skill, which is where a level's author looks.
+
+## Retiring a widget
+
+Move its folder out, and add its type to `RETIRED` in `src/widgets/registry.ts` with a sentence for the level's author. A level that still has it loads: the widget becomes a crate that says that sentence.

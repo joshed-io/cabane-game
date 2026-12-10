@@ -1,4 +1,4 @@
-import { DECOR_MOUNT, WIDGETS, spanOf, type Decor, type KindName, type Place, type Room, type Widget, type World } from './schema';
+import { DECOR_MOUNT, specOf, spanOf, type Decor, type KindName, type Place, type Room, type Widget, type World } from './schema';
 import type { Style } from './style';
 
 // Turns a world into a floor plan.
@@ -315,7 +315,7 @@ function furnish(room: Room, f: Frame, zone: number): RoomResult {
 
   const out: RoomResult = { placements: [], props: [], obstacles: [], dropped: [], lostDecor: 0, moved: [], spilled: 0 };
   const put = (widget: Widget): void => {
-    if (WIDGETS[widget.type].mount === 'wall') {
+    if (specOf(widget.type).mount === 'wall') {
       const pick = walls.take(spanOf(widget), widget.place);
       if (!pick) return void out.dropped.push(widget);
       if (pick.moved) out.moved.push(widget);
@@ -325,7 +325,7 @@ function furnish(room: Room, f: Frame, zone: number): RoomResult {
       const spot = takeCell(widget.place);
       if (!spot) return void out.dropped.push(widget);
       out.placements.push({ widget, zone, mount: 'floor', x: spot.x, y: 0, z: spot.z, rotY: facing, span: 1 });
-      out.obstacles.push({ x: spot.x, z: spot.z, r: WIDGETS[widget.type].radius ?? 0.5 });
+      out.obstacles.push({ x: spot.x, z: spot.z, r: specOf(widget.type).radius });
     }
   };
   // Widgets that say where they want to be choose first; the rest take what's best of what's left, in the level's order.
@@ -448,7 +448,7 @@ function placeHall(widgets: Widget[], k: number, hallRow: number, hallLen: numbe
   const dropped: Widget[] = [];
   const asksEnd = (w: Widget) => w.place === 'back' || w.place === 'front';
   const put = (widget: Widget) => {
-    const pick = WIDGETS[widget.type].mount === 'wall' ? slots.take(spanOf(widget), widget.place === 'centre' ? undefined : widget.place) : null;
+    const pick = specOf(widget.type).mount === 'wall' ? slots.take(spanOf(widget), widget.place === 'centre' ? undefined : widget.place) : null;
     if (!pick) return void dropped.push(widget);
     placements.push({ widget, zone: 0, mount: 'wall', ...pick.pose, span: pick.span });
   };
@@ -540,7 +540,7 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
   const hall = placeHall(hallWidgets, foyer, hallRow, hallLen);
   placements.push(...hall.placements);
   dropped.push(...hall.dropped);
-  for (const w of hall.dropped) notes.push(`"${w.label}" has no place in the hall: ${WIDGETS[w.type].mount === 'floor' ? 'the hall only has walls to hang things on' : 'its walls are full'}.`);
+  for (const w of hall.dropped) notes.push(`"${w.label}" has no place in the hall: ${specOf(w.type).mount === 'floor' ? 'the hall only has walls to hang things on' : 'its walls are full'}.`);
 
   return {
     cols,

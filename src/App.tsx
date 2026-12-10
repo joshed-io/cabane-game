@@ -14,7 +14,7 @@ import type { World } from './world/schema';
  * A running game looks at its level files every few seconds, which costs one
  * small request, and reads the whole world again as soon as one of them has
  * changed. Now and then it reads the whole world anyway, for what no level file
- * says: a new room, a new conversation, mail.
+ * says: a new image in a gallery's folder, mail.
  */
 const WATCH_MS = 15_000;
 const REFRESH_MS = 120_000;

@@ -6,12 +6,12 @@ import { SourceError, type OpCall, type OpResult, type Source, type WorkspaceInf
 
 export type DemoData = {
   workspace: WorkspaceInfo;
-  rooms: Array<Record<string, unknown>>;
   /** Text files by workspace path. A value that isn't a string is served as JSON. */
   files: Record<string, unknown>;
   /** Image files by workspace path, each mapped to a static URL. */
   images: Record<string, string>;
-  conversations: Array<Record<string, any>>;
+  /** Kept for the demo's links; no widget lists conversations. */
+  conversations?: Array<Record<string, any>>;
   messages: Record<string, Array<Record<string, unknown>>>;
   asks?: Array<Record<string, unknown>>;
 };
@@ -43,8 +43,6 @@ export class DemoSource implements Source {
 
   private run({ op, args = {} }: OpCall): OpResult {
     switch (op) {
-      case 'rooms.list':
-        return { ok: true, result: { rooms: this.data.rooms, more: null } };
       case 'files.read': {
         const path = String(args.path);
         const content = this.text(path);
@@ -68,11 +66,6 @@ export class DemoSource implements Source {
             .map((p) => row(p, 'image/svg+xml')),
         ].filter((f) => f.mime.startsWith(mime));
         return { ok: true, result: { path: folder || '/', folders: [], files } };
-      }
-      case 'conversations.list': {
-        const limit = typeof args.limit === 'number' ? args.limit : 25;
-        const conversations = this.data.conversations.filter((c) => !args.roomSlug || c.roomSlug === args.roomSlug).slice(0, limit);
-        return { ok: true, result: { conversations, more: null } };
       }
       case 'conversations.listMessages': {
         const all = this.data.messages[String(args.id)];
