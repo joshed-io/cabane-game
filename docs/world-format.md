@@ -206,6 +206,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `painting` | wall, two sizes | `image` (a workspace path or an `https://` address), `title`, `caption` | One framed picture. |
 | `gallery` | wall | `folder` (every image in it) and/or `images: [{ image, title, caption }]`, `limit` (default 24) | One painting per image. Bound: add a file to the folder and a painting appears. |
 | `frame` | table | `image` (a workspace path or an `https://` address), `caption` (Markdown) | A photo standing on the table. Opened, the picture large with its caption. |
+| `poster` | wall, two sizes | `image` (a workspace path or an `https://` address), `title`, `line`, `words` (`under` or `over`), `detail` (Markdown) | A paper poster taped to the wall: the picture, its `title` set large and `line` smaller beneath, on the paper under it or on a dark band across its foot (`over`). Unlike a painting, its words are on the wall. Default one face; `large` takes two. |
 
 ### To check at a glance
 
@@ -217,6 +218,11 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `answerphone` | table | `conversations: [{ id, title }]` (or plain ids), `results`, `since` (a date), `me` (a person's `@handle`), `title` | An answering machine for the conversations named. Its light blinks and its display shows how many have something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last 30 messages. "New" is a last message later than the newest `heard` line for that conversation in `results` (written when one with something new is played), or later than `since` when there's none; one whose last message is by `me` isn't new. New messages are counted when the cabin loads, so up to two minutes old; one played in this visit stops counting on the machine and in the panel at once, and for the attention marker, the lantern and the map when the cabin next loads. Bound. |
 | `calendar` | table | `title`, `dates: [{ date, text, detail }]` (`date` as `2027-01-15`) | A desk calendar showing the nearest date to come and what it is. Opened, every date in order. A date today or tomorrow raises attention by itself. |
 | `jar` | table | `label` (on the jar), `value`, `max` (default 30), `unit`, `colour`, `detail` (Markdown) | A glass jar filled as far as the count has come: a streak, or anything counted towards a number. |
+| `clock` | wall | `label` (what it counts to), `until` (`2027-01-15`, or `01-15` for the next one every year), `warn`, `detail` (Markdown) | A countdown card: the days left, large, under a band with its label. Opened, the date, the weeks and the detail. From `warn` days before (default 2) until the day itself it needs attention by itself; `warn: 0` is the day only, `warn: false` or `"attention": false` never. Once the day has passed it counts the days since, without attention. |
+| `month` | wall | `month` (`2027-03`; default the player's current month, which turns over by itself), `title`, `days: [{ date, text, colour, detail }]`, `detail` | A wall calendar of one month, weeks from Monday. Marked days are filled in their `colour` (`red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `grey` or `#rrggbb`), today is ringed, and the next marked days are written under the grid. `date` is `2027-03-12`, or a day's number (`12`) for that day of whichever month is shown; days in other months are left out. Opened, the marked days with their detail. |
+| `timeline` | wall, two sizes | `title`, `events: [{ date, text, detail }]` (`date` as `2027-03-12`, `2027-03` or `2027`), `detail` | Events along a line, spaced by date, in any order. Each `text` is written above or below its dot as long as it stays clear of its neighbours; the rest are dots, and the panel lists every one with its detail. A red mark for today when it falls between the first and the last event. Default two faces; `small` takes one. |
+| `scoreboard` | wall, two sizes | `title`, `figures: [{ value, label, unit, detail }]` (`value` a number or a few characters such as `3:42`), `detail` | A lit board of up to four large figures, each with its label under it, glowing in Smooth. The panel repeats every figure with its detail. Default two faces, side by side; `small` is one face, two by two. |
+| `progress` | wall, two sizes | `label`, `value`, `goal`, `unit`, `colour` (`#rrggbb`, the bar), `detail` (Markdown) | A long bar towards a goal with the numbers written out, "34 of 50 logs", and the share in the bar. Past the goal it's full and ticked. Unlike a `gauge`, wide and in words. Default one face; `large` takes two. |
 
 ### To do
 
@@ -236,7 +242,7 @@ Anything else is a crate on the floor. Using it shows what the file said, so a l
 
 ### Attention
 
-Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map (`M`) lists it first, with the why: a click there stands the player in front of it. Some widgets raise it by themselves: a mailbox with mail, a board with a pin that's `urgent` or due within two days, an answerphone with something new, a calendar with a date today or tomorrow, and a tray with papers in it.
+Any widget can say it needs looking at: `"attention": true`, or `"attention": "why"` in a few words. It gets a turning marker above it, the lantern beside its room's door is lit, and the map (`M`) lists it first, with the why: a click there stands the player in front of it. Some widgets raise it by themselves: a mailbox with mail, a board with a pin that's `urgent` or due within two days, an answerphone with something new, a calendar with a date today or tomorrow, a tray with papers in it, and a clock two days or fewer from its date.
 
 This is the daily walk: follow the lanterns. If everything is flagged, nothing is.
 
@@ -284,6 +290,12 @@ A room can be read without opening anything. What's written in the level is pain
 | `note` | Its title and the start of `text`, Markdown marks removed. | About 60 words; the panel has the rest. A note bound to a `file` shows ruled lines until it's opened. |
 | `list` | Its title and items. | Six lines, each cut to the sheet's width. |
 | `chart`, `gauge` | The title and the latest figure. | |
+| `clock` | Its label, the days left large, and the date. | |
+| `month` | The month's name, the grid, and the next marked days' `text`. | As many as fit under the grid, about three. |
+| `timeline` | The title, and each event's date and `text`. | Two lines of about 12 characters an event; labels that would touch are left to the panel. |
+| `scoreboard` | The title, and each figure, unit and label. | Four figures. |
+| `progress` | The label and "34 of 50" with the unit. | One line each. |
+| `poster` | Its `title`, as large as fits, and `line`. | A few words of title; the line takes two small lines. |
 
 ```json
 { "type": "sign", "look": "neon", "colour": "#7fe0ff", "text": "Open late", "place": "front" }
