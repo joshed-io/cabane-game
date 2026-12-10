@@ -36,6 +36,7 @@ const data = {
             ],
           },
           { type: 'mailbox', id: 'mailbox' },
+          { type: 'sign', id: 'motto', look: 'banner', text: 'Everything here was written by the workspace' },
         ],
       },
       rooms: [
@@ -52,6 +53,7 @@ const data = {
             { type: 'chart', title: 'Shelf budget', unit: '€', draw: 'bars', place: 'left', values: [20, 45, 45, 80, 110], labels: ['wood', 'screws', 'oil', 'brackets', 'total'] },
             { type: 'documents', title: 'Papers', folder: '/papers', place: 'centre' },
             { type: 'painting', image: '/pictures/pine-ridge.svg', title: 'Pine ridge', place: 'right' },
+            { type: 'sign', id: 'open', look: 'neon', place: 'front', text: 'Open late', detail: 'A sign is words on a wall: a **plaque**, a **banner**, a **chalk** slate or a **neon**. This part is only read here, in the panel.' },
             { type: 'note', title: 'About the office', place: 'right', text: 'Everything about this room is written in the level file: its panelled walls and carpet, the window, the plant, the lamp and the rug, and where each widget asked to be.\n\nThe game chose the exact spots.' },
           ],
         },
@@ -62,6 +64,7 @@ const data = {
           widgets: [
             { type: 'note', title: 'About the cellar', text: 'This room is written **inline** in the level file. It belongs to no Cabane room.\n\nThe crate beside you is a widget whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said.' },
             { type: 'jukebox', label: 'Jukebox', tracks: ['One', 'Two'] },
+            { type: 'sign', id: 'mind', look: 'chalk', place: 'left', text: 'Mind your head\nLow beams' },
           ],
         },
       ],
@@ -113,6 +116,7 @@ const data = {
         },
         { type: 'gauge', label: 'Streak', place: 'left', value: 12, max: 30, unit: 'days', detail: 'Twelve days in a row. The best so far is **19**.' },
         { type: 'list', title: 'This week', items: [{ text: 'Verbs of movement', done: true }, { text: 'Signs: priorities', done: true }, 'Listening: a radio programme', { text: 'Mock test', detail: 'Forty questions, timed.' }] },
+        { type: 'sign', id: 'daily', place: 'front', text: 'Un peu chaque jour' },
       ],
     },
     '/rooms/study/reviews.csv': 'date,widget,item,result\n',

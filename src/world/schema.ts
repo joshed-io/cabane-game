@@ -119,6 +119,21 @@ export type ChartWidget = {
   detail?: string;
 };
 
+/** How a sign is made. */
+export const SIGN_LOOKS = ['plaque', 'banner', 'chalk', 'neon'] as const;
+export type SignLook = (typeof SIGN_LOOKS)[number];
+/** Words on a wall, read from across the room. */
+export type SignWidget = {
+  type: 'sign';
+  /** What it says. A line break in the text is a line break on the sign. */
+  text: string;
+  look: SignLook;
+  /** A `#rrggbb`: a plaque's board, a banner's cloth, a chalk sign's slate, a neon's light. */
+  colour?: string;
+  /** More, in Markdown, read in the panel. */
+  detail?: string;
+};
+
 export type UnknownWidget = { type: 'unknown'; originalType: string; raw: unknown };
 
 export type WidgetBody =
@@ -136,6 +151,7 @@ export type WidgetBody =
   | BoardWidget
   | DocumentsWidget
   | ChartWidget
+  | SignWidget
   | UnknownWidget;
 
 export type Widget = WidgetBody & {
@@ -186,6 +202,7 @@ export const WIDGETS: Record<WidgetType, WidgetSpec> = {
   board: { mount: 'wall', span: 2, sizes: true, label: 'Board', verb: 'Read' },
   documents: { mount: 'floor', span: 1, radius: 0.75, label: 'Documents', verb: 'Go through' },
   chart: { mount: 'wall', span: 1, sizes: true, label: 'Chart', verb: 'Read' },
+  sign: { mount: 'wall', span: 1, sizes: true, label: 'Sign', verb: 'Read' },
   unknown: { mount: 'floor', span: 1, radius: 0.5, label: 'Crate', verb: 'Open' },
 };
 
@@ -249,6 +266,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : undefined);
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => ((list as readonly string[]).includes(String(v)) ? (v as T) : undefined);
 /** `center` is read as `centre`. */
 const place = (v: unknown): Place | undefined => oneOf(PLACES, v === 'center' || v === 'middle' ? 'centre' : v);
@@ -313,8 +331,19 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
   });
 
   switch (type) {
-    case 'note':
     case 'sign': {
+      const text = str(o.text);
+      if (text) {
+        const short = text.replace(/\s+/g, ' ').trim();
+        const name = str(o.label) ?? str(o.title) ?? (short.length > 32 ? `${short.slice(0, 30)}…` : short);
+        return { type: 'sign', ...common, label: name, text, look: oneOf(SIGN_LOOKS, o.look) ?? 'plaque', colour: hex(o.colour ?? o.color), detail: str(o.detail) };
+      }
+      // The first version of the format read `sign` as another word for `note`: one that points at a file still is.
+      const file = str(o.file);
+      if (!file) return unknown();
+      return { type: 'note', ...common, label: label('note'), title: str(o.title), file };
+    }
+    case 'note': {
       const text = str(o.text);
       const file = str(o.file);
       if (!text && !file) return unknown();
@@ -429,8 +458,7 @@ export function normalizeDecor(raw: unknown): Decor | null {
   const o = typeof raw === 'string' ? { type: raw } : isObj(raw) ? raw : {};
   const type = oneOf(DECOR, o.type);
   if (!type) return null;
-  const c = typeof o.colour === 'string' ? o.colour : typeof o.color === 'string' ? o.color : undefined;
-  return { type, place: place(o.place), colour: c && /^#[0-9a-f]{6}$/i.test(c.trim()) ? c.trim().toLowerCase() : undefined };
+  return { type, place: place(o.place), colour: hex(o.colour ?? o.color) };
 }
 
 /** The widgets a room or a hall lists. `things` is the name the first version of the format used. */

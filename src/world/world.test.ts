@@ -46,6 +46,16 @@ describe('schema', () => {
     expect(spanOf({ ...t, size: 'small' })).toBe(1);
   });
 
+  it('reads a sign, and still reads the old `sign` that pointed at a file as a note', () => {
+    const s = normalizeWidget({ type: 'sign', text: 'Mind your head\nLow beams, and a rather long warning about them', look: 'chalk', colour: '#22AA33', size: 'large' }, 'r', 0);
+    expect(s).toMatchObject({ type: 'sign', look: 'chalk', colour: '#22aa33', label: 'Mind your head Low beams, and …' });
+    expect(spanOf(s)).toBe(2);
+    expect(normalizeWidget({ type: 'sign', text: 'Hello', look: 'laser' }, 'r', 0)).toMatchObject({ type: 'sign', look: 'plaque', label: 'Hello' });
+    expect(spanOf(normalizeWidget({ type: 'sign', text: 'Hello' }, 'r', 0))).toBe(1);
+    expect(normalizeWidget({ type: 'sign', title: 'Rules', file: '/rules.md' }, 'r', 0)).toMatchObject({ type: 'note', file: '/rules.md' });
+    expect(normalizeWidget({ type: 'sign' }, 'r', 0).type).toBe('unknown');
+  });
+
   it('reads a chart from values or from points', () => {
     const a = normalizeWidget({ type: 'chart', values: [1, 2, 'x', 3], labels: ['a', 'b', 'c'] }, 'r', 0);
     const b = normalizeWidget({ type: 'chart', draw: 'bars', points: [{ label: 'Mon', value: 1 }, { label: 'Tue', value: 4 }] }, 'r', 1);
@@ -98,7 +108,7 @@ describe('loadWorld on the demo workspace', () => {
   it("puts a room file's widgets before the standard ones, with its kind and style", async () => {
     const study = (await loadWorld(demo())).rooms.find((r) => r.id === 'study')!;
     expect(study).toMatchObject({ kind: 'study', style: { base: 'study' } });
-    expect(study.widgets.map((t) => t.type)).toEqual(['flashcards', 'quiz', 'gauge', 'list', 'note', 'chalkboard', 'notebooks']);
+    expect(study.widgets.map((t) => t.type)).toEqual(['flashcards', 'quiz', 'gauge', 'list', 'sign', 'note', 'chalkboard', 'notebooks']);
   });
 
   it('hangs one painting per image in a gallery folder', async () => {
@@ -121,7 +131,7 @@ describe('loadWorld on the demo workspace', () => {
 
   it('hangs what the level says in the hall, counting the mail, and dates each room by its newest conversation', async () => {
     const world = await loadWorld(demo());
-    expect(world.hall).toMatchObject([{ type: 'board', id: 'hall/0-board' }, { type: 'mailbox', id: 'hall/mailbox', count: 1 }]);
+    expect(world.hall).toMatchObject([{ type: 'board', id: 'hall/0-board' }, { type: 'mailbox', id: 'hall/mailbox', count: 1 }, { type: 'sign', look: 'banner' }]);
     expect(world.rooms.find((r) => r.id === 'reading')!.activeAt).toBe('2026-01-19T09:15:00.000Z');
     expect(world.rooms.find((r) => r.id === 'cellar')!.activeAt).toBeUndefined();
   });

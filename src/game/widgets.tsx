@@ -3,17 +3,17 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
 import type { Placement } from '../world/layout';
-import type { Pin, Widget, WidgetType } from '../world/schema';
+import type { Pin, SignLook, Widget, WidgetType } from '../world/schema';
 import type { Style } from '../world/style';
 import { picture, type Picture } from './images';
 import { interactables, useGame } from './store';
-import { FONT, drawnTexture, grain, hash, rng, shade, textTexture, wrapText } from './textures';
+import { FONT, drawnTexture, fitText, grain, hash, inkOn, plainText, rng, shade, textTexture, wrapText } from './textures';
 
 // What each type of widget looks like in a room. Everything is built from boxes
 // and flat panels with a painted face: no model files. A widget's front faces +z;
 // wall widgets have their origin on the wall, floor widgets on the floor.
 
-type Props = { p: Placement; style: Style; source: Source };
+type Props = { p: Placement; style: Style; source: Source; glow?: boolean };
 
 /** Registers a widget so the player can look at it, and gives it a generous box to aim at. */
 function Interactable({ p, box, children }: { p: Placement; box: { size: [number, number, number]; at: [number, number, number] }; children: ReactNode }) {
@@ -81,6 +81,7 @@ function Marker({ y, color }: { y: number; color: string }) {
 // ---- wall widgets -----------------------------------------------------------------
 
 function Note({ p, style }: Props) {
+  const written = p.widget.type === 'note' && p.widget.text ? plainText(p.widget.text) : '';
   const tex = useTexture(
     () =>
       drawnTexture(96, 128, `note:${p.widget.id}`, (ctx, r, w, h) => {
@@ -92,12 +93,21 @@ function Note({ p, style }: Props) {
         ctx.font = `bold 13px ${FONT}`;
         const lines = wrapText(ctx, p.widget.label, w - 14, 2);
         lines.forEach((l, i) => ctx.fillText(l, w / 2, 9 + i * 14));
-        // The body: lines too small to read, which is the point. The panel has the words.
-        ctx.fillStyle = '#8b7d6a';
-        for (let y = 16 + lines.length * 15; y < h - 12; y += 7) ctx.fillRect(10, y, 20 + Math.floor(r() * (w - 34)), 2);
+        const top = 14 + lines.length * 15;
+        if (written && written !== '-') {
+          // What the note says, as far as the paper goes. The panel has all of it.
+          ctx.textAlign = 'left';
+          const body = fitText(ctx, written, w - 16, h - top - 8, [8, 7, 6], (px) => `${px}px ${HAND}`, 1.25);
+          ctx.fillStyle = '#3a2f25';
+          body.lines.forEach((l, i) => ctx.fillText(l, 8, top + i * body.lh));
+        } else {
+          // A note kept in a file isn't read until it's opened: lines stand in for its words.
+          ctx.fillStyle = '#8b7d6a';
+          for (let y = top + 2; y < h - 12; y += 7) ctx.fillRect(10, y, 20 + Math.floor(r() * (w - 34)), 2);
+        }
         grain(ctx, r, w, h, 0.02);
       }),
-    [p.widget.id, p.widget.label],
+    [p.widget.id, p.widget.label, written],
   );
   return (
     <Interactable p={p} box={{ size: [0.9, 1.1, 0.3], at: [0, 0, 0.15] }}>
@@ -278,12 +288,11 @@ function Board({ p, style, source }: Props) {
             ctx.fillText(wrapText(ctx, pin.text, rect.w - 6, 1)[0] ?? '', 0, y + rect.h - 9);
           } else {
             const todo = pin.kind === 'todo';
-            const size = rect.w > 60 ? 9 : 8;
-            ctx.font = `bold ${size}px ${HAND}`;
             const indent = todo ? 10 : 0;
-            const lines = wrapText(ctx, pin.text, rect.w - 8 - indent, Math.max(2, Math.floor((rect.h - 12) / (size + 1))));
+            // A few words are written large; more are written smaller, down to what can still be read up close.
+            const fit = fitText(ctx, pin.text, rect.w - 8 - indent, rect.h - 11, rect.w > 60 ? [10, 9, 8, 7, 6, 5] : [8, 7, 6, 5], (px) => `bold ${px}px ${HAND}`, 1.12);
             ctx.fillStyle = pin.done ? 'rgba(43,33,24,0.45)' : '#2b2118';
-            lines.forEach((l, k) => ctx.fillText(l, x + 4 + indent, y + 8 + k * (size + 1)));
+            fit.lines.forEach((l, k) => ctx.fillText(l, x + 4 + indent, y + 8 + k * fit.lh));
             if (todo) {
               ctx.strokeStyle = '#2b2118';
               ctx.lineWidth = 1;
@@ -479,20 +488,32 @@ function List({ p, style }: Props) {
         ctx.textBaseline = 'middle';
         ctx.font = `bold 12px ${FONT}`;
         ctx.fillText(wrapText(ctx, widget.label, 94, 1)[0] ?? '', w / 2, 16);
-        // One slip of paper per item, ticked when it's done.
-        const colours = ['#f4f0e2', '#f6e7a6', '#cfe5d0', '#f3d0c4'];
-        widget.items.slice(0, 8).forEach((item, i) => {
-          const x = 10 + (i % 2) * 74 + Math.floor(r() * 4);
-          const y = 32 + Math.floor(i / 2) * 21 + Math.floor(r() * 3);
-          ctx.fillStyle = colours[i % colours.length]!;
-          ctx.fillRect(x, y, 64, 16);
-          ctx.fillStyle = '#7d705e';
-          ctx.fillRect(x + 14, y + 5, 30 + Math.floor(r() * 14), 2);
-          ctx.fillRect(x + 14, y + 10, 18 + Math.floor(r() * 18), 2);
-          const done = typeof item !== 'string' && item.done;
-          ctx.fillStyle = done ? '#3f7d4d' : '#b9ad98';
-          ctx.fillRect(x + 4, y + 5, 6, 6);
+        // A sheet with a line per item, ticked and struck through when it's done. The last line counts what's left over.
+        ctx.fillStyle = '#f4f0e2';
+        ctx.fillRect(10, 29, w - 20, h - 36);
+        const ROWS = 6;
+        const over = widget.items.length - ROWS;
+        ctx.textAlign = 'left';
+        ctx.font = `8px ${HAND}`;
+        widget.items.slice(0, over > 0 ? ROWS - 1 : ROWS).forEach((item, i) => {
+          const y = 40 + i * 13;
+          const done = typeof item !== 'string' && item.done === true;
+          const text = wrapText(ctx, typeof item === 'string' ? item : item.text, w - 48, 1)[0] ?? '';
+          ctx.strokeStyle = '#5a4a36';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(16.5, y - 3.5, 7, 7);
+          if (done) {
+            ctx.fillStyle = '#3f7d4d';
+            ctx.fillRect(18, y - 2, 4, 4);
+          }
+          ctx.fillStyle = done ? 'rgba(43,33,24,0.45)' : '#2b2118';
+          ctx.fillText(text, 29, y + 0.5);
+          if (done) ctx.fillRect(29, y, ctx.measureText(text).width, 0.8);
         });
+        if (over > 0) {
+          ctx.fillStyle = '#7d705e';
+          ctx.fillText(`+ ${over + 1} more`, 29, 40 + (ROWS - 1) * 13 + 0.5);
+        }
       }),
     [widget.id, widget.label, widget.items],
   );
@@ -500,6 +521,104 @@ function List({ p, style }: Props) {
     <Interactable p={p} box={{ size: [1.4, 1.1, 0.3], at: [0, 0, 0.15] }}>
       <Box size={[1.3, 1.0, 0.05]} at={[0, 0, 0.025]} color={style.wood} />
       <Face size={[1.2, 0.9]} at={[0, 0, 0.055]} map={tex} glow={0.08} />
+    </Interactable>
+  );
+}
+
+const SIGN_FONT: Record<SignLook, string> = {
+  plaque: 'Georgia, "Times New Roman", serif',
+  banner: 'Georgia, "Times New Roman", serif',
+  chalk: '"Chalkboard SE", "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive',
+  neon: '"Arial Rounded MT Bold", "Helvetica Neue", Helvetica, Arial, sans-serif',
+};
+
+/** Words on the wall, as large as the sign allows: a painted plaque, a cloth banner, a chalked slate or a neon. */
+function Sign({ p, style, glow }: Props) {
+  const widget = p.widget as Extract<Widget, { type: 'sign' }>;
+  const wide = p.span === 2;
+  const [PW, PH] = wide ? [360, 96] : [172, 66];
+  const { look } = widget;
+  const ground = look === 'neon' ? '#17141c' : (widget.colour ?? (look === 'plaque' ? '#3b2a1c' : look === 'banner' ? '#efe6cf' : '#27302c'));
+  const ink = look === 'neon' ? (widget.colour ?? '#ff6fae') : look === 'chalk' ? '#eef2e6' : inkOn(ground, '#2b2118', '#f3e2b8');
+  const tex = useTexture(
+    () =>
+      drawnTexture(PW, PH, `sign:${widget.id}`, (ctx, r, w, h) => {
+        ctx.fillStyle = ground;
+        ctx.fillRect(0, 0, w, h);
+        const m = look === 'plaque' ? 9 : 7;
+        if (look === 'plaque') {
+          // Boards, and a painted line inside the edge.
+          for (let y = 0; y < h; y += 22) {
+            ctx.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.08})`;
+            ctx.fillRect(0, y, w, 1);
+          }
+          ctx.strokeStyle = ink;
+          ctx.globalAlpha = 0.7;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(4.5, 4.5, w - 9, h - 9);
+          ctx.globalAlpha = 1;
+        } else if (look === 'banner') {
+          // A hem top and bottom in the room's colour, and the fall of the cloth.
+          ctx.fillStyle = style.accent;
+          ctx.fillRect(0, 0, w, 4);
+          ctx.fillRect(0, h - 4, w, 4);
+          for (let x = 0; x < w; x += 24) {
+            ctx.fillStyle = `rgba(255,255,255,${0.02 + r() * 0.05})`;
+            ctx.fillRect(x, 0, 12, h);
+          }
+        } else if (look === 'chalk') {
+          for (let k = 0; k < 10; k++) {
+            ctx.fillStyle = `rgba(230,236,226,${0.03 + r() * 0.04})`;
+            ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 20 + Math.floor(r() * 50), 2 + Math.floor(r() * 4));
+          }
+        }
+        const max = wide ? 44 : 30;
+        const sizes = Array.from({ length: Math.floor((max - 7) / 1.5) + 1 }, (_, i) => max - i * 1.5);
+        const fit = fitText(ctx, widget.text, w - 2 * m - 6, h - 2 * m - 2, sizes, (px) => `bold ${px}px ${SIGN_FONT[look]}`, 1.12);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = ink;
+        if (look === 'neon') {
+          // The tube's halo, then the tube.
+          ctx.shadowColor = ink;
+          ctx.shadowBlur = fit.px * 0.5 * (ctx.canvas.width / w);
+          fit.lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (fit.lines.length - 1) / 2) * fit.lh));
+          ctx.shadowBlur = 0;
+        }
+        fit.lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (fit.lines.length - 1) / 2) * fit.lh + 1));
+        if (look !== 'neon') grain(ctx, r, w, h, look === 'chalk' ? 0.02 : 0.03);
+      }),
+    [widget.id, widget.text, look, ground, ink, style.accent, PW, PH],
+  );
+  const W = PW / 100;
+  const H = PH / 100;
+  const frame = look === 'chalk' ? style.wood : shade(ground, -0.08);
+  return (
+    <Interactable p={p} box={{ size: [W + 0.2, H + 0.3, 0.3], at: [0, 0, 0.15] }}>
+      {look === 'banner' ? (
+        <>
+          {/* A rod on two brackets, and the cloth hanging from it. */}
+          <Box size={[W + 0.2, 0.04, 0.04]} at={[0, H / 2 + 0.03, 0.06]} color={style.wood} />
+          {[-W / 2 - 0.04, W / 2 + 0.04].map((x) => (
+            <Box key={x} size={[0.04, 0.04, 0.08]} at={[x, H / 2 + 0.03, 0.04]} color="#2a2520" />
+          ))}
+          <Face size={[W, H]} at={[0, 0, 0.045]} map={tex} glow={0.14} />
+        </>
+      ) : look === 'neon' ? (
+        <>
+          <Box size={[W + 0.06, H + 0.06, 0.04]} at={[0, 0, 0.02]} color="#17141c" />
+          <mesh position={[0, 0, 0.042]}>
+            <planeGeometry args={[W, H]} />
+            {/* Brighter than white where the letters are, which is what the glow picks up. */}
+            <meshBasicMaterial map={tex} color={glow ? [2.3, 2.3, 2.3] : '#ffffff'} toneMapped={!glow} />
+          </mesh>
+        </>
+      ) : (
+        <>
+          <Box size={[W + 0.1, H + 0.1, 0.05]} at={[0, 0, 0.025]} color={frame} />
+          <Face size={[W, H]} at={[0, 0, 0.055]} map={tex} glow={0.14} />
+        </>
+      )}
     </Interactable>
   );
 }
@@ -746,6 +865,7 @@ const VIEW: Record<WidgetType, (props: Props) => ReactNode> = {
   mailbox: Mailbox,
   board: Board,
   chart: Chart,
+  sign: Sign,
   documents: Documents,
   unknown: Crate,
   // A gallery is replaced by its paintings when the world loads; one that

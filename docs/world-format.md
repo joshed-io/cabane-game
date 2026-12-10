@@ -146,10 +146,11 @@ A **bound** widget points at live workspace data, read when the player uses it. 
 
 | `type` | Where | Fields | |
 | --- | --- | --- | --- |
-| `note` | wall | `text` (Markdown) or `file` (a path), `title` | A sheet of paper. Prepared, or bound to a file. |
+| `sign` | wall, two sizes | `text`, `look` (`plaque`, `banner`, `chalk`, `neon`), `colour`, `detail` (Markdown) | Words on the wall, set as large as fit: a painted board, a cloth on a rod, a slate, or a light. A line break in `text` is a line break on the sign. `colour` is a `#rrggbb` for the board, cloth or slate, or for a neon's light. Using it opens `detail`. See "Words in the room". |
+| `note` | wall | `text` (Markdown) or `file` (a path), `title` | A sheet of paper. Prepared, or bound to a file. A note with `text` shows the start of it on the paper. |
 | `board` | wall, large by default | `title`, `pins`, `results` | A bulletin board: post-its, todos and photos on cork. See below. |
 | `documents` | floor | `folder` (every text file in it, newest first) and/or `files: [{ file, title }]`, `limit` (default 12) | A desk with the papers on it; the stacks grow with the count. Bound. |
-| `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | A plain checklist. Prepared. |
+| `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | A plain checklist, its first six lines written on the sheet. Prepared. |
 | `page` | floor | `path`, `title` | An easel. A link out to a Cabane page: the game doesn't draw HTML. |
 
 ### To look at
@@ -199,7 +200,7 @@ Anything else is a crate on the floor. Using it shows what the file said, so a l
 | Pin field | |
 | --- | --- |
 | `kind` | `note` (a post-it), `todo` (with a box to tick) or `photo`. Default: `todo` when `done` is given, `photo` when there's only an `image`, else `note`. |
-| `text` | The few words written large. They are drawn on the post-it in the room, so keep them to about eight words. |
+| `text` | What's written on the post-it in the room. A few words are written large; up to about twenty are written smaller to fit; past that the end is cut. |
 | `detail` | The rest, in Markdown. Read in the panel. |
 | `colour` | `yellow`, `pink`, `green`, `blue`, `orange`, `white`. Default: they take turns. |
 | `urgent` | `true` gives it a red pin and a red edge, and puts a marker above the board. |
@@ -211,6 +212,25 @@ Anything else is a crate on the floor. Using it shows what the file said, so a l
 A large board shows up to 10 pins on the wall and a small one 6; the panel shows them all. The order is the level's.
 
 With a `results` path, ticking a todo in the panel appends a line to that file, as an activity does. That is how the level's keeper learns what was done.
+
+### Words in the room
+
+A room can be read without opening anything. What's written in the level is painted where it hangs:
+
+| | What shows in the room | How much |
+| --- | --- | --- |
+| `sign` | All of `text`, as large as fits. | One face (1.7 m) reads from across a room at up to about 6 words; `"size": "large"` (3.6 m) at up to about 12. More words are set smaller, down to a floor, and then cut. |
+| `board` | Each pin's `text`. | About 20 words a post-it. |
+| `note` | Its title and the start of `text`, Markdown marks removed. | About 60 words; the panel has the rest. A note bound to a `file` shows ruled lines until it's opened. |
+| `list` | Its title and items. | Six lines, each cut to the sheet's width. |
+| `chart`, `gauge` | The title and the latest figure. | |
+
+```json
+{ "type": "sign", "look": "neon", "colour": "#7fe0ff", "text": "Open late", "place": "front" }
+{ "type": "sign", "look": "chalk", "size": "large", "text": "This week\nThe passé composé", "detail": "What the cards on the lectern cover, and why." }
+```
+
+In the pixel pictures (Chunky, Retro) only large lettering can be read; small writing is there to be opened.
 
 ## Results
 

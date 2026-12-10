@@ -48,7 +48,7 @@ Anywhere that runs Node works too, since `pnpm start` is the whole server: set `
 | `E`, `Enter`, click | Use what the crosshair is on. |
 | `M` | The map. Click a room to go to its door. |
 
-Text is never drawn in the 3D view beyond a title. Using a widget opens a panel, in ordinary HTML, where it's read.
+Words are part of the room: a sign says what the level wrote on it, a post-it, a note and a list show their text. Using a widget opens a panel, in ordinary HTML, for everything else. While a panel or the map is open the mouse is free to click with; it goes back to looking around when the panel closes.
 
 ## How it fits together
 

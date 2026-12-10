@@ -374,18 +374,20 @@ const FONT = '"Courier New", ui-monospace, monospace';
 
 /** Break text into lines no wider than `maxWidth`, at most `maxLines` of them. */
 export function wrapText(ctx: Ctx, text: string, maxWidth: number, maxLines: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
-  let line = '';
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width <= maxWidth || !line) line = next;
-    else {
-      lines.push(line);
-      line = word;
+  // A line break in the text is kept; within a line, words wrap.
+  for (const para of text.split(/\n+/)) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width <= maxWidth || !line) line = next;
+      else {
+        lines.push(line);
+        line = word;
+      }
     }
+    if (line) lines.push(line);
   }
-  if (line) lines.push(line);
   if (lines.length > maxLines) {
     lines.length = maxLines;
     lines[maxLines - 1] = `${lines[maxLines - 1]!.replace(/.{2}$/, '')}…`;
@@ -394,6 +396,44 @@ export function wrapText(ctx: Ctx, text: string, maxWidth: number, maxLines: num
 }
 
 /** Text centred on a plain ground: a door sign, a chalk heading. */
+/**
+ * Text set as large as fits a box: the first of `sizes` (largest first) at which
+ * every wrapped line fits. At the smallest, what's left over is cut with an ellipsis.
+ * It leaves the context's font set to the size it chose.
+ */
+export function fitText(ctx: Ctx, text: string, maxW: number, maxH: number, sizes: number[], font: (px: number) => string, leading = 1.18): { px: number; lh: number; lines: string[] } {
+  for (const px of sizes) {
+    ctx.font = font(px);
+    const lh = px * leading;
+    const lines = wrapText(ctx, text, maxW, 99);
+    if (lines.length * lh <= maxH && lines.every((l) => ctx.measureText(l).width <= maxW)) return { px, lh, lines };
+  }
+  const px = sizes[sizes.length - 1]!;
+  ctx.font = font(px);
+  const lh = px * leading;
+  return { px, lh, lines: wrapText(ctx, text, maxW, Math.max(1, Math.floor(maxH / lh))) };
+}
+
+/** Markdown as plain words, for text painted on something in a room. */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '• ')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/(\*\*|__|\*|_|`|~~)/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
+/** Dark ink on a light ground, light ink on a dark one. */
+export function inkOn(hex: string, dark = '#2b2118', light = '#f6ecd4'): string {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? dark : light;
+}
+
 export function textTexture(text: string, opts: { w?: number; h?: number; bg?: string; fg?: string; size?: number; border?: string; lines?: number } = {}): THREE.CanvasTexture {
   const { w = 256, h = 64, bg = '#2b2118', fg = '#f1e3c4', size = 30, border, lines: maxLines = 1 } = opts;
   return canvasTexture(

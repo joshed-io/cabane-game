@@ -689,6 +689,17 @@ function ChartPanel({ widget }: { widget: Of<'chart'> }) {
   );
 }
 
+// ---- the sign --------------------------------------------------------------------
+
+function SignPanel({ widget }: { widget: Of<'sign'> }) {
+  return (
+    <>
+      <p className="sign-text">{widget.text}</p>
+      {widget.detail && <Markdown text={widget.detail} />}
+    </>
+  );
+}
+
 export function Panel({ widget }: { widget: Widget }) {
   switch (widget.type) {
     case 'note':
@@ -717,6 +728,8 @@ export function Panel({ widget }: { widget: Widget }) {
       return <DocumentsPanel widget={widget} />;
     case 'chart':
       return <ChartPanel widget={widget} />;
+    case 'sign':
+      return <SignPanel widget={widget} />;
     case 'gallery':
       return <p className="muted">This gallery has no pictures.</p>;
     case 'unknown':

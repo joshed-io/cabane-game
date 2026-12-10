@@ -77,6 +77,12 @@
           {
             "type": "mailbox",
             "id": "mailbox"
+          },
+          {
+            "type": "sign",
+            "id": "motto",
+            "look": "banner",
+            "text": "Everything here was written by the workspace"
           }
         ]
       },
@@ -183,6 +189,14 @@
               "place": "right"
             },
             {
+              "type": "sign",
+              "id": "open",
+              "look": "neon",
+              "place": "front",
+              "text": "Open late",
+              "detail": "A sign is words on a wall: a **plaque**, a **banner**, a **chalk** slate or a **neon**. This part is only read here, in the panel."
+            },
+            {
               "type": "note",
               "title": "About the office",
               "place": "right",
@@ -210,6 +224,13 @@
                 "One",
                 "Two"
               ]
+            },
+            {
+              "type": "sign",
+              "id": "mind",
+              "look": "chalk",
+              "place": "left",
+              "text": "Mind your head\nLow beams"
             }
           ]
         }
@@ -345,6 +366,12 @@
               "detail": "Forty questions, timed."
             }
           ]
+        },
+        {
+          "type": "sign",
+          "id": "daily",
+          "place": "front",
+          "text": "Un peu chaque jour"
         }
       ]
     },

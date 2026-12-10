@@ -123,6 +123,7 @@ a { color: var(--gold); }
 
 .big-number { font-size: 54px; font-weight: bold; color: var(--gold); margin: 0; line-height: 1.1; }
 .big-number small { font-size: 22px; color: var(--dim); }
+.sign-text { font-size: 30px; font-weight: bold; line-height: 1.25; margin: 0 0 12px; white-space: pre-line; }
 .bar { height: 18px; background: #15100c; border: 2px solid var(--edge); }
 .bar span { display: block; height: 100%; background: var(--gold); }
 .checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

@@ -173,7 +173,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
         <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} activeAt={plan.room.activeAt} glow={depth} />
       ))}
       {layout.placements.map((p) => (
-        <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} />
+        <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
       ))}
       {layout.props.map((p) => (
         <DecorView key={p.key} p={p} style={layout.styles[p.zone]!} glow={depth} />

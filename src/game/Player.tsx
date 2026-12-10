@@ -11,6 +11,9 @@ import { game, interactables, paused, player } from './store';
 //   E / Enter / click  use what you're looking at
 //   M                  the map
 //
+// A panel or the map needs a pointer to click with, so the mouse is let go while
+// one is open and taken back when it closes: nobody has to click the view again.
+//
 // Keys are read by position (`code`), so the same four keys move on any layout.
 
 const WALK = 4.6;
@@ -55,12 +58,28 @@ export function Player({ layout }: { layout: Layout }) {
     const canvas = gl.domElement;
     const use = () => {
       const { target } = game.get();
-      if (target && !paused()) {
-        keys.current.clear();
-        game.set({ open: target });
-        if (document.pointerLockElement) document.exitPointerLock();
-      }
+      if (target && !paused()) game.set({ open: target });
     };
+    // Whatever opens a panel or the map (a key, a click, a button), the mouse is freed for it,
+    // and comes back when it closes if it was held before.
+    let was = paused();
+    let holdAgain = false;
+    let closedAt = -Infinity;
+    const unsubscribe = game.subscribe(() => {
+      const now = paused();
+      if (now === was) return;
+      was = now;
+      keys.current.clear();
+      if (now) {
+        holdAgain = document.pointerLockElement === canvas;
+        if (holdAgain) document.exitPointerLock();
+      } else {
+        closedAt = performance.now();
+        // No click is needed for this: the browser allows taking the mouse back after the page itself let it go.
+        if (holdAgain && document.hasFocus()) void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+        holdAgain = false;
+      }
+    });
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (paused()) {
@@ -73,9 +92,7 @@ export function Player({ layout }: { layout: Layout }) {
         return;
       }
       if (e.code === 'KeyM') {
-        keys.current.clear();
         game.set({ mapOpen: true });
-        if (document.pointerLockElement) document.exitPointerLock();
         return;
       }
       if (e.code.startsWith('Arrow')) e.preventDefault();
@@ -89,7 +106,8 @@ export function Player({ layout }: { layout: Layout }) {
       player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * LOOK));
     };
     const click = () => {
-      if (paused()) return;
+      // The click that closed a panel isn't also a click on what's behind it.
+      if (paused() || performance.now() - closedAt < 300) return;
       if (document.pointerLockElement === canvas) use();
       else void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     };
@@ -102,6 +120,7 @@ export function Player({ layout }: { layout: Layout }) {
     document.addEventListener('pointerlockchange', lock);
     canvas.addEventListener('click', click);
     return () => {
+      unsubscribe();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
