@@ -26,7 +26,8 @@ function pixelsFrom(asked: string | null, kept: unknown): PixelMode {
 export function App() {
   const [phase, setPhase] = useState<Phase>({ name: 'setup' });
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [config, setConfig] = useState<ServerConfig | null>(null);
+  // Not asked yet (undefined), not answering (null), or what the server offers.
+  const [config, setConfig] = useState<ServerConfig | null | undefined>(undefined);
   const params = useRef(new URLSearchParams(window.location.search));
 
   const enterDemo = useCallback(async () => {
@@ -55,7 +56,9 @@ export function App() {
     let alive = true;
     (async () => {
       const p = params.current;
-      if (p.has('demo')) return enterDemo();
+      // A demo link walks straight in, and the server is still asked: leaving the demo lands on the start screen.
+      const demo = p.has('demo');
+      if (demo) void enterDemo();
       let cfg: ServerConfig | null = null;
       try {
         cfg = await fetchServerConfig();
@@ -64,6 +67,7 @@ export function App() {
       }
       if (!alive) return;
       setConfig(cfg);
+      if (demo) return;
       const ws = p.get('ws');
       const token = loadToken() || null;
       if (ws && cfg && (cfg.serverToken || token)) {
@@ -107,7 +111,7 @@ export function App() {
   }, [playing?.source, playing?.refresh, settings.worldPath, settings.roomFile]);
 
   if (phase.name === 'playing') {
-    return <Game source={phase.source} world={phase.world} pixels={pixelsFrom(params.current.get('pixels'), settings.pixels)} onExit={() => setPhase({ name: 'setup' })} />;
+    return <Game source={phase.source} world={phase.world} pixels={pixelsFrom(params.current.get('pixels'), settings.pixels)} steady={params.current.has('steady')} onExit={() => setPhase({ name: 'setup' })} />;
   }
   if (phase.name === 'loading') {
     return (
@@ -127,7 +131,7 @@ export function App() {
       onDemo={enterDemo}
       onPicture={(pixels) => {
         // Kept at once, so the demo is drawn this way too.
-        const next = { ...settings, pixels };
+        const next = { ...settings, pixels, pixelsChosen: true };
         setSettings(next);
         saveSettings(next);
       }}
@@ -149,7 +153,7 @@ function Setup({
   onPicture,
   onEnter,
 }: {
-  config: ServerConfig | null;
+  config: ServerConfig | null | undefined;
   settings: Settings;
   error?: string;
   onDemo: () => void;
@@ -192,7 +196,8 @@ function Setup({
 
         <section>
           <h2>Walk your own</h2>
-          {!config && <p className="error">The game's server isn't answering, so only the demo is available.</p>}
+          {config === undefined && <p className="muted">Looking for the game's server…</p>}
+          {config === null && <p className="error">The game's server isn't answering, so only the demo is available.</p>}
           {config && (
             <p className="muted">
               Connects to <code>{config.cabaneUrl}</code>.{serverToken ? ' This server has a token of its own, so none is needed here.' : ' Your token is sent only to that Cabane, through this server, which keeps nothing.'}
@@ -273,14 +278,14 @@ function Setup({
               value={s.pixels}
               onChange={(e) => {
                 const pixels = e.target.value as PixelMode;
-                setS({ ...s, pixels });
+                setS({ ...s, pixels, pixelsChosen: true });
                 onPicture(pixels);
               }}
             >
               <option value="chunky">Chunky: big pixels (270 lines)</option>
               <option value="retro">Retro: pixels (400 lines)</option>
               <option value="sharp">Sharp: blocky pictures, full resolution</option>
-              <option value="smooth">Smooth: fine pictures, soft edges, full resolution</option>
+              <option value="smooth">Smooth: fine pictures, shadows and lamp glow, full resolution</option>
             </select>
           </label>
         </section>

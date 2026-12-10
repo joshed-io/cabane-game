@@ -36,7 +36,7 @@ function Interactable({ p, box, children }: { p: Placement; box: { size: [number
 
 function Box({ size, at, color, rot }: { size: [number, number, number]; at: [number, number, number]; color: string; rot?: [number, number, number] }) {
   return (
-    <mesh position={at} rotation={rot}>
+    <mesh position={at} rotation={rot} castShadow receiveShadow>
       <boxGeometry args={size} />
       <meshLambertMaterial color={color} />
     </mesh>
@@ -46,7 +46,7 @@ function Box({ size, at, color, rot }: { size: [number, number, number]; at: [nu
 /** A flat panel showing a texture, lit like everything else. */
 function Face({ size, at, map, rot, glow = 0 }: { size: [number, number]; at: [number, number, number]; map: THREE.Texture; rot?: [number, number, number]; glow?: number }) {
   return (
-    <mesh position={at} rotation={rot}>
+    <mesh position={at} rotation={rot} receiveShadow>
       <planeGeometry args={size} />
       <meshLambertMaterial map={map} emissive="#ffffff" emissiveMap={map} emissiveIntensity={glow} />
     </mesh>
@@ -455,7 +455,7 @@ function Crate({ p }: Props) {
   );
   return (
     <Interactable p={p} box={{ size: [0.95, 1.9, 0.95], at: [0, 0.95, 0] }}>
-      <mesh position={[0, 0.4, 0]} rotation={[0, 0.3, 0]}>
+      <mesh position={[0, 0.4, 0]} rotation={[0, 0.3, 0]} castShadow receiveShadow>
         <boxGeometry args={[0.8, 0.8, 0.8]} />
         <meshLambertMaterial map={tex} />
       </mesh>
@@ -489,7 +489,7 @@ export function ThingView(props: Props) {
 const RECENT_MS = 24 * 3600 * 1000;
 
 /** A room's name above its door, and a lantern beside it that's lit when the room has been busy lately. */
-export function DoorSign({ name, pose, theme, activeAt }: { name: string; pose: { x: number; y: number; z: number; rotY: number }; theme: Theme; activeAt?: string }) {
+export function DoorSign({ name, pose, theme, activeAt, glow = false }: { name: string; pose: { x: number; y: number; z: number; rotY: number }; theme: Theme; activeAt?: string; glow?: boolean }) {
   const lit = activeAt !== undefined && Date.now() - new Date(activeAt).getTime() < RECENT_MS;
   const tex = useTexture(() => textTexture(name.toUpperCase(), { w: 256, h: 56, bg: '#241a12', fg: '#f1dfb6', size: 30, border: theme.accent }), [name, theme.accent]);
   return (
@@ -499,7 +499,7 @@ export function DoorSign({ name, pose, theme, activeAt }: { name: string; pose: 
       <Box size={[0.04, 0.04, 0.2]} at={[1.2, 2.0, 0.1]} color="#1c1612" />
       <mesh position={[1.2, 1.86, 0.2]}>
         <boxGeometry args={[0.16, 0.22, 0.16]} />
-        <meshBasicMaterial color={lit ? '#ffd24a' : '#3d3329'} />
+        {lit && glow ? <meshBasicMaterial color={[2.0, 1.35, 0.3]} toneMapped={false} /> : <meshBasicMaterial color={lit ? '#ffd24a' : '#3d3329'} />}
       </mesh>
     </group>
   );

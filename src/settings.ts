@@ -9,6 +9,8 @@ export type Settings = {
   worldPath: string;
   roomFile: string;
   pixels: PixelMode;
+  /** Whether the person picked the picture themselves. Until they do, the default applies, whatever was saved. */
+  pixelsChosen?: boolean;
   remember: boolean;
 };
 
@@ -19,13 +21,15 @@ export const defaultSettings: Settings = {
   workspaceId: '',
   worldPath: DEFAULTS.worldPath,
   roomFile: DEFAULTS.roomFile,
-  pixels: 'retro',
+  pixels: 'smooth',
   remember: false,
 };
 
 export function loadSettings(): Settings {
   try {
-    return { ...defaultSettings, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    if (!kept.pixelsChosen) delete kept.pixels;
+    return { ...defaultSettings, ...kept };
   } catch {
     return defaultSettings;
   }

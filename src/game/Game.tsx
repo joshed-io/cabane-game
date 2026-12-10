@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import type { Source } from '../source/types';
 import { buildLayout, type Layout } from '../world/layout';
 import { normalizeThing, type Thing, type World } from '../world/schema';
@@ -31,7 +31,10 @@ function welcome(world: World): Thing {
   return normalizeThing({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
 }
 
-function useDpr(mode: PixelMode): number {
+/** The steps down from the screen's own resolution, taken one at a time while the view can't keep up. */
+const EASE = [2, 1.5, 1, 0.75] as const;
+
+function useDpr(mode: PixelMode, ease: number): number {
   const [h, setH] = useState(() => window.innerHeight);
   useEffect(() => {
     const on = () => setH(window.innerHeight);
@@ -39,7 +42,43 @@ function useDpr(mode: PixelMode): number {
     return () => window.removeEventListener('resize', on);
   }, []);
   const lines = PIXELS[mode];
-  return lines ? Math.min(window.devicePixelRatio || 1, lines / Math.max(1, h)) : Math.min(window.devicePixelRatio || 1, 2);
+  return lines ? Math.min(window.devicePixelRatio || 1, lines / Math.max(1, h)) : Math.min(window.devicePixelRatio || 1, EASE[ease]!);
+}
+
+/**
+ * Watches how fast the view is drawn. Two slow stretches in a row (under 27
+ * frames a second) ask for a lower resolution: a walk that keeps up matters
+ * more than a fine picture. One long frame alone never counts: that's a tab
+ * coming back, not a slow machine.
+ */
+function FrameGuard({ onSlow }: { onSlow: () => void }) {
+  const win = useRef({ t: 0, n: 0, slow: 0, warm: 0 });
+  useEffect(() => {
+    const reset = () => Object.assign(win.current, { t: 0, n: 0, slow: 0, warm: 0 });
+    document.addEventListener('visibilitychange', reset);
+    return () => document.removeEventListener('visibilitychange', reset);
+  }, []);
+  useFrame((_, delta) => {
+    const w = win.current;
+    if (delta <= 0 || document.hidden) return;
+    // The first seconds are spent making pictures and compiling, and say nothing.
+    if (w.warm < 3) {
+      w.warm += delta;
+      return;
+    }
+    w.t += delta;
+    w.n++;
+    if (w.t < 2) return;
+    w.slow = w.n / w.t < 27 ? w.slow + 1 : 0;
+    w.t = 0;
+    w.n = 0;
+    if (w.slow >= 2) {
+      w.slow = 0;
+      w.warm = 0;
+      onSlow();
+    }
+  });
+  return null;
 }
 
 /** Handles for a test, or a curious person in the console: go somewhere, open something. */
@@ -72,9 +111,13 @@ function installDebug(layout: Layout): () => void {
   };
 }
 
-export function Game({ source, world, pixels, onExit }: { source: Source; world: World; pixels: PixelMode; onExit: () => void }) {
+export function Game({ source, world, pixels, steady = false, onExit }: { source: Source; world: World; pixels: PixelMode; steady?: boolean; onExit: () => void }) {
   const layout = useMemo(() => buildLayout(world, [welcome(world), ...world.hall]), [world]);
-  const dpr = useDpr(pixels);
+  const [ease, setEase] = useState(0);
+  const dpr = useDpr(pixels, ease);
+  useEffect(() => {
+    if (ease) console.info(`The view was slow to draw, so it's now drawn at ${EASE[ease]}x at most. Add &steady to the address to keep full resolution.`);
+  }, [ease]);
   const smooth = pixels === 'smooth';
   // Before anything is painted: the scene below makes its pictures as it mounts.
   setTextureDetail(smooth ? 4 : 1);
@@ -97,9 +140,11 @@ export function Game({ source, world, pixels, onExit }: { source: Source; world:
   return (
     <Ctx.Provider value={ctx}>
       <div className="game" data-pixels={pixels}>
-        <Canvas flat dpr={dpr} gl={{ antialias: smooth, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
-          <Scene layout={layout} source={source} />
+        {/* In smooth, the effects pass does the anti-aliasing, so the canvas itself needs none. */}
+        <Canvas flat dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
+          <Scene layout={layout} source={source} depth={smooth} />
           <Player layout={layout} />
+          {!PIXELS[pixels] && !steady && <FrameGuard onSlow={() => setEase((e) => Math.min(e + 1, EASE.length - 1))} />}
         </Canvas>
         <Hud onExit={onExit} />
         <MapOverlay />

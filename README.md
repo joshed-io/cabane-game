@@ -14,7 +14,9 @@ pnpm start          # http://127.0.0.1:8787
 
 Open the address, paste a Cabane personal access token (Cabane → Your settings → API keys), pick a workspace, walk in. Or choose **Walk the demo cabin**, which needs no token.
 
-**Picture** on the start screen sets how the cabin is drawn: Chunky and Retro draw few lines and scale them up for a pixel look, Sharp keeps the blocky pictures at the screen's full resolution, and Smooth also paints every surface finely and softens the edges. `&pixels=chunky|retro|sharp|smooth` in the address does the same for one visit.
+**Picture** on the start screen sets how the cabin is drawn. **Smooth**, the default, draws at the screen's full resolution with every surface painted finely, shadows from the nearest lamps, shading where surfaces meet and a glow around the lamps. **Sharp** is full resolution with the blocky pictures and none of the lighting, and is the lighter of the two. **Retro** and **Chunky** draw few lines and scale them up for a pixel look. `&pixels=smooth|sharp|retro|chunky` in the address does the same for one visit.
+
+At full resolution the game watches its own frame rate: if the view stays under about 27 frames a second, it lowers the resolution a step at a time. `&steady` in the address turns that off.
 
 `pnpm dev` runs the same server with Vite's dev server in front of it, at http://127.0.0.1:5173.
 
@@ -80,10 +82,10 @@ The hall belongs to no room. It holds a welcome note, and a mailbox whose flag i
 ```sh
 pnpm test           # schema, loader, layout, results: against the demo workspace; the API handler: against a stand-in Cabane
 pnpm typecheck
-node scripts/shots.mjs http://127.0.0.1:8787 shots demo
+node scripts/shots.mjs http://127.0.0.1:8787 shots 'demo&pixels=retro'
 ```
 
-`scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one thing of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here.
+`scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one thing of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here. It walks in Retro unless the query says otherwise: without a graphics card, Smooth's lighting is drawn at a few frames a second.
 
 ## Not there yet
 

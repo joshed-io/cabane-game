@@ -6,7 +6,8 @@
 // Needs Playwright (`PLAYWRIGHT_MODULE` names its entry when it isn't a dependency).
 import { mkdirSync } from 'node:fs';
 
-const [base = 'http://127.0.0.1:8787', out = 'shots', query = 'demo'] = process.argv.slice(2);
+// Retro by default: a headless browser draws without a graphics card, and Smooth's lighting takes it seconds a frame.
+const [base = 'http://127.0.0.1:8787', out = 'shots', query = 'demo&pixels=retro'] = process.argv.slice(2);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 
 mkdirSync(out, { recursive: true });
