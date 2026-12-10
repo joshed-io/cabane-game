@@ -12,9 +12,9 @@ pnpm build
 pnpm start          # http://127.0.0.1:8787
 ```
 
-Open the address, paste a Cabane personal access token (Cabane → Your settings → API keys), pick a workspace, walk in. Or choose **Walk the demo cabin**, which needs no token.
+It needs Node 22.13 or later (for `node:sqlite`). Open the address, create an account, and make a **game**: paste a Cabane personal access token (Cabane → Your settings → API keys), pick the workspace, name the level file, walk in. **Continue** puts you back where you last stood, facing the same way, on any device signed in to the same server. Or choose **Walk the demo cabin**, which needs no account.
 
-**Picture** on the start screen sets how the cabin is drawn. **Smooth**, the default, draws at the screen's full resolution with every surface painted finely, shadows from the nearest lamps, shading where surfaces meet and a glow around the lamps. **Sharp** is full resolution with the blocky pictures and none of the lighting, and is the lighter of the two. **Retro** and **Chunky** draw few lines and scale them up for a pixel look. `&pixels=smooth|sharp|retro|chunky` in the address does the same for one visit.
+**Picture** sets how the cabin is drawn: each game keeps its own, in its settings on the start screen, and the start screen's own Picture is for the demo and a new game. **Smooth**, the default, draws at the screen's full resolution with every surface painted finely, shadows from the nearest lamps, shading where surfaces meet and a glow around the lamps. **Sharp** is full resolution with the blocky pictures and none of the lighting, and is the lighter of the two. **Retro** and **Chunky** draw few lines and scale them up for a pixel look. `&pixels=smooth|sharp|retro|chunky` in the address does the same for one visit.
 
 At full resolution the game watches its own frame rate: if the view stays under about 27 frames a second, it lowers the resolution a step at a time. `&steady` in the address turns that off.
 
@@ -24,18 +24,43 @@ At full resolution the game watches its own frame rate: if the view stays under 
 | --- | --- | --- |
 | `CABANE_URL` | `https://app.cabane.ai` | The Cabane the server talks to. |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | Where the server listens. |
-| `CABANE_TOKEN` | none | A token used when a request brings none. Honoured on loopback only. |
+| `DATA_DIR` | `.data/` | Where the server keeps its SQLite database (accounts, games, saved places) and, without `TOKEN_KEY`, the key tokens are sealed with. |
+| `TOKEN_KEY` | made once, in `DATA_DIR/token.key` | 32 random bytes, base64, that stored Cabane tokens are sealed with. Losing it makes every stored token unreadable: each game then asks for its token again. |
+| `SECURE_COOKIES` | `1` except on loopback | Whether the session cookie is marked `Secure`. Loopback serves plain http, where a browser may refuse a `Secure` cookie. |
+
+## Accounts and games
+
+A person has an account (an email and a password; anyone can make one). An account has games, up to 20. A **game** is one Cabane workspace, one level file and one Cabane token, with a name, and it keeps where it was left: the room, the spot, which way the player faced, and the picture. One server serves any number of people, workspaces and levels.
+
+- **Passwords.** The slow half of the hash runs in the browser (`src/account/password.ts`: PBKDF2-SHA256, 600,000 rounds, salted with the email), because a Worker on Cloudflare's free plan gets 10 ms of CPU per request and Workers refuse PBKDF2 above 100,000 rounds. The server only ever receives that derived key, and hashes it again with a random salt (PBKDF2-SHA256, 5,000 rounds) before storing it. A copy of the database costs 600,000 rounds per guessed password. There is no password reset.
+- **Tokens.** A game's token is checked against Cabane (it must reach the game's workspace), sealed with AES-256-GCM under `TOKEN_KEY`, bound to the game's id, and stored. It is never sent back to a browser: only its last four characters are. The server opens it to put it on each request it forwards for that game. Replacing a token checks the new one the same way.
+- **Sessions.** An `HttpOnly`, `Secure`, `SameSite=Strict` cookie holding 32 random bytes; the database keeps only their SHA-256. A session lasts 30 days from its last use past the halfway mark. Every game and saved-place route names the signed-in user in its query, so another person's game answers as if it didn't exist.
+- **Limits.** Sign-in: 20 tries per 15 minutes from one address, 10 per email. Sign-up: 5 per hour from one address. Token checks: 30 per hour per account. A write that isn't JSON or comes from another site is refused.
+- **Saving where you are.** A running game sends its place when it has changed, at most every 12 seconds, and again when the page is hidden or the game is left; never per frame. It's one row per game (`game_state`), replaced each time. A log of actions, when it comes, is a table of its own beside it.
+- **Storage.** The tables are in `migrations/`. On Cloudflare they live in D1; under Node, in SQLite, through the same SQL (`server/store.mjs`).
+
+`?game=<id>` in the address opens that game straight away when its owner is signed in; the address carries it while the game is played, so a reload walks back in.
 
 ## Deploy it
 
-The game is a static bundle plus one small handler, so it fits Cloudflare Workers' free plan: the client is served as static assets, and only `/api/*` runs code. Each visitor brings their own token, and the Worker holds none.
+The game is a static bundle plus one small handler and a D1 database, so it fits Cloudflare Workers' free plan: the client is served as static assets, and only `/api/*` runs code.
 
 ```sh
 pnpm preview:cloudflare     # the Worker, locally, at http://127.0.0.1:8787
 pnpm deploy:cloudflare      # build, then `wrangler deploy`
 ```
 
-`wrangler deploy` signs in from two environment variables, with no browser: `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. The first deploy prints the address, `cabane-game.<account>.workers.dev`. `wrangler.jsonc` holds the Worker's name and `CABANE_URL`; add a `routes` entry there for a domain of your own.
+`wrangler deploy` signs in from two environment variables, with no browser: `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template, with **Account · D1 · Edit** added) and `CLOUDFLARE_ACCOUNT_ID`.
+
+The first time, before deploying:
+
+```sh
+wrangler d1 create cabane-game                      # put the id it prints in wrangler.jsonc, d1_databases
+wrangler d1 migrations apply cabane-game --remote   # and again whenever migrations/ gains a file
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64'))" | wrangler secret put TOKEN_KEY
+```
+
+The key goes straight from the generator to Cloudflare and is never shown or written down. Putting a new one makes every stored token unreadable. The first deploy prints the address, `cabane-game.<account>.workers.dev`. `wrangler.jsonc` holds the Worker's name and `CABANE_URL`; add a `routes` entry there for a domain of your own.
 
 Anywhere that runs Node works too, since `pnpm start` is the whole server: set `HOST=0.0.0.0` and the host's `PORT`.
 
@@ -64,12 +89,13 @@ workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layo
 - **`src/world/load.ts`** reads a workspace into a `World`, and takes the stamp of its level files that a running game watches.
 - **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions and the map are read off that one grid. Each room's walls, floor and corners are slots; a room's kind sets its shape and the order slots are handed out in, a widget's `place` and `size` are honoured where they can be, and a room grows until they are.
 - **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every surface is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`widgets.tsx`, `decor.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
-- **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
-- **`server/api.mjs`** forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity or a ticked todo saves its results. It is written against web standards (`Request`, `Response`, `fetch`) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
+- **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server, as one of the person's games) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
+- **`src/account/`** is the start screen's account half (signing in, the list of games, their settings), the calls behind it, the password's browser-side hash, and `resume.ts`, which saves where a game was left and puts the player back there.
+- **`server/api.mjs`** is the server: accounts and games, and the door to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. For a game, it forwards every read and only two writes (`files.edit`, `files.write`, which is how an activity or a ticked todo saves its results) to the game's workspace, with the game's token. It keeps no workspace content and logs no header. `server/crypto.mjs` hashes and seals; `server/store.mjs` is the SQL, over D1 or SQLite (`server/sqlite.mjs`). All of it is written against web standards (`Request`, `Response`, `fetch`, Web Crypto) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
 
 ## What it reads and writes
 
-Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images `files.download`, which gives a short-lived signed address the server fetches and passes on. The list of workspaces on the start screen comes from the MCP tool `list_workspaces`.
+Reads, all through the game's token and its own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images `files.download`, which gives a short-lived signed address the server fetches and passes on. The list of workspaces when making a game, and the check that a token reaches its game's workspace, come from the MCP tool `list_workspaces`.
 
 Writes: one. A widget with a `results` path (an activity, or a board whose todos get ticked) appends lines to that file.
 
@@ -82,7 +108,7 @@ The hall belongs to no room. It starts with a foyer, a stretch with no doors whe
 ## Checks
 
 ```sh
-pnpm test           # schema, loader, layout, results: against the demo workspace; the API handler: against a stand-in Cabane
+pnpm test           # schema, loader, layout, results: against the demo workspace; accounts, games, ownership, tokens and the proxy: against SQLite in memory and a stand-in Cabane
 pnpm typecheck
 pnpm check-level level.json                  # what the game makes of a level file
 node scripts/shots.mjs http://127.0.0.1:8787 shots 'demo&pixels=retro'
@@ -93,7 +119,7 @@ node scripts/reload-check.mjs                # after pnpm build
 
 `scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one widget of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here. It walks in Retro unless the query says otherwise: without a graphics card, Smooth's lighting is drawn at a few frames a second.
 
-`scripts/reload-check.mjs` checks what the demo can't. It starts a stand-in Cabane and the game's own server in front of it, walks in, edits the level on disk, and waits for the running game to redraw with the player still in their room. It also checks that an image reaches a wall through `files.download`, and that the token never goes to storage.
+`scripts/reload-check.mjs` checks what the demo can't. It starts a stand-in Cabane and the game's own server in front of it with a fresh database, signs up, makes a game, walks in, edits the level on disk, and waits for the running game to redraw with the player still in their room. It also checks that an image reaches a wall through `files.download` with no token sent to storage, that leaving and pressing Continue puts the player back where they stood, and that the browser holds no token and can't read its session.
 
 ## Not there yet
 

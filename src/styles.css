@@ -53,6 +53,15 @@ a { color: var(--gold); }
 .start-card details[open] { display: grid; gap: 10px; }
 .start-card summary { cursor: pointer; color: var(--dim); }
 
+.start-card .stack { display: grid; gap: 10px; width: 100%; justify-items: start; }
+.start-card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.start-card .small { font-size: 14px; }
+.start-card h3 { margin: 0; font-size: 18px; color: var(--ink); }
+.game-card { width: 100%; padding: 12px 14px; background: #1f160f; border: 2px solid var(--wood-2); display: grid; gap: 10px; }
+.game-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.game-card .edit { padding-top: 10px; border-top: 1px dashed rgba(138,106,63,.5); }
+button.danger { border-color: var(--bad); color: var(--bad); }
+
 /* ---- the game ---- */
 .game { position: fixed; inset: 0; background: #0d0a08; }
 .game canvas { display: block; }

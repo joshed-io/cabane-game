@@ -5,7 +5,7 @@ import { buildLayout, type Layout } from '../world/layout';
 import { normalizeWidget, type Widget, type World } from '../world/schema';
 import { Ctx } from './context';
 import { Hud, MapOverlay, Modal } from './Overlay';
-import { Player, poseFacing } from './Player';
+import { Player, poseFacing, type StartAt } from './Player';
 import { Scene } from './Scene';
 import { game, player } from './store';
 import { setTextureDetail } from './textures';
@@ -112,7 +112,7 @@ function installDebug(layout: Layout): () => void {
   };
 }
 
-export function Game({ source, world, pixels, steady = false, onExit }: { source: Source; world: World; pixels: PixelMode; steady?: boolean; onExit: () => void }) {
+export function Game({ source, world, pixels, steady = false, start, onExit }: { source: Source; world: World; pixels: PixelMode; steady?: boolean; start?: StartAt; onExit: () => void }) {
   // What the level hangs in the hall comes first, so it gets the best of the foyer; the welcome note follows.
   const layout = useMemo(() => buildLayout(world, [...world.hall, welcome(world)]), [world]);
   const [ease, setEase] = useState(0);
@@ -145,7 +145,7 @@ export function Game({ source, world, pixels, steady = false, onExit }: { source
         {/* In smooth, the effects pass does the anti-aliasing, so the canvas itself needs none. */}
         <Canvas flat dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
           <Scene layout={layout} source={source} depth={smooth} />
-          <Player layout={layout} />
+          <Player layout={layout} start={start} />
           {!PIXELS[pixels] && !steady && <FrameGuard onSlow={() => setEase((e) => Math.min(e + 1, EASE.length - 1))} />}
         </Canvas>
         <Hud onExit={onExit} />
