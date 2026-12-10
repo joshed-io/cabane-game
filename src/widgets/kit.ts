@@ -102,3 +102,73 @@ export const place = (v: unknown): Place | undefined => oneOf(PLACES, v === 'cen
 export const unwrap = <T>(r: OpResult | undefined): T | null => (r && r.ok ? (r.result as T) : null);
 
 export type FileRow = { name: string; path: string; mime: string; size: number; updatedAt: string };
+
+// ---- results: the CSV a widget appends to, and reading it back ----
+//
+// A widget that keeps what was done appends lines to the CSV its level names in
+// `results` (src/ui/kit.tsx has `useResults` for that). A widget that shows what
+// was done, such as a checklist's ticks, reads the same file back: in `hydrate`
+// with `resultsCall` and `resultsOf`, and in its panel with `useResults(widget,
+// { readBack: true })`, which also counts what was written in this visit.
+
+export const RESULTS_HEADER = 'date,widget,item,result';
+
+/** One line of a results file. `date` is an ISO time, `widget` the widget's id. */
+export type ResultRow = { date: string; widget: string; item: string; result: string };
+
+/** One CSV field: quoted when it holds a quote, a comma or a line break. */
+export const csvField = (v: string): string => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/** A row as the line written to the file. */
+export const resultLine = (row: ResultRow): string => [row.date, row.widget, row.item, row.result].map(csvField).join(',');
+
+/** CSV text as records of fields (RFC 4180: quoted fields may hold commas, `""` and line breaks). */
+export function parseCsv(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = '';
+  let quoted = false;
+  let started = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') (field += '"'), i++;
+      else if (c === '"') quoted = false;
+      else field += c;
+      continue;
+    }
+    if (c === '"' && field === '') (quoted = true), (started = true);
+    else if (c === ',') record.push(field), (field = ''), (started = true);
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      if (started || field !== '') record.push(field), records.push(record);
+      record = [];
+      field = '';
+      started = false;
+    } else (field += c), (started = true);
+  }
+  if (started || field !== '') record.push(field), records.push(record);
+  return records;
+}
+
+/** The rows of a results file, oldest first, without its header. Lines that aren't four fields are skipped. */
+export function parseResults(text: string | null | undefined): ResultRow[] {
+  if (!text) return [];
+  return parseCsv(text).flatMap((f) => {
+    if (f.length < 4 || (f[0] === 'date' && f[1] === 'widget')) return [];
+    return [{ date: f[0]!, widget: f[1]!, item: f[2]!, result: f.slice(3).join(',') }];
+  });
+}
+
+/** The read a widget's `hydrate` asks for to get its results file. The loader follows a long file to its end. */
+export const resultsCall = (path: string): OpCall => ({ op: 'files.read', args: { path, maxBytes: 23 * 1024 } });
+
+/** The rows a widget wrote, from what `resultsCall` read. A file that isn't there yet holds none. */
+export const resultsOf = (r: OpResult | undefined, widgetId: string): ResultRow[] =>
+  parseResults(unwrap<{ content: string | null }>(r)?.content).filter((row) => row.widget === widgetId);
+
+/** The day an ISO time falls on, on this device's calendar: `2026-12-10`. */
+export const dayOf = (iso: string | number | Date): string => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};

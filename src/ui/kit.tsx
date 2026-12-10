@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cabaneLink, useGameContext } from '../game/context';
 import { imageBlob } from '../game/images';
-import { appendLine, listMessages, type Message } from '../source/api';
+import { appendLine, listMessages, readText, type Message } from '../source/api';
+import type { Source } from '../source/types';
+import { RESULTS_HEADER, parseResults, resultLine, type ResultRow } from '../widgets/kit';
 import type { Widget } from '../world/schema';
 import { Markdown } from './Markdown';
 import { useAsync, type Async } from './useAsync';
@@ -13,6 +15,7 @@ import { useAsync, type Async } from './useAsync';
 export type PanelProps<B extends object = Record<string, unknown>> = { widget: Widget<B> };
 
 export { Markdown, cabaneLink, useAsync, useGameContext };
+export type { ResultRow };
 
 /** What a fetch shows while it's under way, if it failed, or if it found nothing. */
 export function Loading<T>({ state, children, empty }: { state: Async<T>; children: (value: T) => ReactNode; empty?: string }) {
@@ -97,31 +100,110 @@ export function WorkspaceImage({ path, alt }: { path: string; alt: string }) {
   return <img className="picture" src={url} alt={alt} />;
 }
 
-// ---- results: what an activity writes ----------------------------------------------
+// ---- results: what an activity writes, and reading it back ------------------------
 
-const csv = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-const RESULTS_HEADER = 'date,widget,item,result';
+/** Rows written in this visit, by workspace, file and widget: a panel closed and opened again, or a look, counts them before the file is read again. */
+const visit = new Map<string, ResultRow[]>();
+const watchers = new Set<() => void>();
+const visitKey = (source: { workspace: { id: string } }, widget: { id: string; results?: string }) => `${source.workspace.id}|${widget.results ?? ''}|${widget.id}`;
+const sameRow = (a: ResultRow, b: ResultRow) => a.date === b.date && a.item === b.item && a.result === b.result;
 
-/** Collects what was answered, and writes it to the widget's results file once: at the end, or on leaving early. */
-export function useResults(widget: { id: string; results?: string }) {
+/** What was read from the file, with what this visit wrote that it doesn't hold yet, oldest first. */
+export const mergeRows = (read: ResultRow[], mine: ResultRow[]): ResultRow[] =>
+  [...read, ...mine.filter((m) => !read.some((r) => sameRow(r, m)))].sort((a, b) => a.date.localeCompare(b.date));
+
+function remember(key: string, row: ResultRow) {
+  visit.set(key, [...(visit.get(key) ?? []), row]);
+  for (const w of watchers) w();
+}
+
+/** The rows a widget wrote in this visit. A look uses it to show a tick at once. */
+export function useVisitRows(widget: { id: string; results?: string }, source: { workspace: { id: string } }): ResultRow[] {
+  const key = visitKey(source, widget);
+  const [rows, setRows] = useState(() => visit.get(key) ?? []);
+  useEffect(() => {
+    const update = () => setRows(visit.get(key) ?? []);
+    update();
+    watchers.add(update);
+    return () => void watchers.delete(update);
+  }, [key]);
+  return rows;
+}
+
+/** Writes one line at once, outside a panel: a timer that runs out while its panel is closed. */
+export async function writeResult(source: Source, widget: { id: string; results?: string }, item: string, result: string): Promise<boolean> {
+  const row: ResultRow = { date: new Date().toISOString(), widget: widget.id, item, result };
+  remember(visitKey(source, widget), row);
+  if (!widget.results) return false;
+  try {
+    await appendLine(source, widget.results, resultLine(row), RESULTS_HEADER);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Collects what was done, and writes it to the widget's results file: when
+ * `flush` is called, and on closing the panel. With `readBack`, `rows` is what
+ * this widget wrote there before, read when the panel opens, with this visit's
+ * lines added: `null` until the file has been read, unless the widget carries
+ * the `rows` its `hydrate` read, which stand in meanwhile.
+ */
+export function useResults(widget: { id: string; results?: string; rows?: ResultRow[] }, options: { readBack?: boolean } = {}) {
   const { source } = useGameContext();
+  const key = visitKey(source, widget);
   const lines = useRef<string[]>([]);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
-  const record = useCallback((item: string, result: string) => lines.current.push([new Date().toISOString(), widget.id, item, result].map(csv).join(',')), [widget.id]);
-  const flush = useCallback(async () => {
-    if (!widget.results || !lines.current.length) return;
-    const batch = lines.current.splice(0).join('\n');
-    setSaved('saving');
-    try {
-      await appendLine(source, widget.results, batch, RESULTS_HEADER);
-      setSaved('saved');
-    } catch {
-      setSaved('failed');
-    }
+  const mine = useVisitRows(widget, source);
+  const [read, setRead] = useState<ResultRow[] | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  const readBack = options.readBack === true;
+  useEffect(() => {
+    if (!readBack || !widget.results) return;
+    let alive = true;
+    readText(source, widget.results).then(
+      (text) => alive && setRead(parseResults(text).filter((r) => r.widget === widget.id)),
+      (e: Error) => {
+        if (!alive) return;
+        setRead([]);
+        setReadError(`${widget.results} couldn't be read: ${e.message}`);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [readBack, source, widget.results, widget.id]);
+  const record = useCallback(
+    (item: string, result: string): ResultRow => {
+      const row: ResultRow = { date: new Date().toISOString(), widget: widget.id, item, result };
+      lines.current.push(resultLine(row));
+      remember(key, row);
+      return row;
+    },
+    [widget.id, key],
+  );
+  const flush = useCallback((): Promise<void> => {
+    // One write at a time, so the first never races the second to create the file.
+    queue.current = queue.current.then(async () => {
+      if (!widget.results || !lines.current.length) return;
+      const batch = lines.current.splice(0).join('\n');
+      setSaved('saving');
+      try {
+        await appendLine(source, widget.results, batch, RESULTS_HEADER);
+        setSaved('saved');
+      } catch {
+        setSaved('failed');
+      }
+    });
+    return queue.current;
   }, [source, widget.results]);
   // Leaving the panel early still keeps what was answered.
   useEffect(() => () => void flush(), [flush]);
-  return { record, flush, saved };
+  const base = read ?? (widget.rows ? widget.rows : widget.results ? null : []);
+  const rows = useMemo(() => (readBack && base ? mergeRows(base, mine) : null), [readBack, base, mine]);
+  return { record, flush, saved, rows, readError };
 }
 
 export function SavedNote({ widget, saved }: { widget: { results?: string }; saved: string }) {

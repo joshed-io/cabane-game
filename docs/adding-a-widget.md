@@ -129,6 +129,13 @@ export default function ClockPanel({ widget }: PanelProps<ClockBody>) {
 
 A widget that keeps what was done appends lines to a CSV the level names in `results`, with `useResults(widget)`: `record(item, result)` while the panel is open, and the lines are written when it closes. The columns are `date,widget,item,result`, and the agent who keeps the level reads them. That is the only way the game writes, and the server allows only `files.edit` (to append) and `files.write` (to create the file). A widget that needs any other write is a change to `server/api.mjs` and something Josh hears about first.
 
+**Reading results back.** A widget that shows what was done (a checklist's ticks, the last pick) reads its own lines from the same file, from `kit.ts` and `ui/kit.tsx`:
+
+- In `hydrate`: `calls: (w) => (w.results ? [resultsCall(w.results)] : [])` and `apply: (w, [r]) => [{ ...w, rows: resultsOf(r, w.id) }]`. The loader follows a long file to its end, so the newest lines are there. `rows` is set by the loader, never read from the level; `attention` and the look can use it.
+- In the panel: `const { record, flush, rows } = useResults(widget, { readBack: true })`. `rows` is the file read again when the panel opens (another device may have written), with the lines this visit recorded and not yet in the file; until the read lands it is the hydrated `rows`, or `null`. `record` returns the row it added.
+- In the look: `useVisitRows(widget, source)` gives what this visit wrote, so a tick shows in the room at once rather than at the next reload.
+- `writeResult(source, widget, item, result)` writes one line at once, outside a panel. `parseResults` reads any CSV text, quoted fields with commas, quotes and line breaks included, and `dayOf` gives a time's day on the player's calendar.
+
 ## Examples
 
 The `example` is what the widget library hangs, and the library runs on the demo workspace, so an example that points at the workspace points at what the demo has:

@@ -1,4 +1,4 @@
-import { unwrap } from '../source/api';
+import { readText, unwrap } from '../source/api';
 import type { OpCall, Source } from '../source/types';
 import { defOf } from '../widgets/registry';
 import { isObj, type Obj } from '../widgets/kit';
@@ -64,6 +64,19 @@ async function hydrate(source: Source, lists: Widget[][], warnings: string[]): P
   }
   if (!jobs.size) return lists;
   const results = calls.length ? await source.batch(calls) : [];
+  // A file read for a widget comes back whole: a long results file's newest lines are at its end.
+  await Promise.all(
+    results.map(async (r, i) => {
+      const read = calls[i]!;
+      const first = r.ok ? (r.result as { content?: string | null; more?: unknown }) : null;
+      if (read.op !== 'files.read' || !first?.more || typeof read.args?.path !== 'string') return;
+      try {
+        results[i] = { ok: true, result: { ...first, content: await readText(source, read.args.path), more: null } };
+      } catch {
+        // What the first page held is better than nothing.
+      }
+    }),
+  );
   const warn = (m: string) => warnings.push(m);
   return lists.map((widgets) =>
     widgets.flatMap((w) => {
