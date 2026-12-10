@@ -56,7 +56,7 @@ a { color: var(--gold); }
 /* ---- the game ---- */
 .game { position: fixed; inset: 0; background: #0d0a08; }
 .game canvas { display: block; }
-.game:not([data-pixels='sharp']) > div > canvas, .game:not([data-pixels='sharp']) canvas[data-engine] { image-rendering: pixelated; }
+.game:is([data-pixels='chunky'], [data-pixels='retro']) canvas { image-rendering: pixelated; }
 .hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 0 #000, 0 0 6px #000; }
 .hud-top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .where { background: rgba(13,10,8,.55); padding: 3px 10px; border: 1px solid rgba(138,106,63,.6); }

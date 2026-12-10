@@ -35,8 +35,9 @@ type Ctx = CanvasRenderingContext2D;
 type Painter = (ctx: Ctx, r: () => number, w: number, h: number) => void;
 
 /** Sprinkle every pixel a little lighter or darker: what makes a flat colour look like a material. */
-function grain(ctx: Ctx, r: () => number, w: number, h: number, amount: number): void {
-  const img = ctx.getImageData(0, 0, w, h);
+function grain(ctx: Ctx, r: () => number, _w: number, _h: number, amount: number): void {
+  // The whole canvas, which is finer than w by h when the pictures are drawn in detail.
+  const img = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
   for (let i = 0; i < img.data.length; i += 4) {
     const d = (r() - 0.5) * 2 * amount * 255;
     img.data[i] = Math.max(0, Math.min(255, img.data[i]! + d));
@@ -46,19 +47,37 @@ function grain(ctx: Ctx, r: () => number, w: number, h: number, amount: number):
   ctx.putImageData(img, 0, 0);
 }
 
-export function canvasTexture(w: number, h: number, seed: number, paint: Painter, repeat = true): THREE.CanvasTexture {
+/**
+ * How many canvas pixels paint one pixel of a picture. At 1 every picture is
+ * as small as it's written and shown in blocks: the pixel look. Above 1 the
+ * same pictures are painted that many times finer and smoothed between pixels,
+ * so edges and lettering come out clean.
+ */
+let detail = 1;
+
+export function setTextureDetail(n: number): void {
+  if (n === detail) return;
+  detail = n;
+  cache.forEach((t) => [t.wall, t.floor, t.ceiling].forEach((x) => x.dispose()));
+  cache.clear();
+}
+
+/** `fine` multiplies the detail for a picture seen large and close: a wall, a floor. */
+export function canvasTexture(w: number, h: number, seed: number, paint: Painter, repeat = true, fine = 1): THREE.CanvasTexture {
+  const k = detail > 1 ? detail * fine : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = w * k;
+  canvas.height = h * k;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.imageSmoothingEnabled = false;
+  ctx.scale(k, k);
   paint(ctx, rng(seed), w, h);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.magFilter = k > 1 ? THREE.LinearFilter : THREE.NearestFilter;
+  tex.minFilter = k > 1 ? THREE.LinearMipmapLinearFilter : THREE.NearestMipmapLinearFilter;
   tex.colorSpace = THREE.SRGBColorSpace;
   if (repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = k > 1 ? 16 : 4;
   return tex;
 }
 
@@ -314,9 +333,9 @@ export function themeTextures(name: ThemeName): ThemeTextures {
     const theme = THEME[name];
     const seed = hash(name);
     t = {
-      wall: canvasTexture(WALL_W, WALL_PX, seed, theme.wall),
-      floor: canvasTexture(64, 64, seed + 1, theme.floor),
-      ceiling: canvasTexture(64, 64, seed + 2, theme.ceiling),
+      wall: canvasTexture(WALL_W, WALL_PX, seed, theme.wall, true, 2),
+      floor: canvasTexture(64, 64, seed + 1, theme.floor, true, 2),
+      ceiling: canvasTexture(64, 64, seed + 2, theme.ceiling, true, 2),
     };
     cache.set(name, t);
   }

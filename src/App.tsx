@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Game, type PixelMode } from './game/Game';
+import { Game, isPixelMode, type PixelMode } from './game/Game';
 import { CabaneSource, HttpError, fetchServerConfig, listWorkspaces, type ServerConfig } from './source/cabane';
 import { DemoSource } from './source/demo';
 import type { Source, WorkspaceInfo } from './source/types';
@@ -16,6 +16,11 @@ function explain(e: unknown): string {
   if (e instanceof HttpError && e.status === 401) return "Cabane didn't accept that token. Check it's a personal access token that hasn't expired or been revoked.";
   if (e instanceof HttpError && e.status === 404) return "That workspace wasn't found for this token.";
   return e instanceof Error ? e.message : String(e);
+}
+
+/** The picture the address asks for, else the one remembered, else the default. */
+function pixelsFrom(asked: string | null, kept: unknown): PixelMode {
+  return isPixelMode(asked) ? asked : isPixelMode(kept) ? kept : defaultSettings.pixels;
 }
 
 export function App() {
@@ -102,7 +107,7 @@ export function App() {
   }, [playing?.source, playing?.refresh, settings.worldPath, settings.roomFile]);
 
   if (phase.name === 'playing') {
-    return <Game source={phase.source} world={phase.world} pixels={(params.current.get('pixels') as PixelMode | null) ?? settings.pixels} onExit={() => setPhase({ name: 'setup' })} />;
+    return <Game source={phase.source} world={phase.world} pixels={pixelsFrom(params.current.get('pixels'), settings.pixels)} onExit={() => setPhase({ name: 'setup' })} />;
   }
   if (phase.name === 'loading') {
     return (
@@ -120,6 +125,12 @@ export function App() {
       settings={settings}
       error={phase.error}
       onDemo={enterDemo}
+      onPicture={(pixels) => {
+        // Kept at once, so the demo is drawn this way too.
+        const next = { ...settings, pixels };
+        setSettings(next);
+        saveSettings(next);
+      }}
       onEnter={(workspace, token, s) => {
         setSettings(s);
         saveSettings(s);
@@ -135,12 +146,14 @@ function Setup({
   settings,
   error,
   onDemo,
+  onPicture,
   onEnter,
 }: {
   config: ServerConfig | null;
   settings: Settings;
   error?: string;
   onDemo: () => void;
+  onPicture: (pixels: PixelMode) => void;
   onEnter: (workspace: WorkspaceInfo, token: string | null, settings: Settings) => void;
 }) {
   const [s, setS] = useState(settings);
@@ -236,14 +249,6 @@ function Setup({
                   Room file, in each room's folder
                   <input value={s.roomFile} spellCheck={false} onChange={(e) => setS({ ...s, roomFile: e.target.value || defaultSettings.roomFile })} />
                 </label>
-                <label>
-                  Picture
-                  <select value={s.pixels} onChange={(e) => setS({ ...s, pixels: e.target.value as PixelMode })}>
-                    <option value="chunky">Chunky (270 lines)</option>
-                    <option value="retro">Retro (400 lines)</option>
-                    <option value="sharp">Sharp (full resolution)</option>
-                  </select>
-                </label>
                 <p className="muted">Neither file has to exist: without them, every room gets its charter, chat and conversations.</p>
               </details>
               <button className="primary" disabled={!chosen} onClick={() => chosen && onEnter(chosen, token.trim() || null, s)}>
@@ -258,6 +263,26 @@ function Setup({
           <h2>Or look around first</h2>
           <p className="muted">A small made-up workspace with one of everything the game can draw. No token, nothing saved.</p>
           <button onClick={onDemo}>Walk the demo cabin</button>
+        </section>
+
+        <section>
+          <h2>Picture</h2>
+          <label>
+            How the cabin is drawn, yours or the demo
+            <select
+              value={s.pixels}
+              onChange={(e) => {
+                const pixels = e.target.value as PixelMode;
+                setS({ ...s, pixels });
+                onPicture(pixels);
+              }}
+            >
+              <option value="chunky">Chunky: big pixels (270 lines)</option>
+              <option value="retro">Retro: pixels (400 lines)</option>
+              <option value="sharp">Sharp: blocky pictures, full resolution</option>
+              <option value="smooth">Smooth: fine pictures, soft edges, full resolution</option>
+            </select>
+          </label>
         </section>
       </div>
     </main>

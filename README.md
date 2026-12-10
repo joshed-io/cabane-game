@@ -14,6 +14,8 @@ pnpm start          # http://127.0.0.1:8787
 
 Open the address, paste a Cabane personal access token (Cabane → Your settings → API keys), pick a workspace, walk in. Or choose **Walk the demo cabin**, which needs no token.
 
+**Picture** on the start screen sets how the cabin is drawn: Chunky and Retro draw few lines and scale them up for a pixel look, Sharp keeps the blocky pictures at the screen's full resolution, and Smooth also paints every surface finely and softens the edges. `&pixels=chunky|retro|sharp|smooth` in the address does the same for one visit.
+
 `pnpm dev` runs the same server with Vite's dev server in front of it, at http://127.0.0.1:5173.
 
 | Setting | Default | |
