@@ -22,6 +22,19 @@ Open the address, paste a Cabane personal access token (Cabane → Your settings
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | Where the server listens. |
 | `CABANE_TOKEN` | none | A token used when a request brings none. Honoured on loopback only. |
 
+## Deploy it
+
+The game is a static bundle plus one small handler, so it fits Cloudflare Workers' free plan: the client is served as static assets, and only `/api/*` runs code. Each visitor brings their own token, and the Worker holds none.
+
+```sh
+pnpm preview:cloudflare     # the Worker, locally, at http://127.0.0.1:8787
+pnpm deploy:cloudflare      # build, then `wrangler deploy`
+```
+
+`wrangler deploy` signs in from two environment variables, with no browser: `CLOUDFLARE_API_TOKEN` (a token made from Cloudflare's "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`. The first deploy prints the address, `cabane-game.<account>.workers.dev`. `wrangler.jsonc` holds the Worker's name and `CABANE_URL`; add a `routes` entry there for a domain of your own.
+
+Anywhere that runs Node works too, since `pnpm start` is the whole server: set `HOST=0.0.0.0` and the host's `PORT`.
+
 ## Controls
 
 | | |
@@ -46,11 +59,11 @@ workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layo
 - **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions, the map and where things hang are all read off that one grid. Rooms grow to fit what's in them.
 - **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every texture is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`things.tsx`), so there are no asset files. The view renders at 400 lines and is scaled up unsmoothed.
 - **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
-- **`server/index.mjs`** serves the built client and forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity saves its results.
+- **`server/api.mjs`** forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity saves its results. It is written against web standards (`Request`, `Response`, `fetch`) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
 
 ## What it reads and writes
 
-Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images the MCP tool `read_binary` (Cabane's operations return no image bytes yet; `server/index.mjs` is the only place that knows).
+Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images the MCP tool `read_binary` (Cabane's operations return no image bytes yet; `server/api.mjs` is the only place that knows).
 
 Writes: one. An activity with a `results` path appends lines to that file.
 
@@ -63,7 +76,7 @@ The hall belongs to no room. It holds a welcome note, and a mailbox whose flag i
 ## Checks
 
 ```sh
-pnpm test           # schema, loader, layout, results: against the demo workspace
+pnpm test           # schema, loader, layout, results: against the demo workspace; the API handler: against a stand-in Cabane
 pnpm typecheck
 node scripts/shots.mjs http://127.0.0.1:8787 shots demo
 ```

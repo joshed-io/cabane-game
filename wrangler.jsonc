@@ -1,0 +1,20 @@
+// Cloudflare Workers: `pnpm deploy:cloudflare` builds the client and publishes
+// it with the Worker in worker/index.mjs. See README, "Deploy it".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cabane-game",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Anything that isn't a file is the app itself.
+    "not_found_handling": "single-page-application",
+    // Only /api/* wakes the Worker; every other request is a static file.
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "CABANE_URL": "https://app.cabane.ai"
+  },
+  "observability": { "enabled": true }
+}
