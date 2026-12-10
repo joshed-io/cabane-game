@@ -1,4 +1,5 @@
 import { DECOR_MOUNT, specOf, spanOf, type Decor, type KindName, type Place, type Room, type Widget, type World } from './schema';
+import { askedPlace, type Outside, type OutsideStyle, type SkyName, type YardPlace } from './outside';
 import type { Style } from './style';
 
 // Turns a world into a floor plan.
@@ -14,6 +15,11 @@ import type { Style } from './style';
 // per cell, and its floor into cells; each is a slot. A level says what a room
 // holds and may hint where (`place`); the room's kind decides the room's shape
 // and the order slots are handed out in; this file fixes the exact spot.
+//
+// A level with `outside` also gets a yard: the plan above is the house, and the
+// grid grows a ring of outside cells round it, wider at the front (west), with
+// a front door at the west end of the hall, a porch, and a path to a gate. The
+// fence is the grid's edge. A level without it is laid out as it always was.
 
 /** Metres per cell. */
 export const CELL = 2;
@@ -22,6 +28,10 @@ export const DOOR_H = 2.3;
 export const EYE_H = 1.6;
 export const PLAYER_R = 0.32;
 const HALL_W = 2;
+/** The top of the house's outer walls, where the roof starts: a little above the ceilings inside. */
+export const EAVE_H = WALL_H + 0.4;
+/** The underside of the porch roof at its outer edge. */
+export const PORCH_H = 2.7;
 /** How high on a wall a widget's centre hangs. */
 const HANG_Y = 1.55;
 
@@ -107,6 +117,40 @@ export type Layout = {
   dropped: Widget[];
   /** What was moved or left out, in words, for whoever wrote the level. */
   notes: string[];
+  /** The hall's cells: from `cx0`, `len` long, and `rows` wide from `cz0`. */
+  hall: { cx0: number; cz0: number; len: number; rows: number };
+  /** The yard, when the level has `outside`. */
+  yard?: Yard;
+};
+
+/** What the ground of a yard cell is. */
+export const GROUND = { none: 0, grass: 1, path: 2, porch: 3 } as const;
+
+export type Yard = {
+  /** The yard's zone: one past the last room. */
+  zone: number;
+  style: OutsideStyle;
+  sky: SkyName;
+  /** For each cell, `GROUND`: 0 where it isn't outside. */
+  ground: Uint8Array;
+  /** The house's rectangle, in cells: `x1` and `z1` are one past its last. */
+  house: { x0: number; z0: number; x1: number; z1: number };
+  /** The front door's cell: the west end of the hall, in the house's wall. */
+  door: { cx: number; cz: number };
+  /** The porch, in cells. */
+  porch: { x0: number; z0: number; w: number; d: number };
+  /** The gate's cell, at the west edge. */
+  gate: { cx: number; cz: number };
+  /** Where the map puts someone who goes outside: on the path, facing the house. */
+  entry: { x: number; z: number; yaw: number };
+  /** Lamps the layout adds so the yard isn't dark: one under the porch roof, posts along the path. */
+  lamps: Array<{ key: string; x: number; z: number; kind: 'porch' | 'post' }>;
+  /** The porch roof's two posts. */
+  posts: Array<{ x: number; z: number }>;
+  /** Where each widget outside ended up, by its id. */
+  placed: Record<string, YardPlace>;
+  /** A stand for each wall widget that hangs anywhere but on the house: two legs and a board behind it, keyed by the widget's id. */
+  stands: Array<{ key: string; x: number; z: number; rotY: number; span: 1 | 2 }>;
 };
 
 /** The centre of a cell, in metres. */
@@ -475,7 +519,7 @@ function chooseShape(room: Room, side: 'north' | 'south'): { w: number; d: numbe
 // ---- the whole plan --------------------------------------------------------------
 
 /** How long a foyer the hall's widgets need: the hall's own two long walls, before the first door. */
-function hallWalls(k: number, hallRow: number, hallLen: number): { slots: WallSlots; ends: Wall[] } {
+function hallWalls(k: number, hallRow: number, hallLen: number, frontDoor: boolean): { slots: WallSlots; ends: Wall[] } {
   const along = Array.from({ length: k }, (_, i) => i + 1);
   // Seen from the spawn, looking east: north is on the left.
   const left = wall('left', along.map((cx) => ({ cx, cz: hallRow, dir: 'N' as Dir })), 1, 1.5);
@@ -486,15 +530,16 @@ function hallWalls(k: number, hallRow: number, hallLen: number): { slots: WallSl
     w.pairs = [...along.map((_, i) => i).slice(1, -1), 0].filter((i) => i + 1 < k);
   }
   const far = wall('back', [0, 1].map((i) => ({ cx: hallLen, cz: hallRow + i, dir: 'E' as Dir })), 0);
-  const behind = wall('front', [0, 1].map((i) => ({ cx: 1, cz: hallRow + i, dir: 'W' as Dir })), 0);
+  // With a yard, the front door takes the end behind the spawn in the hall's first row.
+  const behind = wall('front', [0, 1].map((i) => (frontDoor && i === FRONT_DOOR_LANE ? null : { cx: 1, cz: hallRow + i, dir: 'W' as Dir })), 0);
   const singles: Array<[Wall, number]> = [];
   for (const i of left.single) singles.push([left, i], [right, i]);
   for (const w of [far, behind]) for (const i of w.single) singles.push([w, i]);
   return { slots: new WallSlots([left, right, far, behind], [left, right, far, behind], singles), ends: [far, behind] };
 }
 
-function placeHall(widgets: Widget[], k: number, hallRow: number, hallLen: number): { placements: Placement[]; dropped: Widget[]; overflow: boolean } {
-  const { slots, ends } = hallWalls(k, hallRow, hallLen);
+function placeHall(widgets: Widget[], k: number, hallRow: number, hallLen: number, frontDoor = false): { placements: Placement[]; dropped: Widget[]; overflow: boolean } {
+  const { slots, ends } = hallWalls(k, hallRow, hallLen, frontDoor);
   const placements: Placement[] = [];
   const dropped: Widget[] = [];
   const asksEnd = (w: Widget) => w.place === 'back' || w.place === 'front';
@@ -506,16 +551,23 @@ function placeHall(widgets: Widget[], k: number, hallRow: number, hallLen: numbe
   for (const w of widgets) if (w.place && w.place !== 'centre') put(w);
   for (const w of widgets) if (!w.place || w.place === 'centre') put(w);
   // The foyer is too short when something that didn't ask for an end wall landed on one.
-  const onEnd = ends.reduce((n, w) => n + w.taken.filter(Boolean).length, 0);
+  const onEnd = ends.reduce((n, w) => n + w.taken.filter((t, i) => t && w.faces[i]).length, 0);
   const overflow = onEnd > widgets.filter(asksEnd).length;
   return { placements, dropped, overflow };
 }
 
 export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): Layout {
+  const house = buildHouse(world, hallWidgets);
+  return world.outside ? withYard(house, world.outside) : house;
+}
+
+/** The house alone: the hall and its rooms, on a grid with a solid ring round it. */
+function buildHouse(world: World, hallWidgets: Widget[]): Layout {
+  const frontDoor = Boolean(world.outside);
   // The foyer is as long as the hall's widgets need.
   let foyer = MIN_FOYER;
   for (; foyer < MAX_FOYER; foyer++) {
-    const trial = placeHall(hallWidgets, foyer, 1, 1000);
+    const trial = placeHall(hallWidgets, foyer, 1, 1000, frontDoor);
     if (!trial.dropped.length && !trial.overflow) break;
   }
 
@@ -590,7 +642,7 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
     for (const w of r.dropped) notes.push(`"${w.label}" didn't fit in "${s.room.name}", which is as large as a room gets.`);
   });
 
-  const hall = placeHall(hallWidgets, foyer, hallRow, hallLen);
+  const hall = placeHall(hallWidgets, foyer, hallRow, hallLen, frontDoor);
   placements.push(...hall.placements);
   dropped.push(...hall.dropped);
   for (const w of hall.dropped) notes.push(`"${w.label}" has no place in the hall: ${specOf(w.type).mount !== 'wall' ? 'the hall only has walls to hang things on' : 'its walls are full'}.`);
@@ -611,8 +663,128 @@ export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): L
     spawn: { x: cellCentre(1), z: (hallRow + HALL_W / 2) * CELL, yaw: -Math.PI / 2 },
     dropped,
     notes,
+    hall: { cx0: 1, cz0: hallRow, len: hallLen, rows: HALL_W },
   };
 }
+
+// ---- the yard -----------------------------------------------------------------------
+
+/** Which of the hall's two rows the front door opens from: the first, on the north. */
+const FRONT_DOOR_LANE = 0;
+
+/** The yard's margins round the house, in cells: the front (west) is where the porch and the path are. */
+export const YARD = { front: 6, side: 3, back: 3 } as const;
+const PORCH = { w: 3, d: 2 } as const;
+
+/** Moves everything in a layout by whole cells. */
+function shifted(l: Layout, dx: number, dz: number): Layout {
+  const mx = dx * CELL;
+  const mz = dz * CELL;
+  const at = <T extends { x: number; z: number }>(o: T): T => ({ ...o, x: o.x + mx, z: o.z + mz });
+  return {
+    ...l,
+    plans: l.plans.map((p) => ({ ...p, x0: p.x0 + dx, z0: p.z0 + dz, door: { cx: p.door.cx + dx, cz: p.door.cz + dz }, sign: at(p.sign), entry: at(p.entry) })),
+    placements: l.placements.map(at),
+    props: l.props.map(at),
+    tables: l.tables.map(at),
+    obstacles: l.obstacles.map(at),
+    spawn: at(l.spawn),
+    hall: { ...l.hall, cx0: l.hall.cx0 + dx, cz0: l.hall.cz0 + dz },
+  };
+}
+
+/** The house set in a yard: the grid grows a ring of outside cells, and the hall gets a front door at its west end. */
+function withYard(house: Layout, outside: Outside): Layout {
+  const m = YARD;
+  const l = shifted(house, m.front, m.side);
+  const cols = house.cols + m.front + m.back;
+  const rows = house.rows + 2 * m.side;
+  const floor = new Uint8Array(cols * rows);
+  const zone = new Int16Array(cols * rows);
+  const door = new Uint8Array(cols * rows);
+  const ground = new Uint8Array(cols * rows);
+  const hx0 = m.front;
+  const hz0 = m.side;
+  const yardZone = house.plans.length + 1;
+  for (let cz = 0; cz < rows; cz++) {
+    for (let cx = 0; cx < cols; cx++) {
+      const i = cz * cols + cx;
+      const inHouse = cx >= hx0 && cx < hx0 + house.cols && cz >= hz0 && cz < hz0 + house.rows;
+      if (inHouse) {
+        const j = (cz - hz0) * house.cols + (cx - hx0);
+        floor[i] = house.floor[j]!;
+        zone[i] = house.zone[j]!;
+        door[i] = house.door[j]!;
+      } else {
+        floor[i] = 1;
+        zone[i] = yardZone;
+        ground[i] = GROUND.grass;
+      }
+    }
+  }
+  // The front door: the house's west wall, at the end of the hall's first row. It belongs to the hall.
+  const dz = l.hall.cz0 + FRONT_DOOR_LANE;
+  const dcx = hx0;
+  floor[dz * cols + dcx] = 1;
+  zone[dz * cols + dcx] = 0;
+  door[dz * cols + dcx] = 1;
+  // The porch before it, centred on the door, and the path from there to the gate.
+  const porch = { x0: hx0 - PORCH.d, z0: dz - Math.floor(PORCH.w / 2), w: PORCH.w, d: PORCH.d };
+  for (let cz = porch.z0; cz < porch.z0 + porch.w; cz++) for (let cx = porch.x0; cx < porch.x0 + porch.d; cx++) ground[cz * cols + cx] = GROUND.porch;
+  for (let cx = 0; cx < porch.x0; cx++) ground[dz * cols + cx] = GROUND.path;
+
+  const lamps: Yard['lamps'] = [{ key: 'porch', x: hx0 * CELL - PORCH.d * CELL * 0.5, z: cellCentre(dz), kind: 'porch' }];
+  // A lamp post every three cells along the path, on alternate sides, just off its edge.
+  for (let cx = porch.x0 - 2, k = 0; cx >= 1; cx -= 3, k++) lamps.push({ key: `post-${cx}`, x: cellCentre(cx), z: cellCentre(dz) + (k % 2 ? 1 : -1) * (CELL / 2 + 0.05), kind: 'post' });
+  const posts = [porch.z0 * CELL + 0.15, (porch.z0 + porch.w) * CELL - 0.15].map((z) => ({ x: porch.x0 * CELL + 0.15, z }));
+  const obstacles = [...l.obstacles, ...posts.map((p) => ({ ...p, r: 0.14 })), ...lamps.filter((p) => p.kind === 'post').map((p) => ({ x: p.x, z: p.z, r: 0.14 }))];
+
+  const notes = [...l.notes];
+  const dropped = [...l.dropped];
+  for (const w of outside.widgets) {
+    dropped.push(w);
+    notes.push(`"${w.label}" is outside${askedPlace(outside, w) ? ` (${askedPlace(outside, w)})` : ''}, and the yard has no places for widgets yet.`);
+  }
+
+  const yardStyle: Style = { ...l.styles[0]!, accent: outside.style.groundColour };
+  const yard: Yard = {
+    zone: yardZone,
+    style: outside.style,
+    sky: outside.sky,
+    ground,
+    house: { x0: hx0, z0: hz0, x1: hx0 + house.cols, z1: hz0 + house.rows },
+    door: { cx: dcx, cz: dz },
+    porch,
+    gate: { cx: 0, cz: dz },
+    // On the path, a few steps out from the porch, looking at the house.
+    entry: { x: cellCentre(Math.max(0, porch.x0 - 2)), z: cellCentre(dz), yaw: -Math.PI / 2 },
+    lamps,
+    posts,
+    placed: {},
+    stands: [],
+  };
+  return { ...l, cols, rows, floor, zone, door, obstacles, styles: [...l.styles, yardStyle], notes, dropped, yard };
+}
+
+/**
+ * How far outside the player is, from 0 (inside) to 1 (in the yard): it rises
+ * across the front door, from a step inside it to its outer edge. The light
+ * and the fog follow it.
+ */
+export function outdoorness(layout: Layout, x: number, z: number): number {
+  const yard = layout.yard;
+  if (!yard) return 0;
+  const zone = zoneAt(layout, x, z);
+  if (zone === yard.zone) return 1;
+  if (zone !== 0) return 0;
+  const outer = yard.door.cx * CELL;
+  const inner = outer + CELL + 1.5;
+  if (x > inner || Math.abs(z - cellCentre(yard.door.cz)) > CELL * 1.5) return 0;
+  return Math.max(0, Math.min(1, (inner - x) / (inner - outer)));
+}
+
+/** True when a zone is the yard. */
+export const isYard = (layout: Layout, zone: number): boolean => layout.yard !== undefined && zone === layout.yard.zone;
 
 export function zoneAt(layout: Layout, x: number, z: number): number {
   const cx = Math.floor(x / CELL);
@@ -668,6 +840,13 @@ export function slide(layout: Layout, x: number, z: number, dx: number, dz: numb
 export function carryOver(prev: Layout, next: Layout, at: { x: number; z: number; yaw: number }): { x: number; z: number; yaw: number } | null {
   const z = zoneAt(prev, at.x, at.z);
   if (z < 0) return null;
+  // In the yard: as far from the front door as before, when there is still a yard.
+  if (isYard(prev, z)) {
+    if (!next.yard) return null;
+    const want = { x: next.yard.entry.x + (at.x - prev.yard!.entry.x), z: next.yard.entry.z + (at.z - prev.yard!.entry.z), yaw: at.yaw };
+    if (zoneAt(next, want.x, want.z) === next.yard.zone && !blocked(next, want.x, want.z)) return want;
+    return { ...next.yard.entry };
+  }
   let from = prev.spawn;
   let to = next.spawn;
   let flip = false;
@@ -706,7 +885,8 @@ export function ascii(layout: Layout): string {
     let line = '';
     for (let cx = 0; cx < layout.cols; cx++) {
       const i = cz * layout.cols + cx;
-      line += !layout.floor[i] ? '#' : layout.door[i] ? '+' : layout.zone[i] === 0 ? '.' : String.fromCharCode(96 + (layout.zone[i]! % 26 || 26));
+      const g = layout.yard?.ground[i] ?? 0;
+      line += !layout.floor[i] ? '#' : g ? ' ,=_'[g]! : layout.door[i] ? '+' : layout.zone[i] === 0 ? '.' : String.fromCharCode(96 + (layout.zone[i]! % 26 || 26));
     }
     lines.push(line);
   }

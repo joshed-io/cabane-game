@@ -3,6 +3,7 @@ import type { OpCall, Source } from '../source/types';
 import { defOf } from '../widgets/registry';
 import { isObj, type Obj } from '../widgets/kit';
 import { WORLD_VERSION, dedupe, normalizeRoom, normalizeWidget, slugify, widgetList, type Room, type Widget, type World } from './schema';
+import { readOutside, yardPlace, type Outside, type YardPlace } from './outside';
 import { resolveStyle } from './style';
 
 // Turns a level into a world.
@@ -157,10 +158,25 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
   // The hall holds what the level says: a list of widgets, or `{ style, widgets }`.
   const hallDef = levelObj && isObj(levelObj.hall) ? levelObj.hall : null;
   const hallRaw: unknown[] = levelObj && Array.isArray(levelObj.hall) ? levelObj.hall : hallDef ? widgetList(hallDef) : [];
+  const hallStyle = resolveStyle(hallDef?.style ?? levelObj?.hallStyle, 'cabin');
   const deduped = dedupe(rooms);
-  const [hall = [], ...lists] = await hydrate(source, [hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), ...deduped.map((r) => r.widgets)], warnings);
+
+  // Outside, when the level has it: its widgets are read like a room's, and keep the place each asked for.
+  const out = readOutside(levelObj?.outside, hallStyle, warnings);
+  const outRaw = out ? widgetList(out.def) : [];
+  const outWidgets = outRaw.map((t, i) => normalizeWidget(t, 'outside', i));
+  const places: Record<string, YardPlace> = {};
+  outRaw.forEach((t, i) => {
+    const asked = isObj(t) ? t.place : undefined;
+    const p = yardPlace(asked);
+    if (p) places[outWidgets[i]!.id] = p;
+    else if (asked !== undefined) warnings.push(`"${outWidgets[i]!.label}" outside asks for the place "${String(asked)}", which the yard doesn't have: it goes where there's room.`);
+  });
+
+  const [hall = [], outside = [], ...lists] = await hydrate(source, [hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), outWidgets, ...deduped.map((r) => r.widgets)], warnings);
   const hydrated = deduped.map((room, i) => ({ ...room, widgets: lists[i]! }));
-  for (const room of [{ name: 'the hall', widgets: hall }, ...hydrated]) {
+  const yard: Outside | undefined = out ? { style: out.style, sky: out.sky, widgets: outside, places } : undefined;
+  for (const room of [{ name: 'the hall', widgets: hall }, ...(yard ? [{ name: 'the yard', widgets: outside }] : []), ...hydrated]) {
     for (const t of room.widgets) {
       if (t.type === 'unknown') warnings.push(`"${room.name}" has a widget of type "${String(t.originalType)}" the game can't read: it's a crate.`);
     }
@@ -171,11 +187,12 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     name: (levelObj && typeof levelObj.name === 'string' && levelObj.name) || source.workspace.name,
     rooms: hydrated,
     hall,
-    hallStyle: resolveStyle(hallDef?.style ?? levelObj?.hallStyle, 'cabin'),
+    hallStyle,
     // Every file a change to which would change this world, including the ones that don't exist yet.
     sources: [opts.worldPath, ...paths.filter((p) => p !== opts.worldPath)],
     warnings,
     levelFound: levelText !== null,
+    ...(yard ? { outside: yard } : {}),
   };
 }
 
@@ -197,7 +214,7 @@ export async function levelStamp(source: Source, paths: string[]): Promise<strin
 }
 
 /** A string that changes when the world's definition does: what a refresh compares. */
-export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms, world.hall, world.hallStyle.key, world.hallStyle.light]);
+export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms, world.hall, world.hallStyle.key, world.hallStyle.light, world.outside ?? null]);
 
 // Kept for callers that build a widget outside a file (the hall's welcome note).
 export { normalizeWidget };

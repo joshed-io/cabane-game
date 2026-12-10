@@ -46,8 +46,10 @@ console.log(`rooms: ${rooms.join(', ')}`);
 console.log(`widgets: ${widgets.length}`);
 
 const only = process.env.ROOMS ? process.env.ROOMS.split(',') : rooms;
-for (const room of ['hall', ...rooms]) {
-  if (room !== 'hall' && !only.includes(room)) continue;
+// The yard, when the level has one, is walked like a room: `goto('outside')` stands on the path facing the house.
+const outside = await page.evaluate(() => Boolean(window.__wc.yard?.()));
+for (const room of ['hall', ...rooms, ...(outside ? ['outside'] : [])]) {
+  if (room !== 'hall' && room !== 'outside' && !only.includes(room)) continue;
   await wc('goto', room);
   await settle(1500);
   await shot(`room-${room}`);

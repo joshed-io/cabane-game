@@ -39,6 +39,7 @@ With no level, the cabin is an empty hall, and the map says why.
 | `name` | The cabin's name. Default: the workspace's. |
 | `hall` | What hangs in the hall: a list of widgets, or `{ "style", "widgets" }`. Wall widgets only. They hang in the foyer, the stretch of hall beside the player as they walk in, which grows to fit them; the welcome note follows them. Without `hall`, the hall holds only the welcome note. |
 | `rooms` | The rooms, in order along the hall. |
+| `outside` | The yard, the front door and the sky. See "Outside" below. Without it, the hall has no way out. |
 
 | Room entry | Makes |
 | --- | --- |
@@ -134,9 +135,41 @@ A style is a preset, or a preset with parts changed.
 | `rug` | Flat in the middle of the floor. One per room. | Its wool. |
 | `bench` | On a floor cell. | |
 | `bookshelf` | Against a wall face. | |
-| `window` | On a wall face. Its sky follows the player's own clock: day, dusk or night. | |
+| `window` | On a wall face. Its sky follows the player's own clock: day, dusk or night, or what `outside` pins. | |
 
 A bookshelf, a window or a bench takes a slot a widget could have had, so widgets are placed first. Decor the game doesn't know is left out, with a note.
+
+## Outside
+
+```json
+"outside": {
+  "style": { "ground": "grass", "path": "gravel", "fence": "picket", "house": "logs", "roof": "shingles", "roofColour": "#4a3326" },
+  "sky": "clock"
+}
+```
+
+With `outside`, the west end of the hall is a front door, in the hall's first row, behind the player as a walk starts. Through it is a porch three cells wide, a path to a gate, and a yard round the house with a fence at its edge. The gate is closed: the yard is as far as the world goes. Round the horizon are hills, and overhead a sky. The house is seen from outside: its walls, a gable roof along the hall with a chimney, and the porch's roof on two posts. A lantern hangs under the porch roof, and lamp posts stand along the path, so the yard isn't dark at night.
+
+A level without `outside` is the cabin as it always was: no front door, nothing drawn outside.
+
+| Field | |
+| --- | --- |
+| `style` | The yard's look. Every part is optional. |
+| `sky` | `clock` (default): day from 8 to 17, dusk either side, night the rest, by the player's own clock. Or `day`, `dusk`, `night` to pin it. A `window` inside shows the same sky. |
+
+| `style` field | Values |
+| --- | --- |
+| `ground` | `grass` (default), `gravel`, `paving`, `snow`, `sand` |
+| `path` | `gravel` (default), `flagstones`, `boards` |
+| `fence` | `picket` (default), `rails`, `hedge`, `stone`, `none`. The gate is always there. |
+| `house` | What the house is clad in outside: `logs`, `siding`, `brick`, `stone`, `plaster`. Default: what the hall's walls are (wallpaper and panels become siding). |
+| `roof` | `shingles` (default), `tiles`, `slate`, `tin` |
+| `groundColour`, `pathColour`, `fenceColour`, `houseColour`, `roofColour` | A `#rrggbb` for that part. |
+| `trim` | The porch's posts, the door's frame. |
+
+**The light follows where you stand.** Inside, the lamps and a warm light from everywhere, in a dark fog. Outside, the sun (or the moon) and the sky, in a fog the colour of the horizon. Crossing the front door fades one into the other. The sun casts no shadow yet.
+
+**Coming:** `"weather"` (rain, snow, fog, clouds) is not drawn yet; a level that sets it gets a note. Upstairs, and rooms with a door of their own onto the garden, are later stages of the house.
 
 ## The widget library
 
@@ -288,4 +321,4 @@ Nothing in a level can stop the game. A widget with an unknown type or a missing
 
 **Decor:** an entry in `DECOR` and `DECOR_MOUNT` (`schema.ts`), and a component in `src/game/decor.tsx`.
 
-**A material or preset:** its name in `src/world/style.ts`, and for a material a painter in `src/game/textures.ts`.
+**A material or preset:** its name in `src/world/style.ts`, and for a material a painter in `src/game/textures.ts`. An outside material is named in `src/world/outside.ts` and painted in the same file, `outsideTextures`.

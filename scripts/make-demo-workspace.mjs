@@ -68,6 +68,11 @@ const data = {
           ],
         },
       ],
+      // The yard: the front door at the west end of the hall opens onto a porch, a path and a gate.
+      outside: {
+        style: { ground: 'grass', path: 'gravel', fence: 'picket', roof: 'shingles' },
+        sky: 'clock',
+      },
     },
     '/game/gallery.json': {
       id: 'gallery',

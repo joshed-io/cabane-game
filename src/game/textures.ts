@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CladdingName, GroundName, OutsideStyle, PathName, RoofName } from '../world/outside';
 import type { CeilingName, FloorName, Style, WallName } from '../world/style';
 
 // Every surface in the game is painted here, in code, on a small canvas: no
@@ -60,6 +61,8 @@ export function setTextureDetail(n: number): void {
   detail = n;
   cache.forEach((t) => [t.wall, t.floor, t.ceiling].forEach((x) => x.dispose()));
   cache.clear();
+  outsideCache.forEach((t) => Object.values(t).forEach((x) => x.dispose()));
+  outsideCache.clear();
 }
 
 /** `fine` multiplies the detail for a picture seen large and close: a wall, a floor. */
@@ -364,6 +367,165 @@ export function styleTextures(style: Style): StyleTextures {
       ceiling: canvasTexture(64, 64, seed + 2, CEILING[style.ceiling](style), true, 2),
     };
     cache.set(style.key, t);
+  }
+  return t;
+}
+
+// ---- outside: the ground, the path, the house's cladding and its roof ------------
+
+/** Short grass: a green ground with blades of lighter and darker green, and a few flowers' worth of specks. */
+const grass =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    for (let k = 0; k < 40; k++) {
+      ctx.fillStyle = shade(base, (r() - 0.5) * 0.08);
+      ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 4 + Math.floor(r() * 10), 3 + Math.floor(r() * 8));
+    }
+    for (let k = 0; k < 260; k++) {
+      ctx.fillStyle = shade(base, r() < 0.5 ? 0.09 : -0.1);
+      ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1, 2 + Math.floor(r() * 2));
+    }
+    grain(ctx, r, w, h, 0.04);
+  };
+
+/** Loose stones: a speckle of lighter and darker grains. */
+const gravel =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    for (let k = 0; k < 420; k++) {
+      ctx.fillStyle = shade(base, (r() - 0.5) * 0.3);
+      ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 1 + Math.floor(r() * 2), 1 + Math.floor(r() * 2));
+    }
+    grain(ctx, r, w, h, 0.05);
+  };
+
+/** Snow, faintly blue in its hollows. */
+const snow =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    for (let k = 0; k < 30; k++) {
+      ctx.fillStyle = 'rgba(150,175,205,0.12)';
+      ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 6 + Math.floor(r() * 14), 2 + Math.floor(r() * 4));
+    }
+    grain(ctx, r, w, h, 0.025);
+  };
+
+/** Boards laid one above the other, each overlapping the one below: what a clapboard house is clad in. */
+const siding =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    const n = 9;
+    for (let y = 0; y < h; y += n) {
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = shade(base, -0.08 + (i / n) * 0.1);
+        ctx.fillRect(0, y + i, w, 1);
+      }
+      ctx.fillStyle = shade(base, -0.22);
+      ctx.fillRect(0, y + n - 1, w, 1);
+    }
+    grain(ctx, r, w, h, 0.025);
+  };
+
+/** Rows of tabs, each row set half a tab over from the last. */
+const shingles =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    ctx.fillStyle = shade(base, -0.18);
+    ctx.fillRect(0, 0, w, h);
+    const rowH = 8;
+    const tab = 10;
+    for (let row = 0, y = 0; y < h; y += rowH, row++) {
+      for (let x = row % 2 ? -tab / 2 : 0; x < w; x += tab) {
+        ctx.fillStyle = shade(base, (r() - 0.5) * 0.12);
+        ctx.fillRect(x + 1, y, tab - 1, rowH - 1);
+        ctx.fillStyle = shade(base, -0.1);
+        ctx.fillRect(x + 1, y + rowH - 2, tab - 1, 1);
+      }
+    }
+    grain(ctx, r, w, h, 0.04);
+  };
+
+/** Clay tiles: rounded rows, light on their crowns. */
+const tiles =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    const n = 8;
+    for (let x = 0; x < w; x += n) {
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = shade(base, 0.08 - Math.abs(i / (n - 1) - 0.4) * 0.3);
+        ctx.fillRect(x + i, 0, 1, h);
+      }
+    }
+    for (let y = 0; y < h; y += 10) {
+      ctx.fillStyle = shade(base, -0.22);
+      ctx.fillRect(0, y, w, 1);
+    }
+    grain(ctx, r, w, h, 0.04);
+  };
+
+/** Slate: dark rectangles, a little uneven. */
+const slate =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    ctx.fillStyle = shade(base, -0.12);
+    ctx.fillRect(0, 0, w, h);
+    for (let row = 0, y = 0; y < h; y += 8, row++) {
+      for (let x = row % 2 ? -6 : 0; x < w; x += 12) {
+        ctx.fillStyle = shade(base, (r() - 0.5) * 0.1);
+        ctx.fillRect(x + 1, y + 1, 11, 7);
+      }
+    }
+    grain(ctx, r, w, h, 0.03);
+  };
+
+/** Corrugated tin: ribs running down the slope. */
+const tin =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    for (let x = 0; x < w; x++) {
+      ctx.fillStyle = shade(base, Math.sin((x / 6) * Math.PI * 2) * 0.08);
+      ctx.fillRect(x, 0, 1, h);
+    }
+    for (let k = 0; k < 6; k++) {
+      ctx.fillStyle = 'rgba(120,70,40,0.12)';
+      ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 2, 4 + Math.floor(r() * 10));
+    }
+    grain(ctx, r, w, h, 0.03);
+  };
+
+const GROUND: Record<GroundName, (c: string) => Painter> = { grass, gravel, paving: flagstones, snow, sand: gravel };
+const PATH: Record<PathName, (c: string) => Painter> = { gravel, flagstones, boards: (c) => boards(c, true) };
+const CLAD: Record<CladdingName, (s: OutsideStyle) => Painter> = {
+  logs: (s) => logs(s.houseColour),
+  siding: (s) => siding(s.houseColour),
+  brick: (s) => brick(s.houseColour, '#b8ada0'),
+  stone: (s) => stone(s.houseColour),
+  plaster: (s) => plaster(s.houseColour, shade(s.houseColour, -0.25)),
+};
+const ROOF: Record<RoofName, (c: string) => Painter> = { shingles, tiles, slate, tin };
+
+export type OutsideTextures = { ground: THREE.Texture; path: THREE.Texture; porch: THREE.Texture; walls: THREE.Texture; roof: THREE.Texture };
+const outsideCache = new Map<string, OutsideTextures>();
+
+/** The yard's surfaces, painted once per look. Each covers one cell (2 m) and repeats. */
+export function outsideTextures(s: OutsideStyle): OutsideTextures {
+  let t = outsideCache.get(s.key);
+  if (!t) {
+    const seed = hash(s.key);
+    t = {
+      ground: canvasTexture(64, 64, seed, GROUND[s.ground](s.groundColour), true, 2),
+      path: canvasTexture(64, 64, seed + 1, PATH[s.path](s.pathColour), true, 2),
+      porch: canvasTexture(64, 64, seed + 2, boards('#8a6a48', true), true, 2),
+      walls: canvasTexture(WALL_W, WALL_PX, seed + 3, CLAD[s.house](s), true, 2),
+      roof: canvasTexture(64, 64, seed + 4, ROOF[s.roof](s.roofColour), true, 2),
+    };
+    outsideCache.set(s.key, t);
   }
   return t;
 }

@@ -213,7 +213,16 @@
             }
           ]
         }
-      ]
+      ],
+      "outside": {
+        "style": {
+          "ground": "grass",
+          "path": "gravel",
+          "fence": "picket",
+          "roof": "shingles"
+        },
+        "sky": "clock"
+      }
     },
     "/game/gallery.json": {
       "id": "gallery",

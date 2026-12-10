@@ -45,16 +45,18 @@ export function buildSurfaces(layout: Layout): Surface[] {
     return s;
   };
   const styleOf = (z: number): Style => layout.styles[Math.max(0, z)]!;
+  // Outside has no ceiling: nothing inside ever puts up a wall against it. The yard is drawn in house.ts.
+  const outside = layout.yard?.ground;
   const heightAt = (cx: number, cz: number): number => {
     if (cx < 0 || cz < 0 || cx >= cols || cz >= rows) return 0;
     const i = cz * cols + cx;
-    return !floor[i] ? 0 : door[i] ? DOOR_H : WALL_H;
+    return outside?.[i] ? Infinity : !floor[i] ? 0 : door[i] ? DOOR_H : WALL_H;
   };
 
   for (let cz = 0; cz < rows; cz++) {
     for (let cx = 0; cx < cols; cx++) {
       const i = cz * cols + cx;
-      if (!floor[i]) continue;
+      if (!floor[i] || outside?.[i]) continue;
       const style = styleOf(zone[i]!);
       const h = heightAt(cx, cz);
       const x0 = cx * CELL;

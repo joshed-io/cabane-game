@@ -15,6 +15,8 @@ import { saveState, type SavedState } from './api';
 // the page is hidden or the game is left. Never per frame.
 
 export const SAVE_MS = 12_000;
+/** What a saved place calls the yard, as it calls the hall `hall`. */
+export const OUTSIDE = 'outside';
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
@@ -23,8 +25,8 @@ export function whereNow(world: World, pixels: PixelMode | undefined): SavedStat
   // Reset between games: there's nobody standing anywhere.
   if (player.x === 0 && player.z === 0) return null;
   const { zone } = game.get();
-  // Rooms are laid out in the level's order: zone n is the level's nth room.
-  const room = zone === 0 ? { id: 'hall', name: 'the hall' } : world.rooms[zone - 1];
+  // Rooms are laid out in the level's order: zone n is the level's nth room, and the yard comes after the last.
+  const room = zone === 0 ? { id: 'hall', name: 'the hall' } : world.outside && zone === world.rooms.length + 1 ? { id: OUTSIDE, name: 'outside' } : world.rooms[zone - 1];
   if (!room) return null;
   return {
     v: 1,
@@ -45,13 +47,15 @@ export function whereNow(world: World, pixels: PixelMode | undefined): SavedStat
 export function startFrom(saved: SavedState | null): StartAt | undefined {
   if (!saved) return undefined;
   return (layout) => {
-    const plan = saved.room === 'hall' ? null : layout.plans.find((p) => p.room.id === saved.room);
-    const zone = saved.room === 'hall' ? 0 : (plan?.zone ?? -1);
+    // The yard, when the level still has one; a room of that name only when it hasn't.
+    const yard = saved.room === OUTSIDE ? layout.yard : undefined;
+    const plan = saved.room === 'hall' || yard ? null : layout.plans.find((p) => p.room.id === saved.room);
+    const zone = saved.room === 'hall' ? 0 : yard ? yard.zone : (plan?.zone ?? -1);
     if (zone < 0) return null;
     if (zoneAt(layout, saved.x, saved.z) === zone && !blocked(layout, saved.x, saved.z)) {
       return { x: saved.x, z: saved.z, yaw: saved.yaw, pitch: saved.pitch };
     }
-    return plan ? { ...plan.entry, pitch: 0 } : null;
+    return plan ? { ...plan.entry, pitch: 0 } : yard ? { ...yard.entry, pitch: 0 } : null;
   };
 }
 

@@ -12,7 +12,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpCall, OpResult, Source } from '../src/source/types';
-import { CELL, ascii, buildLayout, wallOf } from '../src/world/layout';
+import { CELL, ascii, buildLayout, isYard, wallOf } from '../src/world/layout';
 import { loadWorld } from '../src/world/load';
 import { attentionOf, normalizeWidget } from '../src/world/schema';
 
@@ -81,7 +81,7 @@ console.log(`${world.name}: ${world.rooms.length} ${world.rooms.length === 1 ? '
 console.log(ascii(layout));
 const describe = (zone: number) => {
   for (const p of layout.placements.filter((x) => x.zone === zone)) {
-    const where = p.mount === 'floor' ? 'floor' : p.mount === 'table' ? 'on a table' : zone === 0 ? 'wall' : `${wallOf(layout, p)} wall`;
+    const where = isYard(layout, zone) ? `${layout.yard!.placed[p.widget.id] ?? 'yard'}, ${p.mount === 'wall' ? (layout.yard!.stands.some((s) => s.key === p.widget.id) ? 'on a stand' : 'on the house') : p.mount === 'table' ? 'on a garden table' : 'on the grass'}` : p.mount === 'floor' ? 'floor' : p.mount === 'table' ? 'on a table' : zone === 0 ? 'wall' : `${wallOf(layout, p)} wall`;
     const wide = p.span === 2 ? ', two faces wide' : '';
     const crate = p.widget.type === 'unknown' ? `  <- a crate: the game can't read this "${String(p.widget.originalType)}"` : '';
     const flag = attentionOf(p.widget);
@@ -97,6 +97,13 @@ for (const plan of layout.plans) {
   const s = plan.room.style;
   console.log(`\n${plan.room.name}  [${plan.room.kind}, ${m(plan.w)} x ${m(plan.d)}, ${s.wall} walls, ${s.floor} floor, ${s.light} light]`);
   describe(plan.zone);
+}
+if (layout.yard) {
+  const y = layout.yard;
+  const o = y.style;
+  console.log(`\nOutside  [${m(layout.cols)} x ${m(layout.rows)} with the house, ${o.ground}, ${o.path} path, ${o.fence === 'none' ? 'no' : o.fence} fence, ${o.house} house, ${o.roof} roof, sky: ${y.sky}]`);
+  console.log('  The front door is at the west end of the hall; the path runs from the porch (_) to the gate (=).');
+  describe(y.zone);
 }
 const notes = [...world.warnings.filter((w) => !w.startsWith('The level points at') || root), ...layout.notes];
 const walls = layout.placements.filter((p) => p.mount === 'wall').length;

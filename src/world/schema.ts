@@ -11,6 +11,7 @@
 
 import { CRATE, RETIRED, defOf } from '../widgets/registry';
 import { PLACES, isObj, oneOf, place, str, hex, type Mount, type Obj, type Place, type Widget } from '../widgets/kit';
+import type { Outside } from './outside';
 import { resolveStyle, styleNameFor, type Style, type StyleName } from './style';
 
 export const WORLD_VERSION = 2;
@@ -111,6 +112,8 @@ export type World = {
   warnings: string[];
   /** False when there was no level file to read: the cabin is an empty hall. */
   levelFound: boolean;
+  /** The yard, the front door and the sky. Without it, there is no way out of the hall. */
+  outside?: Outside;
 };
 
 

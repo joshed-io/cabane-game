@@ -86,10 +86,10 @@ workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layo
 
 - **`src/widgets/`** is the widget library: one folder per type, holding its fields (`fields.ts`), its look in the room (`look.tsx`), its panel (`panel.tsx`) and an example. The game finds the folders by itself (`registry.ts`), so adding a widget is adding a folder: [docs/adding-a-widget.md](docs/adding-a-widget.md).
 - **`src/world/schema.ts`** is the level format: rooms, their kinds, decor, and what every widget shares. A widget of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
-- **`src/world/style.ts`** is how a room looks: presets, materials, colours and light, as data.
+- **`src/world/style.ts`** is how a room looks: presets, materials, colours and light, as data. **`src/world/outside.ts`** is the same for the yard: its ground, path, fence, the house's cladding and roof, and the sky.
 - **`src/world/load.ts`** reads a level, and the room files it names, into a `World`, and takes the stamp of those files that a running game watches.
-- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions and the map are read off that one grid. Each room's walls, floor and corners are slots; a room's kind sets its shape and the order slots are handed out in, a widget's `place` and `size` are honoured where they can be, and a room grows until they are.
-- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every surface is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`parts.tsx`, each widget's `look.tsx`, `decor.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
+- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions and the map are read off that one grid. Each room's walls, floor and corners are slots; a room's kind sets its shape and the order slots are handed out in, a widget's `place` and `size` are honoured where they can be, and a room grows until they are. A level with `outside` gets a yard: the grid grows a ring of outside cells round the house, with a front door at the west end of the hall, a porch, a path and a gate.
+- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every surface is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`parts.tsx`, each widget's `look.tsx`, `decor.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow. Outside, `house.ts` builds the yard, the house's outer walls, its roof and the fence as one mesh per material (`mesher.ts`), `outside.tsx` draws them with the sky, the hills and the sun, and `sky.ts` is the sky by phase, shared with a window's. The light follows the player: lamps and a dark fog inside, the sun and a fog the colour of the horizon outside, faded into each other across the front door.
 - **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server, as one of the person's games) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
 - **`src/account/`** is the start screen's account half (signing in, the list of games, their settings), the calls behind it, the password's browser-side hash, and `resume.ts`, which saves where a game was left and puts the player back there.
 - **`server/api.mjs`** is the server: accounts and games, and the door to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. For a game, it forwards every read and only two writes (`files.edit`, `files.write`, which is how an activity or a ticked todo saves its results) to the game's workspace, with the game's token. It keeps no workspace content and logs no header. `server/crypto.mjs` hashes and seals; `server/store.mjs` is the SQL, over D1 or SQLite (`server/sqlite.mjs`). All of it is written against web standards (`Request`, `Response`, `fetch`, Web Crypto) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
@@ -105,6 +105,10 @@ A running game watches its level files: every 15 seconds it asks for their hashe
 ## The hall
 
 The hall belongs to no room. It starts with a foyer, a stretch with no doors where the hall's own widgets hang beside the player as they walk in: whatever the level lists (a board of what not to miss, a mailbox), then a welcome note. Beside each door hangs a lantern, lit when something in that room needs attention: the level flagged a widget (`"attention"`), or a mailbox has mail, or a board has an urgent pin. A marker turns above each such widget. Standing in the hall shows where to go.
+
+## Outside
+
+When the level has `outside`, the hall's west end is a front door. Through it: a porch, a path to a closed gate, a fenced yard with grass, hills round the horizon, and a sky by the player's own clock (or pinned by the level), with the house seen from outside under its roof. A walk still starts in the hall, with the front door behind. Without `outside` there is no door and nothing outside: the cabin as it always was.
 
 ## Checks
 
@@ -130,3 +134,4 @@ node scripts/reload-check.mjs                # after pnpm build
 - Agents in the rooms, at work.
 - Answering an exchange from the mailbox: Cabane has no operation for it, so the mailbox links out.
 - Touch controls.
+- The rest of the house: weather, upstairs, and rooms with a door onto the garden.

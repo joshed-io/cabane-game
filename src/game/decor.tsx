@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import type { Prop } from '../world/layout';
 import type { DecorType } from '../world/schema';
 import type { Style } from '../world/style';
+import { paintWindowSky, type Phase } from './sky';
 import { drawnTexture, grain, hash, rng, shade } from './textures';
 import { Box, Face, useTexture } from './parts';
 
@@ -9,7 +10,7 @@ import { Box, Face, useTexture } from './parts';
 // boxes and painted faces, and never something to use. A piece's front faces
 // +z; one against a wall has its origin on the wall, at the floor.
 
-type Props = { p: Prop; style: Style; glow: boolean };
+type Props = { p: Prop; style: Style; glow: boolean; phase: Phase };
 
 const GREENS = ['#3f7d4d', '#4f9160', '#2f6a3f', '#5fa06a'];
 
@@ -137,43 +138,9 @@ function Bookshelf({ p, style }: Props) {
   );
 }
 
-/** A window onto the weather outside, which follows the clock of whoever is playing: day, dusk or night. */
-function Window({ p, style, glow }: Props) {
-  const hour = new Date().getHours();
-  const sky = hour >= 8 && hour < 17 ? 'day' : (hour >= 6 && hour < 8) || (hour >= 17 && hour < 20) ? 'dusk' : 'night';
-  const tex = useTexture(
-    () =>
-      drawnTexture(64, 80, `window:${p.key}:${sky}`, (ctx, r, w, h) => {
-        const bands = sky === 'day' ? ['#6fb1e8', '#9ccbf0', '#cfe6f6'] : sky === 'dusk' ? ['#3b4a7a', '#c96f5a', '#f2b06a'] : ['#0c1226', '#141d3a', '#1d2a4d'];
-        const g = ctx.createLinearGradient(0, 0, 0, h);
-        bands.forEach((c, i) => g.addColorStop(i / (bands.length - 1), c));
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-        if (sky === 'night') {
-          ctx.fillStyle = '#f4f0dc';
-          for (let k = 0; k < 26; k++) ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h * 0.8), 1, 1);
-          ctx.beginPath();
-          ctx.arc(w * 0.72, h * 0.24, 6, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = sky === 'day' ? 'rgba(255,255,255,0.85)' : 'rgba(255,214,170,0.7)';
-          for (let k = 0; k < 3; k++) {
-            const cx = 10 + r() * (w - 20);
-            const cy = 12 + r() * h * 0.4;
-            ctx.fillRect(cx - 9, cy, 18, 4);
-            ctx.fillRect(cx - 5, cy - 3, 12, 4);
-          }
-        }
-        // The line of the hills.
-        ctx.fillStyle = sky === 'night' ? '#070a14' : sky === 'dusk' ? '#2a2233' : '#4d7a55';
-        ctx.beginPath();
-        ctx.moveTo(0, h);
-        for (let x = 0; x <= w; x += 8) ctx.lineTo(x, h - 12 - Math.sin(x * 0.09 + r()) * 5 - r() * 3);
-        ctx.lineTo(w, h);
-        ctx.fill();
-      }),
-    [p.key, sky],
-  );
+/** A window onto the sky outside: the player's own clock (day, dusk or night), or what the level's `outside` pins. */
+function Window({ p, style, glow, phase: sky }: Props) {
+  const tex = useTexture(() => drawnTexture(64, 80, `window:${p.key}:${sky}`, (ctx, r, w, h) => paintWindowSky(ctx, r, w, h, sky)), [p.key, sky]);
   const W = 1.1;
   const H = 1.4;
   const y = 1.7;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CELL, type Layout } from '../world/layout';
+import { CELL, GROUND, isYard, type Layout } from '../world/layout';
 import { Panel } from '../ui/panels';
 import { attentionOf, specOf } from '../world/schema';
 import { useGameContext } from './context';
@@ -11,6 +11,7 @@ import { game, player, useGame } from './store';
 
 export function zoneName(layout: Layout, zone: number): string {
   if (zone === 0) return 'Hall';
+  if (isYard(layout, zone)) return 'Outside';
   return layout.plans[zone - 1]?.room.name ?? '';
 }
 
@@ -148,10 +149,19 @@ export function MapOverlay() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#15100c';
       ctx.fillRect(0, 0, c.width, c.height);
+      const yard = layout.yard;
       for (let cz = 0; cz < layout.rows; cz++) {
         for (let cx = 0; cx < layout.cols; cx++) {
           const i = cz * layout.cols + cx;
           if (!layout.floor[i]) continue;
+          const g = yard?.ground[i] ?? 0;
+          if (g) {
+            // The yard in its ground's colour; the path and the porch in theirs.
+            ctx.fillStyle = g === GROUND.path ? yard!.style.pathColour : g === GROUND.porch ? '#8a6a48' : yard!.style.groundColour;
+            ctx.globalAlpha = g === GROUND.grass ? 0.4 : 0.75;
+            ctx.fillRect(cx * S, cz * S, S, S);
+            continue;
+          }
           const z = layout.zone[i]!;
           ctx.fillStyle = layout.styles[z]!.accent;
           ctx.globalAlpha = layout.door[i] ? 0.55 : z === 0 ? 0.45 : 0.9;
@@ -159,6 +169,22 @@ export function MapOverlay() {
         }
       }
       ctx.globalAlpha = 1;
+      if (yard) {
+        // The house's outline, and the fence round the edge with a gap at the gate.
+        const h = yard.house;
+        ctx.strokeStyle = 'rgba(255,246,223,0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(h.x0 * S + 1, h.z0 * S + 1, (h.x1 - h.x0) * S - 2, (h.z1 - h.z0) * S - 2);
+        ctx.strokeStyle = yard.style.fence === 'none' ? 'rgba(255,246,223,0.2)' : '#d9cfb6';
+        ctx.beginPath();
+        ctx.moveTo(1, yard.gate.cz * S);
+        ctx.lineTo(1, 1);
+        ctx.lineTo(layout.cols * S - 1, 1);
+        ctx.lineTo(layout.cols * S - 1, layout.rows * S - 1);
+        ctx.lineTo(1, layout.rows * S - 1);
+        ctx.lineTo(1, (yard.gate.cz + 1) * S);
+        ctx.stroke();
+      }
       // Widgets: a light dot each, and a ring around each that needs attention.
       ctx.fillStyle = '#fff6df';
       for (const p of layout.placements) ctx.fillRect((p.x / CELL) * S - 1.5, (p.z / CELL) * S - 1.5, 3, 3);
@@ -212,7 +238,8 @@ export function MapOverlay() {
     const cz = Math.floor(((e.clientY - rect.top) / rect.height) * layout.rows);
     const z = cx >= 0 && cz >= 0 && cx < layout.cols && cz < layout.rows ? layout.zone[cz * layout.cols + cx]! : -1;
     if (z < 0) return;
-    const to = z === 0 ? layout.spawn : layout.plans[z - 1]!.entry;
+    const to = z === 0 ? layout.spawn : isYard(layout, z) ? layout.yard!.entry : layout.plans[z - 1]?.entry;
+    if (!to) return;
     Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
     game.set({ mapOpen: false });
   };

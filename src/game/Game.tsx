@@ -27,6 +27,7 @@ function welcome(world: World): Widget {
     world.rooms.length ? `${world.rooms.length} ${world.rooms.length === 1 ? 'room' : 'rooms'} off this hall:\n\n${rooms}` : world.levelFound ? 'The level writes no rooms yet.' : 'There is no level file yet, so there are no rooms. Write one, and the cabin appears around you within a few seconds.',
     'Everything here is drawn from a level kept in the workspace: a room is here because the level wrote it, and holds what the level put in it. The game itself knows no room by name.',
     'A lit lantern beside a door means something in that room needs you; the map lists each one.',
+    ...(world.outside ? ['The front door is behind you, at this end of the hall: the yard is outside.'] : []),
     '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse. **E** uses what you are looking at and closes it again, **M** opens the map.',
   ].join('\n\n');
   return normalizeWidget({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
@@ -90,7 +91,7 @@ function installDebug(layout: Layout): () => void {
     props: () => layout.props.map((p) => p.key),
     state: () => ({ ...game.get(), target: game.get().target?.id ?? null, open: game.get().open?.id ?? null, player: { ...player } }),
     goto(roomId: string): boolean {
-      const to = roomId === 'hall' ? layout.spawn : layout.plans.find((p) => p.room.id === roomId)?.entry;
+      const to = roomId === 'hall' ? layout.spawn : roomId === 'outside' && layout.yard ? layout.yard.entry : layout.plans.find((p) => p.room.id === roomId)?.entry;
       if (to) Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
       return Boolean(to);
     },
@@ -104,6 +105,12 @@ function installDebug(layout: Layout): () => void {
       if (p) game.set({ open: p.widget });
       return Boolean(p);
     },
+    /** Stand anywhere, facing anywhere: yaw 0 looks north, -π/2 east. */
+    stand(x: number, z: number, yaw = player.yaw, pitch = 0): void {
+      Object.assign(player, { x, z, yaw, pitch });
+    },
+    /** Where the yard's front door, gate and entry are, when there is a yard. */
+    yard: () => (layout.yard ? { door: layout.yard.door, gate: layout.yard.gate, entry: layout.yard.entry, cols: layout.cols, rows: layout.rows } : null),
     close: () => game.set({ open: null, mapOpen: false }),
     map: () => game.set({ mapOpen: true }),
   };
