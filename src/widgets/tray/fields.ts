@@ -33,7 +33,7 @@ export default defineWidget<TrayBody>({
   verb: 'Go through',
   top: 0.14,
   about:
-    'A tray of papers waiting for a decision. Each is marked in the panel, `yes`, `no` or `later` by default, and with `results` each mark is a line in that file. A paper marked anything but `later` leaves the pile at once; the attention marker follows when the cabin next loads. The pile follows the count, and a tray with papers in it needs attention by itself.',
+    'A tray of papers waiting for a decision. Each is marked in the panel, `yes`, `no` or `later` by default, and with `results` each mark is a line in that file. A paper marked anything but `later` leaves the pile, and the count the attention marker goes by, at once. The pile follows the count, and a tray with papers in it needs attention by itself.',
   fields: {
     title: 'Its name, on the panel.',
     items: '`[{ title, detail, file, id }]`. `title` is needed; `detail` is Markdown; `file` a workspace path to read with it; `id` names it in the results, default its title.',
@@ -61,8 +61,8 @@ export default defineWidget<TrayBody>({
     const marks = Array.isArray(o.marks) ? o.marks.flatMap((m) => (str(m) ? [str(m)!.trim()] : [])) : [];
     return { title: str(o.title), items, marks: marks.length ? marks : MARKS, results: str(o.results) };
   },
-  attention: (w) => {
-    const n = waitingOf(w).length;
+  attention: (w, mine) => {
+    const n = waitingAfter(w, mine ?? []).length;
     return n ? `${n} to decide` : null;
   },
   hydrate: {

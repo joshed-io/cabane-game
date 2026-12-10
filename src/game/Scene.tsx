@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
 import { CELL, PORCH_H, WALL_H, cellCentre, type Layout } from '../world/layout';
+import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf } from '../world/schema';
 import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
@@ -183,6 +184,8 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
  */
 export function Scene({ layout, source, depth = false }: { layout: Layout; source: Source; depth?: boolean }) {
   const { phase, now } = usePhase(layout.yard?.sky);
+  // What was done in this visit puts a lantern out at once, not when the cabin next loads.
+  const rowsOf = useVisitRowsOf(source);
   return (
     <>
       {layout.yard ? (
@@ -202,7 +205,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       <Lamps layout={layout} depth={depth} phase={phase} />
       <Surfaces layout={layout} />
       {layout.plans.map((plan) => (
-        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} lit={plan.room.widgets.some((w) => attentionOf(w) !== null)} glow={depth} />
+        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} lit={plan.room.widgets.some((w) => attentionOf(w, rowsOf(w)) !== null)} glow={depth} />
       ))}
       {layout.placements.map((p) => (
         <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />

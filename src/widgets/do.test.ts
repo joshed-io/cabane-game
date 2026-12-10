@@ -85,6 +85,16 @@ describe('choice', () => {
     expect(pickOf(w as never, (w as unknown as { rows: ResultRow[] }).rows)).toEqual({ option: 'Market', date: '2026-12-10T09:00:00Z' });
   });
 
+  it('stops asking for attention once this visit has picked, before the file is read again', async () => {
+    const source = withLevel([{ type: 'choice', id: 'sunday', question: 'Where on Sunday?', options: ['Lake', 'Market'], results: '/results/c.csv' }]);
+    const w = (await loadWorld(source)).rooms[0]!.widgets[0]!;
+    expect(attentionOf(w)).toBe('Not answered yet');
+    expect(attentionOf(w, [])).toBe('Not answered yet');
+    // A pick for an older wording of the question doesn't answer this one.
+    expect(attentionOf(w, [row('2026-12-10T08:00:00Z', 'Where on Saturday?', 'Lake', 'r/sunday')])).toBe('Not answered yet');
+    expect(attentionOf(w, [row('2026-12-10T08:00:00Z', 'Where on Sunday?', 'Lake', 'r/sunday')])).toBeNull();
+  });
+
   it('never asks for attention without a results file, which could never be answered', () => {
     expect(attentionOf(normalizeWidget({ type: 'choice', question: 'Q', options: ['a', 'b'] }, 'r', 0))).toBeNull();
   });

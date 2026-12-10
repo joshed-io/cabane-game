@@ -1,4 +1,4 @@
-import { defineWidget, resultsCall, resultsOf, str, type ResultRow } from '../kit';
+import { defineWidget, mergeRows, resultsCall, resultsOf, str, type ResultRow } from '../kit';
 
 export type ChoiceBody = {
   question: string;
@@ -45,7 +45,7 @@ export default defineWidget<ChoiceBody>({
     if (options.length < 2) return refuse('A choice needs at least two `options`.');
     return { question, options: options.slice(0, 5), detail: str(o.detail), results: str(o.results) };
   },
-  attention: (w) => (w.results && !pickOf(w, w.rows ?? []) ? 'Not answered yet' : null),
+  attention: (w, mine) => (w.results && !pickOf(w, mergeRows(w.rows ?? [], mine ?? [])) ? 'Not answered yet' : null),
   hydrate: {
     calls: (w) => (w.results ? [resultsCall(w.results)] : []),
     apply: (w, [r]) => [{ ...w, rows: w.results ? resultsOf(r, w.id) : [] }],

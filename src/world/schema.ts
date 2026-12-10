@@ -10,7 +10,7 @@
 // docs/world-format.md is the written version of this file.
 
 import { CRATE, RETIRED, defOf } from '../widgets/registry';
-import { PLACES, isObj, oneOf, place, str, hex, type Mount, type Obj, type Place, type Widget } from '../widgets/kit';
+import { PLACES, isObj, oneOf, place, str, hex, type Mount, type Obj, type Place, type ResultRow, type Widget } from '../widgets/kit';
 import type { Outside } from './outside';
 import { resolveStyle, styleNameFor, type Style, type StyleName } from './style';
 
@@ -61,10 +61,13 @@ export function spanOf(w: Widget): 1 | 2 {
   return spec.span;
 }
 
-/** Why a widget needs looking at, when it does: what the level said, or what the widget says of itself. Null when it doesn't. */
-export function attentionOf(w: Widget): string | true | null {
+/**
+ * Why a widget needs looking at, when it does: what the level said, or what the
+ * widget says of itself, counting `mine`, what it wrote in this visit. Null when it doesn't.
+ */
+export function attentionOf(w: Widget, mine?: ResultRow[]): string | true | null {
   if (w.attention) return w.attention;
-  const own = defOf(w.type)?.attention?.(w as never);
+  const own = defOf(w.type)?.attention?.(w as never, mine);
   return own || null;
 }
 

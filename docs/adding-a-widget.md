@@ -55,7 +55,7 @@ export default defineWidget<ClockBody>({
 | `fields` | Every field a level can write, and what it does. The widget library shows this table beside the widget. |
 | `example` | A working example, exactly as a level would write it. The widget library hangs exactly this, and a test reads it. See "Examples" below. |
 | `read(o, refuse)` | Reads the type's own fields from what the level wrote. Return `null` when something it needs is missing, and the widget becomes a crate; return `refuse('why')` to tell the level's author why. Never throw. |
-| `attention(w)` | Optional. When the widget needs looking at by itself, why, in a few words; otherwise `null`. A mailbox with mail and a board with an urgent pin do this. |
+| `attention(w, mine)` | Optional. When the widget needs looking at by itself, why, in a few words; otherwise `null`. A mailbox with mail and a board with an urgent pin do this. `mine` is what the widget wrote to `results` in this visit, which `w` doesn't hold until the cabin loads again; it may be missing. A widget whose attention follows its results counts it (`mergeRows(w.rows ?? [], mine ?? [])`), so the marker, the lantern and the map go out as soon as it's done: `choice`, `answerphone` and `tray` do. |
 | `hydrate` | Optional. What it reads from the workspace when the world loads: see below. |
 
 The game reads the fields every widget has, so `read` never does: `id`, `label`, `place`, `size` and `attention`. `read` may return a `label` as a default (a sign's is its text); what the level wrote wins.

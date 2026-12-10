@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cabaneLink, useGameContext } from '../game/context';
 import { imageBlob } from '../game/images';
 import { appendLine, listMessages, readText, type Message } from '../source/api';
 import type { Source } from '../source/types';
-import { RESULTS_HEADER, parseResults, resultLine, type ResultRow } from '../widgets/kit';
+import { RESULTS_HEADER, mergeRows, parseResults, resultLine, type ResultRow } from '../widgets/kit';
 import type { Widget } from '../world/schema';
 import { Markdown } from './Markdown';
 import { useAsync, type Async } from './useAsync';
@@ -14,7 +14,7 @@ import { useAsync, type Async } from './useAsync';
 /** What a widget's panel is given. */
 export type PanelProps<B extends object = Record<string, unknown>> = { widget: Widget<B> };
 
-export { Markdown, cabaneLink, useAsync, useGameContext };
+export { Markdown, cabaneLink, mergeRows, useAsync, useGameContext };
 export type { ResultRow };
 
 /** What a fetch shows while it's under way, if it failed, or if it found nothing. */
@@ -106,16 +106,20 @@ export function WorkspaceImage({ path, alt }: { path: string; alt: string }) {
 const visit = new Map<string, ResultRow[]>();
 const watchers = new Set<() => void>();
 const visitKey = (source: { workspace: { id: string } }, widget: { id: string; results?: string }) => `${source.workspace.id}|${widget.results ?? ''}|${widget.id}`;
-const sameRow = (a: ResultRow, b: ResultRow) => a.date === b.date && a.item === b.item && a.result === b.result;
-
-/** What was read from the file, with what this visit wrote that it doesn't hold yet, oldest first. */
-export const mergeRows = (read: ResultRow[], mine: ResultRow[]): ResultRow[] =>
-  [...read, ...mine.filter((m) => !read.some((r) => sameRow(r, m)))].sort((a, b) => a.date.localeCompare(b.date));
+const NONE: ResultRow[] = [];
+/** Goes up with every row written, so something reading many widgets' rows knows to look again. */
+let written = 0;
 
 function remember(key: string, row: ResultRow) {
   visit.set(key, [...(visit.get(key) ?? []), row]);
+  written++;
   for (const w of watchers) w();
 }
+
+const watch = (update: () => void) => {
+  watchers.add(update);
+  return () => void watchers.delete(update);
+};
 
 /** The rows a widget wrote in this visit. A look uses it to show a tick at once. */
 export function useVisitRows(widget: { id: string; results?: string }, source: { workspace: { id: string } }): ResultRow[] {
@@ -128,6 +132,15 @@ export function useVisitRows(widget: { id: string; results?: string }, source: {
     return () => void watchers.delete(update);
   }, [key]);
   return rows;
+}
+
+/**
+ * This visit's rows for any widget, for what goes over many of them (the door
+ * lanterns, the map): the component redraws whenever a row is written anywhere.
+ */
+export function useVisitRowsOf(source: { workspace: { id: string } }): (widget: { id: string; results?: string }) => ResultRow[] {
+  const at = useSyncExternalStore(watch, () => written);
+  return useCallback((widget) => visit.get(visitKey(source, widget)) ?? NONE, [source, at]);
 }
 
 /** Writes one line at once, outside a panel: a timer that runs out while its panel is closed. */

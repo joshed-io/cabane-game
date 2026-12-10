@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpResult } from '../../source/types';
-import { normalizeWidget } from '../../world/schema';
+import { attentionOf, normalizeWidget } from '../../world/schema';
 import { defOf } from '../registry';
 import { heardThisVisit } from './fields';
 import { waitingAfter } from '../tray/fields';
@@ -48,6 +48,15 @@ describe('answerphone', () => {
     expect(heardThisVisit(out, []).count).toBe(2);
   });
 
+  it('stops asking for attention once this visit has heard every new conversation', () => {
+    const [out] = def.hydrate!.apply(w(), [last('2026-12-10T10:00:00Z'), last('2026-12-10T10:00:00Z'), ok({ messages: [] }), csv()], ctx) as any[];
+    const row = (item: string) => ({ date: '2026-12-10T12:00:00Z', widget: out.id, item, result: 'heard' });
+    expect(attentionOf(out)).toBe('2 new');
+    expect(attentionOf(out, [])).toBe('2 new');
+    expect(attentionOf(out, [row('a')])).toBe('1 new');
+    expect(attentionOf(out, [row('a'), row('b')])).toBeNull();
+  });
+
   it('becomes a crate with no conversations', () => {
     expect(normalizeWidget({ type: 'answerphone', conversations: [] }, 'r', 0).type).toBe('unknown');
   });
@@ -71,6 +80,15 @@ describe('tray', () => {
     expect(waitingAfter(out, [row('One', 'yes'), row('two', 'later')]).map((p) => p.id)).toEqual(['two', 'Three']);
     // The newest mark wins: no, then later, leaves it waiting.
     expect(waitingAfter(out, [row('Three', 'no', '2026-12-10T12:00:00Z'), row('Three', 'later', '2026-12-10T12:05:00Z')]).map((p) => p.id)).toEqual(['One', 'two', 'Three']);
+  });
+
+  it('stops asking for attention once this visit has marked every paper', () => {
+    const [out] = def.hydrate!.apply(w, [csv('2026-12-01,x,One,yes')], ctx) as any[];
+    const row = (item: string, result: string) => ({ date: '2026-12-10T12:00:00Z', widget: out.id, item, result });
+    expect(attentionOf(out)).toBe('2 to decide');
+    expect(attentionOf(out, [])).toBe('2 to decide');
+    expect(attentionOf(out, [row('two', 'no'), row('Three', 'later')])).toBe('1 to decide');
+    expect(attentionOf(out, [row('two', 'no'), row('Three', 'yes')])).toBeNull();
   });
 
   it('marks yes, no and later by default', () => {

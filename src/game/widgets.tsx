@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { CRATE, folderOf } from '../widgets/registry';
+import { useVisitRows } from '../ui/kit';
 import { attentionOf, specOf } from '../world/schema';
 import type { Style } from '../world/style';
 import { Box, Face, Marker, useTexture, type LookProps } from './parts';
@@ -18,7 +19,7 @@ export const ATTENTION = '#ff8a5c';
 export function WidgetView(props: LookProps) {
   const { p } = props;
   const View = LOOK.get(p.widget.type) ?? LOOK.get(CRATE)!;
-  const flagged = attentionOf(p.widget) !== null;
+  const flagged = attentionOf(p.widget, useVisitRows(p.widget, props.source)) !== null;
   return (
     <>
       <View {...props} />

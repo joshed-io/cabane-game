@@ -60,7 +60,7 @@ export default defineWidget<AnswerphoneBody>({
   verb: 'Listen to',
   top: 0.16,
   about:
-    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. What is played here stops counting at once; new messages, and the attention marker, follow when the cabin next loads, up to two minutes later.',
+    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. What is played here stops counting at once, on the machine and for the attention marker; new messages follow when the cabin next loads, up to two minutes later.',
   fields: {
     title: 'Its name, on the panel.',
     conversations: '`[{ id, title }]`: conversation ids, each with the name it goes by here. Plain ids work too.',
@@ -90,7 +90,10 @@ export default defineWidget<AnswerphoneBody>({
     if (!conversations.length) return refuse('An answerphone needs `conversations`: a list of conversation ids.');
     return { title: str(o.title), conversations, since: date(o.since), me: str(o.me), results: str(o.results) };
   },
-  attention: (w) => (w.count ? `${w.count} new` : null),
+  attention: (w, mine) => {
+    const n = mine?.length ? heardThisVisit(w, mine).count : w.count;
+    return n ? `${n} new` : null;
+  },
   hydrate: {
     calls: (w) => [
       ...w.conversations.map((c) => ({ op: 'conversations.listMessages', args: { id: c.id, limit: 1, order: 'desc', maxBytes: 4096 } })),

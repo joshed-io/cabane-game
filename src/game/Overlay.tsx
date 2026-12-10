@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CELL, GROUND, isYard, type Layout } from '../world/layout';
 import { Panel } from '../ui/panels';
+import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf, specOf } from '../world/schema';
 import { useGameContext } from './context';
 import { poseFacing } from './Player';
@@ -116,7 +117,8 @@ export function Modal() {
 
 /** The floor plan from above, and what needs attention. Click a room to go to its door, or a flagged widget to stand in front of it. */
 export function MapOverlay() {
-  const { layout, world } = useGameContext();
+  const { layout, world, source } = useGameContext();
+  const rowsOf = useVisitRowsOf(source);
   const open = useGame((s) => s.mapOpen);
   const canvas = useRef<HTMLCanvasElement>(null);
   const S = Math.max(8, Math.min(44, Math.floor(Math.min(1000 / layout.cols, 560 / layout.rows))));
@@ -125,10 +127,10 @@ export function MapOverlay() {
   const flagged = useMemo(
     () =>
       layout.placements.flatMap((p) => {
-        const why = attentionOf(p.widget);
+        const why = attentionOf(p.widget, rowsOf(p.widget));
         return why === null ? [] : [{ p, why: why === true ? null : why }];
       }),
-    [layout],
+    [layout, rowsOf],
   );
 
   useEffect(() => {

@@ -75,8 +75,13 @@ export type WidgetDef<B extends object = Obj> = {
    * the result hands the widget to that type, which is how an old form is read.
    */
   read: (o: Obj, refuse: (why: string) => null) => (B & { type?: string; label?: string }) | null;
-  /** When it needs attention by itself, why (a mailbox with mail, a board with an urgent pin). */
-  attention?: (w: Widget<B>) => string | null;
+  /**
+   * When it needs attention by itself, why (a mailbox with mail, a board with an
+   * urgent pin). `mine` is what it wrote to `results` in this visit, which the
+   * world doesn't hold until it loads again: a widget whose attention follows
+   * its results counts them, so the marker goes out as soon as it's done.
+   */
+  attention?: (w: Widget<B>, mine?: ResultRow[]) => string | null;
   /** Reads what it points at in the workspace when the world loads (a folder's images, the mail). */
   hydrate?: {
     calls: (w: Widget<B>) => OpCall[];
@@ -166,6 +171,12 @@ export const resultsCall = (path: string): OpCall => ({ op: 'files.read', args: 
 /** The rows a widget wrote, from what `resultsCall` read. A file that isn't there yet holds none. */
 export const resultsOf = (r: OpResult | undefined, widgetId: string): ResultRow[] =>
   parseResults(unwrap<{ content: string | null }>(r)?.content).filter((row) => row.widget === widgetId);
+
+const sameRow = (a: ResultRow, b: ResultRow) => a.date === b.date && a.item === b.item && a.result === b.result;
+
+/** What was read from the file, with what this visit wrote that it doesn't hold yet, oldest first. */
+export const mergeRows = (read: ResultRow[], mine: ResultRow[]): ResultRow[] =>
+  [...read, ...mine.filter((m) => !read.some((r) => sameRow(r, m)))].sort((a, b) => a.date.localeCompare(b.date));
 
 /** The day an ISO time falls on, on this device's calendar: `2026-12-10`. */
 export const dayOf = (iso: string | number | Date): string => {

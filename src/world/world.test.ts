@@ -273,7 +273,7 @@ describe('attention', () => {
 
   it('is raised by a mailbox with mail and a board with an urgent or due pin, by themselves', async () => {
     const world = await loadWorld(standIn({ '/game/world.json': { hall: [{ type: 'mailbox' }, { type: 'board', pins: ['calm'] }, { type: 'board', pins: [{ text: 'Now', urgent: true }] }, { type: 'board', pins: [{ text: 'Soon', due: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) }, { text: 'Done', urgent: true, kind: 'todo', done: true }] }] } }));
-    expect(world.hall.map(attentionOf)).toEqual(['2 waiting', null, 'Now', 'Soon']);
+    expect(world.hall.map((w) => attentionOf(w))).toEqual(['2 waiting', null, 'Now', 'Soon']);
   });
 
   it('follows a gallery onto its first painting', async () => {
@@ -281,7 +281,7 @@ describe('attention', () => {
     const flagged = normalizeRoom({ widgets: [{ type: 'gallery', images: ['/a.png', '/b.png'], attention: 'New' }] }, { id: 'g' });
     expect(gallery.widgets.every((w) => attentionOf(w) === null)).toBe(true);
     const world = await loadWorld(standIn({ '/game/world.json': { rooms: [{ id: 'g', name: 'G', widgets: flagged.widgets.map(() => ({ type: 'gallery', images: ['/a.png', '/b.png'], attention: 'New' })) }] } }));
-    expect(world.rooms[0]!.widgets.map(attentionOf)).toEqual(['New', null]);
+    expect(world.rooms[0]!.widgets.map((w) => attentionOf(w))).toEqual(['New', null]);
   });
 });
 
