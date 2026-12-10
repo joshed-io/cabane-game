@@ -1,4 +1,4 @@
-import { defineWidget, isObj, parseResults, resultsCall, str, unwrap } from '../kit';
+import { defineWidget, isObj, parseResults, resultsCall, str, unwrap, type ResultRow } from '../kit';
 
 /** One conversation as the answerphone knows it once the world has loaded. */
 export type Recording = {
@@ -35,6 +35,24 @@ const handle = (v: string | null | undefined) => (v ?? '').replace(/^@/, '').toL
 /** The result a line carries when a conversation is played in the panel. */
 export const HEARD = 'heard';
 
+/**
+ * The conversations with this visit's `heard` lines counted: one heard after its
+ * last message is no longer new. `count` was set when the cabin loaded; this is
+ * what the look and the panel show until it loads again.
+ */
+export function heardThisVisit(w: AnswerphoneBody, rows: ResultRow[]): { conversations: Recording[]; count: number } {
+  const heard = new Map<string, number>();
+  for (const r of rows) {
+    const t = Date.parse(r.date);
+    if (r.result === HEARD && !Number.isNaN(t) && t > (heard.get(r.item) ?? 0)) heard.set(r.item, t);
+  }
+  const conversations = w.conversations.map((c) => {
+    const at = heard.get(c.id);
+    return c.fresh && at !== undefined && at >= Date.parse(c.last ?? '') ? { ...c, fresh: false } : c;
+  });
+  return { conversations, count: conversations.filter((c) => c.fresh).length };
+}
+
 export default defineWidget<AnswerphoneBody>({
   type: 'answerphone',
   mount: 'table',
@@ -42,7 +60,7 @@ export default defineWidget<AnswerphoneBody>({
   verb: 'Listen to',
   top: 0.16,
   about:
-    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. The count can be up to two minutes old.',
+    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. What is played here stops counting at once; new messages, and the attention marker, follow when the cabin next loads, up to two minutes later.',
   fields: {
     title: 'Its name, on the panel.',
     conversations: '`[{ id, title }]`: conversation ids, each with the name it goes by here. Plain ids work too.',

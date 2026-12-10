@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { HEARD, type AnswerphoneBody, type Recording } from './fields';
-import { CabaneLink, Messages, SavedNote, cabaneLink, useGameContext, useResults, when, type PanelProps } from '../../ui/kit';
+import { useMemo, useState } from 'react';
+import { HEARD, heardThisVisit, type AnswerphoneBody, type Recording } from './fields';
+import { CabaneLink, Messages, SavedNote, cabaneLink, useGameContext, useResults, useVisitRows, when, type PanelProps } from '../../ui/kit';
 
 const name = (c: Recording, i: number) => c.title ?? `Conversation ${i + 1}`;
 
@@ -8,17 +8,16 @@ export default function AnswerphonePanel({ widget }: PanelProps<AnswerphoneBody>
   const { source } = useGameContext();
   const { record, flush, saved } = useResults(widget);
   const [open, setOpen] = useState<string | null>(null);
-  const [heard, setHeard] = useState<Set<string>>(() => new Set());
+  // This visit's `heard` lines, this panel's included: what was played is no longer new, here or when the panel opens again.
+  const mine = useVisitRows(widget, source);
+  const { conversations } = useMemo(() => heardThisVisit(widget, mine), [widget, mine]);
   // Newest first; one never written in goes last.
-  const list = widget.conversations.map((c, i) => ({ c, name: name(c, i) })).sort((a, b) => (b.c.last ?? '').localeCompare(a.c.last ?? ''));
-  const fresh = (c: Recording) => !!c.fresh && !heard.has(c.id);
+  const list = conversations.map((c, i) => ({ c, name: name(c, i) })).sort((a, b) => (b.c.last ?? '').localeCompare(a.c.last ?? ''));
+  const fresh = (c: Recording) => !!c.fresh;
 
   const play = (c: Recording) => {
     // Playing something new is what makes it heard: one line, written when the panel closes.
-    if (fresh(c)) {
-      record(c.id, HEARD);
-      setHeard((s) => new Set(s).add(c.id));
-    }
+    if (fresh(c)) record(c.id, HEARD);
     setOpen(c.id);
   };
 
@@ -44,7 +43,7 @@ export default function AnswerphonePanel({ widget }: PanelProps<AnswerphoneBody>
   const left = list.filter((x) => fresh(x.c)).length;
   return (
     <>
-      <p className="muted">{left ? `${left} with something new.` : 'Nothing new.'} Counted when the cabin last loaded, up to two minutes ago.</p>
+      <p className="muted">{left ? `${left} with something new.` : 'Nothing new.'} What you play here counts at once; new messages are counted when the cabin loads, every two minutes.</p>
       <ul className="rows">
         {list.map(({ c, name }) => (
           <li key={c.id}>

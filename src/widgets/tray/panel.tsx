@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { readText } from '../../source/api';
-import { LATER, waitingOf, type Paper, type TrayBody } from './fields';
-import { CabaneLink, Loading, Markdown, SavedNote, cabaneLink, useAsync, useGameContext, useResults, type PanelProps } from '../../ui/kit';
+import { LATER, waitingAfter, type Paper, type TrayBody } from './fields';
+import { CabaneLink, Loading, Markdown, SavedNote, cabaneLink, useAsync, useGameContext, useResults, useVisitRows, type PanelProps } from '../../ui/kit';
 
 function PaperFile({ file }: { file: string }) {
   const { source } = useGameContext();
@@ -17,8 +17,11 @@ function PaperFile({ file }: { file: string }) {
 }
 
 export default function TrayPanel({ widget }: PanelProps<TrayBody>) {
+  const { source } = useGameContext();
   const { record, saved } = useResults(widget);
-  const [papers] = useState(() => waitingOf(widget));
+  // The papers waiting when the panel opens, this visit's marks counted; they stay listed while it's open, with their mark.
+  const mine = useVisitRows(widget, source);
+  const [papers] = useState(() => waitingAfter(widget, mine));
   const [marked, setMarked] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Paper | null>(null);
   const [reading, setReading] = useState(false);

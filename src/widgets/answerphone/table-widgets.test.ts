@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { OpResult } from '../../source/types';
 import { normalizeWidget } from '../../world/schema';
 import { defOf } from '../registry';
+import { heardThisVisit } from './fields';
+import { waitingAfter } from '../tray/fields';
 import { chapters } from '../book/fields';
 import { daysTo, upcoming } from '../calendar/fields';
 
@@ -34,6 +36,18 @@ describe('answerphone', () => {
     expect(def.hydrate!.calls(w()).map((c) => c.op)).toEqual(['conversations.listMessages', 'conversations.listMessages', 'conversations.listMessages', 'files.read']);
   });
 
+  it('takes a conversation heard in this visit out of the count, until a later message', () => {
+    const [out] = def.hydrate!.apply(w(), [last('2026-12-10T10:00:00Z'), last('2026-12-10T10:00:00Z'), ok({ messages: [] }), csv()], ctx) as any[];
+    expect(out.count).toBe(2);
+    const row = (item: string, date: string) => ({ date, widget: out.id, item, result: 'heard' });
+    const now = heardThisVisit(out, [row('a', '2026-12-10T12:00:00Z')]);
+    expect(now.conversations.map((c) => c.fresh)).toEqual([false, true, false]);
+    expect(now.count).toBe(1);
+    // A line from before its last message doesn't count; the loaded count stands with no lines.
+    expect(heardThisVisit(out, [row('b', '2026-12-10T09:00:00Z')]).count).toBe(2);
+    expect(heardThisVisit(out, []).count).toBe(2);
+  });
+
   it('becomes a crate with no conversations', () => {
     expect(normalizeWidget({ type: 'answerphone', conversations: [] }, 'r', 0).type).toBe('unknown');
   });
@@ -48,6 +62,15 @@ describe('tray', () => {
     expect(out.waiting).toEqual(['two', 'Three']);
     expect(def.attention!(out)).toBe('2 to decide');
     expect(def.attention!({ ...out, waiting: [] })).toBeNull();
+  });
+
+  it('takes a paper marked in this visit out of the count, and keeps one marked later', () => {
+    const [out] = def.hydrate!.apply(w, [csv()], ctx) as any[];
+    const row = (item: string, result: string, date = '2026-12-10T12:00:00Z') => ({ date, widget: out.id, item, result });
+    expect(waitingAfter(out, []).map((p) => p.id)).toEqual(['One', 'two', 'Three']);
+    expect(waitingAfter(out, [row('One', 'yes'), row('two', 'later')]).map((p) => p.id)).toEqual(['two', 'Three']);
+    // The newest mark wins: no, then later, leaves it waiting.
+    expect(waitingAfter(out, [row('Three', 'no', '2026-12-10T12:00:00Z'), row('Three', 'later', '2026-12-10T12:05:00Z')]).map((p) => p.id)).toEqual(['One', 'two', 'Three']);
   });
 
   it('marks yes, no and later by default', () => {

@@ -1,4 +1,4 @@
-import { defineWidget, isObj, parseResults, resultsCall, str, unwrap } from '../kit';
+import { defineWidget, isObj, parseResults, resultsCall, str, unwrap, type ResultRow } from '../kit';
 
 export type Paper = { id: string; title: string; detail?: string; file?: string };
 export type TrayBody = {
@@ -17,6 +17,15 @@ const MARKS = ['yes', 'no', LATER];
 /** The papers still in the tray. */
 export const waitingOf = (w: TrayBody): Paper[] => (w.waiting ? w.items.filter((i) => w.waiting!.includes(i.id)) : w.items);
 
+/** The papers still in the tray once this visit's marks are counted: a paper's newest mark here decides, `later` keeps it. */
+export const waitingAfter = (w: TrayBody, rows: ResultRow[]): Paper[] => {
+  if (!rows.length) return waitingOf(w);
+  const last = new Map<string, ResultRow>();
+  for (const r of rows) if (r.date >= (last.get(r.item)?.date ?? '')) last.set(r.item, r);
+  const before = new Set(waitingOf(w).map((i) => i.id));
+  return w.items.filter((i) => (last.has(i.id) ? last.get(i.id)!.result === LATER : before.has(i.id)));
+};
+
 export default defineWidget<TrayBody>({
   type: 'tray',
   mount: 'table',
@@ -24,7 +33,7 @@ export default defineWidget<TrayBody>({
   verb: 'Go through',
   top: 0.14,
   about:
-    'A tray of papers waiting for a decision. Each is marked in the panel, `yes`, `no` or `later` by default, and with `results` each mark is a line in that file. A paper marked anything but `later` leaves the tray when the cabin next loads. The pile follows the count, and a tray with papers in it needs attention by itself.',
+    'A tray of papers waiting for a decision. Each is marked in the panel, `yes`, `no` or `later` by default, and with `results` each mark is a line in that file. A paper marked anything but `later` leaves the pile at once; the attention marker follows when the cabin next loads. The pile follows the count, and a tray with papers in it needs attention by itself.',
   fields: {
     title: 'Its name, on the panel.',
     items: '`[{ title, detail, file, id }]`. `title` is needed; `detail` is Markdown; `file` a workspace path to read with it; `id` names it in the results, default its title.',
