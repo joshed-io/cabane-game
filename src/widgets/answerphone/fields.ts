@@ -1,5 +1,4 @@
-import { defineWidget, isObj, str, unwrap } from '../kit';
-import { resultLines, resultsCall } from './results';
+import { defineWidget, isObj, parseResults, resultsCall, str, unwrap } from '../kit';
 
 /** One conversation as the answerphone knows it once the world has loaded. */
 export type Recording = {
@@ -48,7 +47,7 @@ export default defineWidget<AnswerphoneBody>({
     title: 'Its name, on the panel.',
     conversations: '`[{ id, title }]`: conversation ids, each with the name it goes by here. Plain ids work too.',
     results:
-      'A CSV path. Playing a conversation that had something new adds a `heard` line, and only later messages count as new after that. Give it a file of its own: the game reads the first 23 KiB.',
+      'A CSV path. Playing a conversation that had something new adds a `heard` line, and only later messages count as new after that.',
     since: 'A date, `2026-12-01`. A conversation never heard here counts as new only for messages after it. Without it, any message counts.',
     me: 'A person’s `@handle`: when the last message is theirs, it isn’t new.',
   },
@@ -83,7 +82,7 @@ export default defineWidget<AnswerphoneBody>({
       // When each conversation was last heard here: the newest `heard` line for it, from any answerphone.
       const heard = new Map<string, number>();
       if (w.results) {
-        for (const l of resultLines(results[w.conversations.length], w.results, ctx)) {
+        for (const l of parseResults(unwrap<{ content: string | null }>(results[w.conversations.length])?.content)) {
           const t = Date.parse(l.date);
           if (l.result === HEARD && !Number.isNaN(t) && t > (heard.get(l.item) ?? 0)) heard.set(l.item, t);
         }

@@ -1,5 +1,4 @@
-import { defineWidget, isObj, str } from '../kit';
-import { resultLines, resultsCall } from '../answerphone/results';
+import { defineWidget, isObj, parseResults, resultsCall, str, unwrap } from '../kit';
 
 export type Paper = { id: string; title: string; detail?: string; file?: string };
 export type TrayBody = {
@@ -30,7 +29,7 @@ export default defineWidget<TrayBody>({
     title: 'Its name, on the panel.',
     items: '`[{ title, detail, file, id }]`. `title` is needed; `detail` is Markdown; `file` a workspace path to read with it; `id` names it in the results, default its title.',
     marks: 'The marks to choose from. Default `["yes", "no", "later"]`.',
-    results: 'A CSV path: a `date,widget,item,result` line per mark, the item being the paper’s `id`. The game reads its first 23 KiB to know what was marked.',
+    results: 'A CSV path: a `date,widget,item,result` line per mark, the item being the paper’s `id`.',
   },
   example: {
     type: 'tray',
@@ -59,11 +58,11 @@ export default defineWidget<TrayBody>({
   },
   hydrate: {
     calls: (w) => (w.results ? [resultsCall(w.results)] : []),
-    apply(w, results, ctx) {
+    apply(w, results) {
       if (!w.results) return [w];
       // The newest mark each paper got, in this tray or another writing to the same file.
       const last = new Map<string, string>();
-      for (const l of resultLines(results[0], w.results, ctx)) last.set(l.item, l.result);
+      for (const l of parseResults(unwrap<{ content: string | null }>(results[0])?.content)) last.set(l.item, l.result);
       return [{ ...w, waiting: w.items.filter((i) => !last.has(i.id) || last.get(i.id) === LATER).map((i) => i.id) }];
     },
   },

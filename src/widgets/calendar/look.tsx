@@ -1,5 +1,5 @@
 import type { CalendarBody } from './fields';
-import { dayOf, daysTo, upcoming } from './fields';
+import { dateOf, daysTo, upcoming } from './fields';
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, fitText, FONT, grain } from '../../game/textures';
 
@@ -11,7 +11,7 @@ const H = 0.2;
 export default function Calendar({ p, style }: LookProps<CalendarBody>) {
   const widget = p.widget;
   const { next } = upcoming(widget.dates);
-  const day = next ? dayOf(next.date) : null;
+  const day = next ? dateOf(next.date) : null;
   const n = next ? daysTo(next.date) : Number.NaN;
   // Repainted once a day, as well as when the dates change.
   const today = new Date().toDateString();

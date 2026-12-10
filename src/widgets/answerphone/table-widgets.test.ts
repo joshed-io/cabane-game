@@ -4,7 +4,6 @@ import { normalizeWidget } from '../../world/schema';
 import { defOf } from '../registry';
 import { chapters } from '../book/fields';
 import { daysTo, upcoming } from '../calendar/fields';
-import { parseCsv } from './results';
 
 // The six widgets that sit on a table (batch C1): what counts as new, what is
 // still waiting, where chapters fall, which date is next.
@@ -95,14 +94,5 @@ describe('calendar', () => {
 describe('jar', () => {
   it('fills towards 30 by default', () => {
     expect(normalizeWidget({ type: 'jar', value: 4 }, 'r', 0)).toMatchObject({ value: 4, max: 30 });
-  });
-});
-
-describe('results CSV', () => {
-  it('reads quoted fields', () => {
-    expect(parseCsv('a,"b, c","d ""e"""\nf,g,h\n')).toEqual([
-      ['a', 'b, c', 'd "e"'],
-      ['f', 'g', 'h'],
-    ]);
   });
 });

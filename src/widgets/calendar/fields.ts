@@ -6,7 +6,7 @@ export type CalendarBody = { title?: string; dates: CalendarDate[] };
 const DAY = 86_400_000;
 
 /** A `2027-01-15` date as that day where the player is; anything else as `Date` reads it. */
-export function dayOf(date: string): Date | null {
+export function dateOf(date: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
   const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(date);
   return Number.isNaN(d.getTime()) ? null : d;
@@ -14,7 +14,7 @@ export function dayOf(date: string): Date | null {
 
 /** Days from today to a date: 0 today, 1 tomorrow, negative once it's gone by. */
 export function daysTo(date: string, now = new Date()): number {
-  const d = dayOf(date);
+  const d = dateOf(date);
   if (!d) return Number.NaN;
   const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const b = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -23,7 +23,7 @@ export function daysTo(date: string, now = new Date()): number {
 
 /** The dates in order, and the nearest one still to come. */
 export function upcoming(dates: CalendarDate[], now = new Date()): { sorted: CalendarDate[]; next?: CalendarDate } {
-  const sorted = [...dates].sort((a, b) => dayOf(a.date)!.getTime() - dayOf(b.date)!.getTime());
+  const sorted = [...dates].sort((a, b) => dateOf(a.date)!.getTime() - dateOf(b.date)!.getTime());
   return { sorted, next: sorted.find((d) => daysTo(d.date, now) >= 0) };
 }
 
@@ -50,7 +50,7 @@ export default defineWidget<CalendarBody>({
   },
   read(o, refuse) {
     if (!Array.isArray(o.dates)) return null;
-    const dates = o.dates.flatMap((d): CalendarDate[] => (isObj(d) && str(d.date) && dayOf(str(d.date)!) && str(d.text) ? [{ date: str(d.date)!.trim(), text: str(d.text)!, detail: str(d.detail) }] : []));
+    const dates = o.dates.flatMap((d): CalendarDate[] => (isObj(d) && str(d.date) && dateOf(str(d.date)!) && str(d.text) ? [{ date: str(d.date)!.trim(), text: str(d.text)!, detail: str(d.detail) }] : []));
     if (!dates.length) return refuse('A calendar needs `dates`: `[{ "date": "2027-01-15", "text": "…" }]`.');
     return { title: str(o.title), dates };
   },
