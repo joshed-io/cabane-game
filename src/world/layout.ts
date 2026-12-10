@@ -1,11 +1,19 @@
-import { MOUNT, type Room, type Widget, type WidgetType, type World } from './schema';
+import { DECOR_MOUNT, WIDGETS, spanOf, type Decor, type KindName, type Place, type Room, type Widget, type World } from './schema';
+import type { Style } from './style';
 
 // Turns a world into a floor plan.
 //
 // The plan is a grid of square cells, each solid or floor, like an early
 // first-person game. Everything else is read off that one grid: the walls to
-// draw, what the player can't walk through, the top-down map, and where widgets
-// hang. A hall runs west to east, with rooms off it to the north and south.
+// draw, what the player can't walk through, the top-down map, and where things
+// go. A hall runs west to east, with rooms off it to the north and south. The
+// hall starts with a foyer: a stretch with no doors, where the hall's own
+// widgets hang beside the player as they walk in.
+//
+// Where things go is a matter of slots. A room's walls are cut into faces, one
+// per cell, and its floor into cells; each is a slot. A level says what a room
+// holds and may hint where (`place`); the room's kind decides the room's shape
+// and the order slots are handed out in; this file fixes the exact spot.
 
 /** Metres per cell. */
 export const CELL = 2;
@@ -14,9 +22,13 @@ export const DOOR_H = 2.3;
 export const EYE_H = 1.6;
 export const PLAYER_R = 0.32;
 const HALL_W = 2;
+/** How high on a wall a widget's centre hangs. */
+const HANG_Y = 1.55;
 
 const MAX_W = 12;
 const MAX_D = 8;
+const MIN_FOYER = 3;
+const MAX_FOYER = 8;
 
 export type Dir = 'N' | 'S' | 'E' | 'W';
 
@@ -30,6 +42,21 @@ export type Placement = {
   z: number;
   /** Rotation about the vertical axis. A widget's front faces +z before it's turned. */
   rotY: number;
+  /** How many wall faces it was given: a large widget asks for two, and gets one when no two are free side by side. */
+  span: 1 | 2;
+};
+
+/** A piece of decor, placed. */
+export type Prop = {
+  key: string;
+  decor: Decor;
+  zone: number;
+  x: number;
+  z: number;
+  rotY: number;
+  /** A rug's size on the floor, in metres. */
+  w?: number;
+  d?: number;
 };
 
 export type RoomPlan = {
@@ -62,32 +89,25 @@ export type Layout = {
   door: Uint8Array;
   plans: RoomPlan[];
   placements: Placement[];
+  props: Prop[];
   obstacles: Obstacle[];
+  /** How each zone looks: `styles[0]` is the hall's, `styles[n]` the room `plans[n - 1]`'s. */
+  styles: Style[];
   spawn: { x: number; z: number; yaw: number };
-  /** Widgets that didn't fit in their room. */
+  /** Widgets that didn't fit where they belong. */
   dropped: Widget[];
+  /** What was moved or left out, in words, for whoever wrote the level. */
+  notes: string[];
 };
-
-const FLOOR_RADIUS: Partial<Record<WidgetType, number>> = { notebooks: 0.8, flashcards: 0.5, quiz: 0.5, page: 0.45, unknown: 0.5 };
-
-function chooseSize(nWall: number, nFloor: number): { w: number; d: number } {
-  let best: { w: number; d: number } | null = null;
-  for (let d = 3; d <= MAX_D; d++) {
-    for (let w = d; w <= MAX_W; w++) {
-      if (2 * (w + d) - 1 < nWall || (w - 2) * (d - 2) < nFloor) continue;
-      if (!best || w * d < best.w * best.d || (w * d === best.w * best.d && w - d < best.w - best.d)) best = { w, d };
-    }
-  }
-  return best ?? { w: MAX_W, d: MAX_D };
-}
 
 /** The centre of a cell, in metres. */
 export const cellCentre = (c: number) => (c + 0.5) * CELL;
 
 type Face = { cx: number; cz: number; dir: Dir };
+type Pose = { x: number; y: number; z: number; rotY: number };
 
 /** A point on a wall face, a little off the wall, and the turn that faces it into the room. */
-export function facePose(face: Face, y: number, off = 0.04): { x: number; y: number; z: number; rotY: number } {
+export function facePose(face: Face, y: number, off = 0.04): Pose {
   const cx = cellCentre(face.cx);
   const cz = cellCentre(face.cz);
   switch (face.dir) {
@@ -102,60 +122,367 @@ export function facePose(face: Face, y: number, off = 0.04): { x: number; y: num
   }
 }
 
-/** Wall faces of a room, most prominent first: the wall you face on entering, from its middle outwards. */
-function wallFaces(p: Pick<RoomPlan, 'x0' | 'z0' | 'w' | 'd' | 'side' | 'door'>): Face[] {
-  const { x0, z0, w, d, side, door } = p;
-  const back: Dir = side === 'north' ? 'N' : 'S';
-  const front: Dir = side === 'north' ? 'S' : 'N';
-  const backRow = side === 'north' ? z0 : z0 + d - 1;
-  const frontRow = side === 'north' ? z0 + d - 1 : z0;
-  const byDoor = (a: number, b: number) => Math.abs(a - door.cx) - Math.abs(b - door.cx) || a - b;
-  const cols = Array.from({ length: w }, (_, i) => x0 + i);
+// ---- slots ---------------------------------------------------------------------
+//
+// A wall is a row of faces. Handing out a face, or two side by side, is the
+// same whether the wall belongs to a room or to the hall.
 
-  const faces: Face[] = [...cols].sort(byDoor).map((cx) => ({ cx, cz: backRow, dir: back }));
-  // Side walls, from the back of the room towards the door, left and right in turn.
-  for (let i = 0; i < d; i++) {
-    const cz = side === 'north' ? z0 + i : z0 + d - 1 - i;
-    faces.push({ cx: x0, cz, dir: 'W' }, { cx: x0 + w - 1, cz, dir: 'E' });
+type Wall = {
+  /** Which `place` asks for this wall. */
+  place: Place;
+  /** One per cell along the wall; null where there is no face (the door). */
+  faces: Array<Face | null>;
+  taken: boolean[];
+  /** The order single faces are handed out in. */
+  single: number[];
+  /** The order pairs are handed out in: each is the index of the pair's first face. */
+  pairs: number[];
+};
+
+function wall(place: Place, faces: Array<Face | null>, focus: number, pairFocus = focus): Wall {
+  const idx = faces.map((_, i) => i).filter((i) => faces[i]);
+  const near = (f: number) => (a: number, b: number) => Math.abs(a - f) - Math.abs(b - f) || a - b;
+  return {
+    place,
+    faces,
+    taken: faces.map((f) => !f),
+    single: [...idx].sort(near(focus)),
+    pairs: idx.filter((i) => faces[i + 1]).sort((a, b) => Math.abs(a + 0.5 - pairFocus) - Math.abs(b + 0.5 - pairFocus) || a - b),
+  };
+}
+
+type WallPick = { pose: Pose; span: 1 | 2; moved: boolean; wall: Place };
+
+/**
+ * Hands out wall faces. `order` is the walls in the order a widget with no
+ * `place` tries them; `singles` is that same preference face by face.
+ */
+class WallSlots {
+  constructor(
+    private readonly walls: Wall[],
+    private readonly order: Wall[],
+    private readonly singles: Array<[Wall, number]>,
+  ) {}
+
+  private one(w: Wall, i: number): Pose {
+    w.taken[i] = true;
+    return facePose(w.faces[i]!, HANG_Y);
   }
-  for (const cx of [...cols].sort(byDoor)) if (cx !== door.cx) faces.push({ cx, cz: frontRow, dir: front });
-  return faces;
+
+  private two(w: Wall, i: number): Pose {
+    w.taken[i] = w.taken[i + 1] = true;
+    const a = facePose(w.faces[i]!, HANG_Y);
+    const b = facePose(w.faces[i + 1]!, HANG_Y);
+    return { x: (a.x + b.x) / 2, y: a.y, z: (a.z + b.z) / 2, rotY: a.rotY };
+  }
+
+  private pairIn(w: Wall): Pose | null {
+    const i = w.pairs.find((p) => !w.taken[p] && !w.taken[p + 1]);
+    return i === undefined ? null : this.two(w, i);
+  }
+
+  private singleIn(w: Wall): Pose | null {
+    const i = w.single.find((s) => !w.taken[s]);
+    return i === undefined ? null : this.one(w, i);
+  }
+
+  take(span: 1 | 2, place?: Place): WallPick | null {
+    const asked = place ? this.walls.find((w) => w.place === place) : undefined;
+    if (span === 2) {
+      const first = asked && this.pairIn(asked);
+      if (first) return { pose: first, span: 2, moved: false, wall: asked!.place };
+      for (const w of this.order) {
+        const pose = this.pairIn(w);
+        if (pose) return { pose, span: 2, moved: Boolean(asked), wall: w.place };
+      }
+      // No two faces side by side anywhere: it hangs smaller instead of not at all.
+    }
+    const first = asked && this.singleIn(asked);
+    if (first) return { pose: first, span: 1, moved: span === 2, wall: asked!.place };
+    for (const [w, i] of this.singles) {
+      if (!w.taken[i]) return { pose: this.one(w, i), span: 1, moved: Boolean(asked) || span === 2, wall: w.place };
+    }
+    return null;
+  }
+
+  /** A free face at the door end of a side wall, for furniture that should stay out of the way. */
+  takeLast(place: Place): Pose | null {
+    const w = this.walls.find((x) => x.place === place);
+    if (!w) return null;
+    for (let i = w.faces.length - 1; i >= 0; i--) if (!w.taken[i]) return this.one(w, i);
+    return null;
+  }
 }
 
-/** Cells that touch no wall, nearest the middle of the room first. */
-function floorSpots(p: Pick<RoomPlan, 'x0' | 'z0' | 'w' | 'd'>): Array<{ cx: number; cz: number }> {
-  const spots: Array<{ cx: number; cz: number }> = [];
-  for (let cz = p.z0 + 1; cz <= p.z0 + p.d - 2; cz++) for (let cx = p.x0 + 1; cx <= p.x0 + p.w - 2; cx++) spots.push({ cx, cz });
-  const mx = p.x0 + (p.w - 1) / 2;
-  const mz = p.z0 + (p.d - 1) / 2;
-  const dist = (s: { cx: number; cz: number }) => (s.cx - mx) ** 2 + (s.cz - mz) ** 2;
-  return spots.sort((a, b) => dist(a) - dist(b) || a.cz - b.cz || a.cx - b.cx);
+// ---- rooms -----------------------------------------------------------------------
+//
+// A room is laid out in its own frame, as seen on walking in: `u` runs from the
+// left wall to the right, `v` from the door wall (0) to the back wall.
+
+type Shape = { w: number; d: number; side: 'north' | 'south' };
+type Frame = Shape & { x0: number; z0: number; doorU: number };
+
+const doorU = (s: Shape): number => (s.side === 'north' ? Math.floor(s.w / 2) : s.w - 1 - Math.floor(s.w / 2));
+const cellOf = (f: Frame, u: number, v: number): { cx: number; cz: number } =>
+  f.side === 'north' ? { cx: f.x0 + u, cz: f.z0 + f.d - 1 - v } : { cx: f.x0 + f.w - 1 - u, cz: f.z0 + v };
+
+/** What a kind decides: how big a room may be, and the order its slots are handed out in. */
+type Kind = {
+  /** Sizes to try, smallest first. */
+  sizes: Array<{ w: number; d: number }>;
+  /** Walls, in the order a widget with no `place` tries them. */
+  walls: Place[];
+  /** Walls this kind would sooner grow than use, for widgets that didn't ask for them. */
+  spare?: Place[];
+  /** How good a floor cell is for a widget with no `place`: lowest first. */
+  floorRank: (u: number, v: number, f: Frame) => number;
+};
+
+function sizes(minW: number, minD: number, rank: (w: number, d: number) => number): Array<{ w: number; d: number }> {
+  const out: Array<{ w: number; d: number }> = [];
+  for (let d = minD; d <= MAX_D; d++) for (let w = Math.max(minW, d); w <= MAX_W; w++) out.push({ w, d });
+  return out.sort((a, b) => rank(a.w, a.d) - rank(b.w, b.d) || a.w - a.d - (b.w - b.d));
 }
 
-export function buildLayout(world: World, hallWidgets: Widget[] = []): Layout {
-  const sized = world.rooms.map((room) => {
-    const nWall = room.widgets.filter((t) => MOUNT[t.type] === 'wall').length;
-    const nFloor = room.widgets.filter((t) => MOUNT[t.type] === 'floor').length;
-    return { room, ...chooseSize(nWall, nFloor) };
-  });
+const centreRank = (u: number, v: number, f: Frame) => (u - (f.w - 1) / 2) ** 2 + (v - (f.d - 1) / 2) ** 2 + v * 0.001 + u * 0.00001;
+
+const KIND: Record<KindName, Kind> = {
+  // The plain room: as small and as square as holds everything, the back wall first.
+  room: { sizes: sizes(3, 3, (w, d) => w * d), walls: ['back', 'left', 'right', 'front'], floorRank: centreRank },
+  // Long and shallow, so the wall you face on walking in is one long run of pictures; the door wall comes before the short ends.
+  gallery: {
+    sizes: sizes(4, 3, (w, d) => d * 100 + w),
+    walls: ['back', 'front', 'left', 'right'],
+    spare: ['left', 'right'],
+    // What stands on the floor keeps clear of the door's line of sight.
+    floorRank: (u, v, f) => Math.abs(v - Math.round((f.d - 1) / 2)) * 100 + (u === f.doorU ? 50 : Math.abs(u - f.doorU)),
+  },
+  // Room to stand at things: what's on the floor lines up across the room, facing the door.
+  study: {
+    sizes: sizes(4, 4, (w, d) => w * d),
+    walls: ['back', 'left', 'right', 'front'],
+    floorRank: (u, v, f) => Math.abs(v - Math.ceil((f.d - 1) / 2)) * 100 + Math.abs(u - f.doorU),
+  },
+};
+
+type RoomResult = { placements: Placement[]; props: Prop[]; obstacles: Obstacle[]; dropped: Widget[]; lostDecor: number; moved: Widget[]; spilled: number };
+
+/** Everything a room holds, placed in a room of one shape at one position. */
+function furnish(room: Room, f: Frame, zone: number): RoomResult {
+  const kind = KIND[room.kind];
+  const north = f.side === 'north';
+  const face = (u: number, v: number, dir: Dir): Face => ({ ...cellOf(f, u, v), dir });
+  const us = Array.from({ length: f.w }, (_, u) => u);
+  const vs = Array.from({ length: f.d }, (_, i) => f.d - 1 - i); // from the back of the room towards the door
+  const byPlace: Record<string, Wall> = {
+    back: wall('back', us.map((u) => face(u, f.d - 1, north ? 'N' : 'S')), f.doorU, (f.w - 1) / 2),
+    front: wall('front', us.map((u) => (u === f.doorU ? null : face(u, 0, north ? 'S' : 'N'))), f.doorU),
+    left: wall('left', vs.map((v) => face(0, v, north ? 'W' : 'E')), 0, (f.d - 1) / 2),
+    right: wall('right', vs.map((v) => face(f.w - 1, v, north ? 'E' : 'W')), 0, (f.d - 1) / 2),
+  };
+  const order = kind.walls.map((p) => byPlace[p]!);
+  // Face by face: each wall in turn, except that the two side walls fill together, left and right in turn.
+  const singles: Array<[Wall, number]> = [];
+  for (const p of kind.walls) {
+    if (p === 'right' && kind.walls.includes('left')) continue;
+    if (p === 'left') {
+      for (let i = 0; i < f.d; i++) singles.push([byPlace.left!, i], [byPlace.right!, i]);
+    } else for (const i of byPlace[p]!.single) singles.push([byPlace[p]!, i]);
+  }
+  const walls = new WallSlots(Object.values(byPlace), order, singles);
+
+  // Floor cells that touch no wall.
+  const cells: Array<{ u: number; v: number; taken: boolean }> = [];
+  for (let v = 1; v <= f.d - 2; v++) for (let u = 1; u <= f.w - 2; u++) cells.push({ u, v, taken: false });
+  const target: Record<Place, [number, number]> = {
+    centre: [(f.w - 1) / 2, (f.d - 1) / 2],
+    back: [(f.w - 1) / 2, f.d - 2],
+    front: [(f.w - 1) / 2, 1],
+    left: [1, (f.d - 1) / 2],
+    right: [f.w - 2, (f.d - 1) / 2],
+  };
+  const takeCell = (place?: Place): { x: number; z: number } | null => {
+    // With no place asked for, the cell straight inside the door is the last to be given away: it's the way in.
+    const rank = place ? (u: number, v: number) => (u - target[place][0]) ** 2 + (v - target[place][1]) ** 2 : (u: number, v: number) => kind.floorRank(u, v, f) + (u === f.doorU && v === 1 ? 10_000 : 0);
+    const best = cells.filter((c) => !c.taken).sort((a, b) => rank(a.u, a.v) - rank(b.u, b.v))[0];
+    if (!best) return null;
+    best.taken = true;
+    const c = cellOf(f, best.u, best.v);
+    return { x: cellCentre(c.cx), z: cellCentre(c.cz) };
+  };
+  /** Something on the floor turns to face the door. */
+  const facing = north ? 0 : Math.PI;
+
+  const out: RoomResult = { placements: [], props: [], obstacles: [], dropped: [], lostDecor: 0, moved: [], spilled: 0 };
+  const put = (widget: Widget): void => {
+    if (WIDGETS[widget.type].mount === 'wall') {
+      const pick = walls.take(spanOf(widget), widget.place);
+      if (!pick) return void out.dropped.push(widget);
+      if (pick.moved) out.moved.push(widget);
+      if (kind.spare?.includes(pick.wall) && widget.place !== pick.wall) out.spilled++;
+      out.placements.push({ widget, zone, mount: 'wall', ...pick.pose, span: pick.span });
+    } else {
+      const spot = takeCell(widget.place);
+      if (!spot) return void out.dropped.push(widget);
+      out.placements.push({ widget, zone, mount: 'floor', x: spot.x, y: 0, z: spot.z, rotY: facing, span: 1 });
+      out.obstacles.push({ x: spot.x, z: spot.z, r: WIDGETS[widget.type].radius ?? 0.5 });
+    }
+  };
+  // Widgets that say where they want to be choose first; the rest take what's best of what's left, in the level's order.
+  for (const w of room.widgets) if (w.place) put(w);
+  for (const w of room.widgets) if (!w.place) put(w);
+  // Keep the level's order: it is what a reader of the layout expects.
+  const at = new Map(room.widgets.map((w, i) => [w.id, i]));
+  out.placements.sort((a, b) => at.get(a.widget.id)! - at.get(b.widget.id)!);
+
+  // Corners, for what stands in one: [u, v] of the corner cell, and which way its corner lies.
+  const corners = [
+    { place: ['back', 'left'], u: 0, v: f.d - 1, taken: false },
+    { place: ['back', 'right'], u: f.w - 1, v: f.d - 1, taken: false },
+    { place: ['front', 'left'], u: 0, v: 0, taken: false },
+    { place: ['front', 'right'], u: f.w - 1, v: 0, taken: false },
+  ];
+  const takeCorner = (place?: Place): { x: number; z: number } | null => {
+    const c = corners.find((k) => !k.taken && (!place || place === 'centre' || k.place.includes(place)));
+    if (!c) return null;
+    c.taken = true;
+    const cell = cellOf(f, c.u, c.v);
+    // Tucked 45 cm from each wall, towards the corner.
+    const du = (c.u === 0 ? -1 : 1) * (north ? 1 : -1);
+    const dv = (c.v === 0 ? -1 : 1) * (north ? -1 : 1);
+    return { x: cellCentre(cell.cx) + du * (CELL / 2 - 0.45), z: cellCentre(cell.cz) + dv * (CELL / 2 - 0.45) };
+  };
+
+  let n = 0;
+  let rug = false;
+  const prop = (decor: Decor, auto = false, at?: { x: number; z: number; rotY?: number }): boolean => {
+    const key = `${room.id}/${auto ? 'auto' : 'decor'}-${n++}-${decor.type}`;
+    const mount = DECOR_MOUNT[decor.type];
+    if (mount === 'flat') {
+      if (rug) return false;
+      rug = true;
+      const centre = cellOf(f, 0, 0);
+      const far = cellOf(f, f.w - 1, f.d - 1);
+      out.props.push({ key, decor, zone, x: (cellCentre(centre.cx) + cellCentre(far.cx)) / 2, z: (cellCentre(centre.cz) + cellCentre(far.cz)) / 2, rotY: facing, w: Math.min(5, f.w * CELL - 2.6), d: Math.min(3.4, f.d * CELL - 2.6) });
+      return true;
+    }
+    if (mount === 'wall') {
+      const pose = at ? null : (walls.take(1, decor.place)?.pose ?? null);
+      const p = at ?? pose;
+      if (!p) return false;
+      out.props.push({ key, decor, zone, x: p.x, z: p.z, rotY: p.rotY ?? 0 });
+      // A bookshelf stands out from the wall; a window doesn't.
+      if (decor.type === 'bookshelf') out.obstacles.push({ x: p.x + Math.sin(p.rotY ?? 0) * 0.2, z: p.z + Math.cos(p.rotY ?? 0) * 0.2, r: 0.5 });
+      return true;
+    }
+    const spot = at ?? (mount === 'corner' ? takeCorner(decor.place) : takeCell(decor.place));
+    if (!spot) return false;
+    out.props.push({ key, decor, zone, x: spot.x, z: spot.z, rotY: facing });
+    out.obstacles.push({ x: spot.x, z: spot.z, r: mount === 'corner' ? 0.26 : 0.6 });
+    return true;
+  };
+  for (const d of room.decor) if (!prop(d)) out.lostDecor++;
+
+  // What comes with the kind, wherever there's still room for it. It never crowds out what the level asked for.
+  if (room.furnish) {
+    if (room.kind === 'gallery') {
+      const v = Math.round((f.d - 1) / 2);
+      for (const c of cells) {
+        const off = Math.abs(c.u - f.doorU);
+        // One either side of the way in, then every third cell along: the door's own line stays clear.
+        if (c.taken || c.v !== v || off < 1 || (off - 1) % 3 !== 0) continue;
+        c.taken = true;
+        const cell = cellOf(f, c.u, c.v);
+        prop({ type: 'bench' }, true, { x: cellCentre(cell.cx), z: cellCentre(cell.cz) });
+      }
+    }
+    if (room.kind === 'study') {
+      prop({ type: 'rug' }, true);
+      for (const side of ['left', 'right'] as const) {
+        const pose = walls.takeLast(side);
+        if (pose) prop({ type: 'bookshelf' }, true, pose);
+      }
+    }
+  }
+  return out;
+}
+
+/** The smallest shape of the room's kind that holds everything where it asked to be. */
+function chooseShape(room: Room, side: 'north' | 'south'): { w: number; d: number } {
+  const options = KIND[room.kind].sizes;
+  let holds: { w: number; d: number } | null = null;
+  for (const s of options) {
+    const shape = { ...s, side };
+    const r = furnish(room, { ...shape, x0: 0, z0: 0, doorU: doorU(shape) }, 0);
+    if (r.dropped.length) continue;
+    if (!r.moved.length && !r.lostDecor && !r.spilled) return s;
+    holds ??= s;
+  }
+  return holds ?? options.reduce((a, b) => (b.w * b.d > a.w * a.d ? b : a));
+}
+
+// ---- the whole plan --------------------------------------------------------------
+
+/** How long a foyer the hall's widgets need: the hall's own two long walls, before the first door. */
+function hallWalls(k: number, hallRow: number, hallLen: number): { slots: WallSlots; ends: Wall[] } {
+  const along = Array.from({ length: k }, (_, i) => i + 1);
+  // Seen from the spawn, looking east: north is on the left.
+  const left = wall('left', along.map((cx) => ({ cx, cz: hallRow, dir: 'N' as Dir })), 1, 1.5);
+  const right = wall('right', along.map((cx) => ({ cx, cz: hallRow + HALL_W - 1, dir: 'S' as Dir })), 1, 1.5);
+  // The faces a step ahead of the spawn come first, the ones right beside it last.
+  for (const w of [left, right]) {
+    w.single = [...along.map((_, i) => i).slice(1), 0];
+    w.pairs = [...along.map((_, i) => i).slice(1, -1), 0].filter((i) => i + 1 < k);
+  }
+  const far = wall('back', [0, 1].map((i) => ({ cx: hallLen, cz: hallRow + i, dir: 'E' as Dir })), 0);
+  const behind = wall('front', [0, 1].map((i) => ({ cx: 1, cz: hallRow + i, dir: 'W' as Dir })), 0);
+  const singles: Array<[Wall, number]> = [];
+  for (const i of left.single) singles.push([left, i], [right, i]);
+  for (const w of [far, behind]) for (const i of w.single) singles.push([w, i]);
+  return { slots: new WallSlots([left, right, far, behind], [left, right, far, behind], singles), ends: [far, behind] };
+}
+
+function placeHall(widgets: Widget[], k: number, hallRow: number, hallLen: number): { placements: Placement[]; dropped: Widget[]; overflow: boolean } {
+  const { slots, ends } = hallWalls(k, hallRow, hallLen);
+  const placements: Placement[] = [];
+  const dropped: Widget[] = [];
+  const asksEnd = (w: Widget) => w.place === 'back' || w.place === 'front';
+  const put = (widget: Widget) => {
+    const pick = WIDGETS[widget.type].mount === 'wall' ? slots.take(spanOf(widget), widget.place === 'centre' ? undefined : widget.place) : null;
+    if (!pick) return void dropped.push(widget);
+    placements.push({ widget, zone: 0, mount: 'wall', ...pick.pose, span: pick.span });
+  };
+  for (const w of widgets) if (w.place && w.place !== 'centre') put(w);
+  for (const w of widgets) if (!w.place || w.place === 'centre') put(w);
+  // The foyer is too short when something that didn't ask for an end wall landed on one.
+  const onEnd = ends.reduce((n, w) => n + w.taken.filter(Boolean).length, 0);
+  const overflow = onEnd > widgets.filter(asksEnd).length;
+  return { placements, dropped, overflow };
+}
+
+export function buildLayout(world: World, hallWidgets: Widget[] = world.hall): Layout {
+  // The foyer is as long as the hall's widgets need.
+  let foyer = MIN_FOYER;
+  for (; foyer < MAX_FOYER; foyer++) {
+    const trial = placeHall(hallWidgets, foyer, 1, 1000);
+    if (!trial.dropped.length && !trial.overflow) break;
+  }
 
   // Each room goes to whichever side of the hall is shorter so far.
-  const sides: Record<'north' | 'south', { cursor: number; items: Array<(typeof sized)[number] & { x0: number }> }> = {
-    north: { cursor: 1, items: [] },
-    south: { cursor: 1, items: [] },
-  };
-  const order: Array<{ side: 'north' | 'south'; i: number }> = [];
-  for (const s of sized) {
-    const side = sides.north.cursor <= sides.south.cursor ? 'north' : 'south';
-    order.push({ side, i: sides[side].items.length });
-    sides[side].items.push({ ...s, x0: sides[side].cursor });
-    sides[side].cursor += s.w + 1;
-  }
+  type Sized = { room: Room; w: number; d: number; x0: number; side: 'north' | 'south' };
+  const cursor = { north: 1 + foyer, south: 1 + foyer };
+  const sized: Sized[] = world.rooms.map((room) => {
+    const side = cursor.north <= cursor.south ? 'north' : 'south';
+    const s = chooseShape(room, side);
+    const x0 = cursor[side];
+    cursor[side] += s.w + 1;
+    return { room, ...s, x0, side };
+  });
 
-  const hallLen = Math.max(4, sides.north.cursor - 2, sides.south.cursor - 2);
+  const hallLen = Math.max(foyer + 2, cursor.north - 2, cursor.south - 2);
   const cols = hallLen + 2;
-  const dn = Math.max(0, ...sides.north.items.map((s) => s.d));
-  const ds = Math.max(0, ...sides.south.items.map((s) => s.d));
+  const dn = Math.max(0, ...sized.filter((s) => s.side === 'north').map((s) => s.d));
+  const ds = Math.max(0, ...sized.filter((s) => s.side === 'south').map((s) => s.d));
   const hallRow = dn > 0 ? dn + 2 : 1;
   const rows = hallRow + HALL_W + (ds > 0 ? ds + 2 : 1);
 
@@ -170,72 +497,50 @@ export function buildLayout(world: World, hallWidgets: Widget[] = []): Layout {
 
   const plans: RoomPlan[] = [];
   const placements: Placement[] = [];
+  const props: Prop[] = [];
   const obstacles: Obstacle[] = [];
   const dropped: Widget[] = [];
+  const notes: string[] = [];
 
-  order.forEach(({ side, i }, index) => {
-    const s = sides[side].items[i]!;
+  sized.forEach((s, index) => {
     const z = index + 1;
-    const doorRow = side === 'north' ? hallRow - 1 : hallRow + HALL_W;
-    const z0 = side === 'north' ? doorRow - s.d : doorRow + 1;
+    const doorRow = s.side === 'north' ? hallRow - 1 : hallRow + HALL_W;
+    const z0 = s.side === 'north' ? doorRow - s.d : doorRow + 1;
     const doorCx = s.x0 + Math.floor(s.w / 2);
     for (let cz = z0; cz < z0 + s.d; cz++) for (let cx = s.x0; cx < s.x0 + s.w; cx++) set(cx, cz, z);
     set(doorCx, doorRow, z);
     door[doorRow * cols + doorCx] = 1;
 
-    const hallFace: Face = side === 'north' ? { cx: doorCx, cz: hallRow, dir: 'N' } : { cx: doorCx, cz: hallRow + HALL_W - 1, dir: 'S' };
-    const inside = side === 'north' ? z0 + s.d - 1 : z0;
-    const plan: RoomPlan = {
+    const hallFace: Face = s.side === 'north' ? { cx: doorCx, cz: hallRow, dir: 'N' } : { cx: doorCx, cz: hallRow + HALL_W - 1, dir: 'S' };
+    const inside = s.side === 'north' ? z0 + s.d - 1 : z0;
+    plans.push({
       room: s.room,
       zone: z,
-      side,
+      side: s.side,
       x0: s.x0,
       z0,
       w: s.w,
       d: s.d,
       door: { cx: doorCx, cz: doorRow },
       sign: facePose(hallFace, DOOR_H + (WALL_H - DOOR_H) / 2, 0.03),
-      entry: { x: cellCentre(doorCx), z: cellCentre(inside), yaw: side === 'north' ? 0 : Math.PI },
-    };
-    plans.push(plan);
+      entry: { x: cellCentre(doorCx), z: cellCentre(inside), yaw: s.side === 'north' ? 0 : Math.PI },
+    });
 
-    const faces = wallFaces(plan);
-    const spots = floorSpots(plan);
-    for (const widget of s.room.widgets) {
-      if (MOUNT[widget.type] === 'wall') {
-        const face = faces.shift();
-        if (!face) {
-          dropped.push(widget);
-          continue;
-        }
-        placements.push({ widget, zone: z, mount: 'wall', ...facePose(face, 1.55) });
-      } else {
-        const spot = spots.shift();
-        if (!spot) {
-          dropped.push(widget);
-          continue;
-        }
-        const x = cellCentre(spot.cx);
-        const zz = cellCentre(spot.cz);
-        // A floor widget turns to face the door.
-        placements.push({ widget, zone: z, mount: 'floor', x, y: 0, z: zz, rotY: side === 'north' ? 0 : Math.PI });
-        obstacles.push({ x, z: zz, r: FLOOR_RADIUS[widget.type] ?? 0.5 });
-      }
-    }
+    const shape = { w: s.w, d: s.d, side: s.side };
+    const r = furnish(s.room, { ...shape, x0: s.x0, z0, doorU: doorU(shape) }, z);
+    placements.push(...r.placements);
+    props.push(...r.props);
+    obstacles.push(...r.obstacles);
+    dropped.push(...r.dropped);
+    for (const w of r.moved) notes.push(`"${w.label}" in "${s.room.name}" couldn't go where it asked (${[w.place, spanOf(w) === 2 ? 'two faces wide' : ''].filter(Boolean).join(', ')}), so it went where there was room.`);
+    if (r.lostDecor) notes.push(`"${s.room.name}" had no room left for ${r.lostDecor} of its decor.`);
+    for (const w of r.dropped) notes.push(`"${w.label}" didn't fit in "${s.room.name}", which is as large as a room gets.`);
   });
 
-  // The hall's own widgets hang on its end walls, the far (east) end first.
-  const hallFaces: Face[] = [];
-  for (let i = 0; i < HALL_W; i++) hallFaces.push({ cx: hallLen, cz: hallRow + i, dir: 'E' });
-  for (let i = 0; i < HALL_W; i++) hallFaces.push({ cx: 1, cz: hallRow + i, dir: 'W' });
-  for (const widget of hallWidgets) {
-    const face = hallFaces.shift();
-    if (!face) {
-      dropped.push(widget);
-      continue;
-    }
-    placements.push({ widget, zone: 0, mount: 'wall', ...facePose(face, 1.55) });
-  }
+  const hall = placeHall(hallWidgets, foyer, hallRow, hallLen);
+  placements.push(...hall.placements);
+  dropped.push(...hall.dropped);
+  for (const w of hall.dropped) notes.push(`"${w.label}" has no place in the hall: ${WIDGETS[w.type].mount === 'floor' ? 'the hall only has walls to hang things on' : 'its walls are full'}.`);
 
   return {
     cols,
@@ -245,10 +550,13 @@ export function buildLayout(world: World, hallWidgets: Widget[] = []): Layout {
     door,
     plans,
     placements,
+    props,
     obstacles,
+    styles: [world.hallStyle, ...plans.map((p) => p.room.style)],
     // Just inside the west end of the hall, looking down it (east is -yaw: forward is -z at yaw 0).
     spawn: { x: cellCentre(1), z: (hallRow + HALL_W / 2) * CELL, yaw: -Math.PI / 2 },
     dropped,
+    notes,
   };
 }
 
@@ -296,6 +604,45 @@ export function slide(layout: Layout, x: number, z: number, dx: number, dz: numb
     } else break;
   }
   return { x, z };
+}
+
+/**
+ * Where the player stands once the plan has changed under them: in the same
+ * room, as far from its door as they were, so a level redrawn mid-walk doesn't
+ * throw them back to the start. Null when they were nowhere that still exists.
+ */
+export function carryOver(prev: Layout, next: Layout, at: { x: number; z: number; yaw: number }): { x: number; z: number; yaw: number } | null {
+  const z = zoneAt(prev, at.x, at.z);
+  if (z < 0) return null;
+  let from = prev.spawn;
+  let to = next.spawn;
+  let flip = false;
+  if (z > 0) {
+    const was = prev.plans[z - 1]!;
+    const now = next.plans.find((p) => p.room.id === was.room.id);
+    if (!now) return null;
+    from = was.entry;
+    to = now.entry;
+    flip = was.side !== now.side;
+  }
+  // Across a flip from one side of the hall to the other, the room is the same room turned around.
+  const k = flip ? -1 : 1;
+  const want = { x: to.x + (at.x - from.x) * k, z: to.z + (at.z - from.z) * k, yaw: at.yaw + (flip ? Math.PI : 0) };
+  const zone = z === 0 ? 0 : next.plans.findIndex((p) => p.room.id === prev.plans[z - 1]!.room.id) + 1;
+  if (zoneAt(next, want.x, want.z) === zone && !blocked(next, want.x, want.z)) return want;
+  return { ...to, yaw: z === 0 ? at.yaw : to.yaw };
+}
+
+/** Which wall of its room a wall widget hangs on, as seen on walking in. Null in the hall, or for something on the floor. */
+export function wallOf(layout: Layout, p: Placement): 'back' | 'front' | 'left' | 'right' | null {
+  const plan = layout.plans[p.zone - 1];
+  if (!plan || p.mount !== 'wall') return null;
+  const north = plan.side === 'north';
+  // The cell just in front of it is the room cell whose wall it hangs on.
+  const cx = Math.floor((p.x + Math.sin(p.rotY) * 0.3) / CELL);
+  const cz = Math.floor((p.z + Math.cos(p.rotY) * 0.3) / CELL);
+  if (Math.abs(Math.cos(p.rotY)) > 0.5) return (cz === plan.z0) === north ? 'back' : 'front';
+  return (cx === plan.x0) === north ? 'left' : 'right';
 }
 
 /** The plan as text, for tests and for reading a layout in a terminal. */

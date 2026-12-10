@@ -4,10 +4,16 @@ import { CabaneSource, HttpError, fetchServerConfig, listWorkspaces, type Server
 import { DemoSource } from './source/demo';
 import type { Source, WorkspaceInfo } from './source/types';
 import { defaultSettings, forgetToken, loadSettings, loadToken, saveSettings, saveToken, type Settings } from './settings';
-import { fingerprint, loadWorld } from './world/load';
+import { fingerprint, levelStamp, loadWorld } from './world/load';
 import type { World } from './world/schema';
 
-/** How often a running game looks for a changed world. A few minutes behind is fine. */
+/**
+ * A running game looks at its level files every few seconds, which costs one
+ * small request, and reads the whole world again as soon as one of them has
+ * changed. Now and then it reads the whole world anyway, for what no level file
+ * says: a new room, a new conversation, mail.
+ */
+const WATCH_MS = 15_000;
 const REFRESH_MS = 120_000;
 
 type Phase = { name: 'setup'; error?: string } | { name: 'loading'; label: string } | { name: 'playing'; source: Source; world: World; refresh: boolean };
@@ -86,16 +92,28 @@ export function App() {
     };
   }, [enter, enterDemo]);
 
-  // While playing a real Cabane: read the world again now and then, and redraw only if it changed.
+  // While playing a real Cabane: watch the level files, and redraw when the world they describe has changed.
   const playing = phase.name === 'playing' ? phase : null;
   useEffect(() => {
     if (!playing?.refresh) return;
     const { source } = playing;
     let current = fingerprint(playing.world);
-    const timer = window.setInterval(async () => {
-      if (document.hidden) return;
+    let sources = playing.world.sources;
+    let stamp: string | null = null;
+    let readAt = Date.now();
+    let busy = false;
+    const tick = async () => {
+      if (document.hidden || busy) return;
+      busy = true;
       try {
+        const now = await levelStamp(source, sources);
+        // The first look only notes how the files stand.
+        const edited = stamp !== null && now !== stamp;
+        stamp = now;
+        if (!edited && Date.now() - readAt < REFRESH_MS) return;
+        readAt = Date.now();
         const world = await loadWorld(source, { worldPath: settings.worldPath, roomFile: settings.roomFile });
+        sources = world.sources;
         const next = fingerprint(world);
         if (next !== current) {
           current = next;
@@ -103,9 +121,19 @@ export function App() {
         }
       } catch (e) {
         console.warn('Refresh failed; keeping the world as it was.', e);
+      } finally {
+        busy = false;
       }
-    }, REFRESH_MS);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(() => void tick(), WATCH_MS);
+    // Coming back to the tab looks at once instead of waiting out the interval.
+    const seen = () => void (document.hidden || tick());
+    document.addEventListener('visibilitychange', seen);
+    void tick();
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', seen);
+    };
     // The world itself is left out on purpose: a refresh must not restart its own timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing?.source, playing?.refresh, settings.worldPath, settings.roomFile]);
@@ -247,14 +275,14 @@ function Setup({
               <details>
                 <summary>Where the world is written</summary>
                 <label>
-                  Index file
+                  Level file
                   <input value={s.worldPath} spellCheck={false} onChange={(e) => setS({ ...s, worldPath: e.target.value || defaultSettings.worldPath })} />
                 </label>
                 <label>
                   Room file, in each room's folder
                   <input value={s.roomFile} spellCheck={false} onChange={(e) => setS({ ...s, roomFile: e.target.value || defaultSettings.roomFile })} />
                 </label>
-                <p className="muted">Neither file has to exist: without them, every room gets its charter, chat and conversations.</p>
+                <p className="muted">Neither file has to exist: without them, every room gets its charter, chat and conversations. A running game looks at both every 15 seconds.</p>
               </details>
               <button className="primary" disabled={!chosen} onClick={() => chosen && onEnter(chosen, token.trim() || null, s)}>
                 Walk in

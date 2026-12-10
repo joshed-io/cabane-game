@@ -1,15 +1,18 @@
 import { listRooms, unwrap, type Ask, type CabaneRoom, type ConversationRow, type FileRow } from '../source/api';
 import type { OpCall, Source } from '../source/types';
-import { WORLD_VERSION, dedupe, normalizeRoom, normalizeWidget, slugify, type Room, type Widget, type World } from './schema';
+import { WORLD_VERSION, dedupe, normalizeRoom, normalizeWidget, slugify, widgetList, type Room, type Widget, type World } from './schema';
+import { resolveStyle } from './style';
 
 // Turns a workspace into a world.
 //
 // Two files, both optional, both the workspace's to keep:
 //
-//   the index      one per workspace (default /game/world.json): the list of
-//                  game rooms, in order. Without it, every Cabane room is a room.
+//   the level      one per workspace (default /game/world.json): the rooms, in
+//                  order, what each holds, and what hangs in the hall. Without
+//                  it, every Cabane room is a room.
 //   a room file    one per Cabane room, `game.json` in the room's own folder:
-//                  the widgets that room adds, and its theme.
+//                  what that room adds, and how it looks. The level can say
+//                  the same things about a room, and wins where both do.
 //
 // A Cabane room with no file still gets a room, with what every room has: its
 // charter, its chat, its conversations, and an easel when it has a page.
@@ -62,12 +65,11 @@ function standardWidgets(room: CabaneRoom, files: FileRow[]): Obj[] {
   return widgets;
 }
 
-function cabaneRoomToRoom(room: CabaneRoom, files: FileRow[], file: unknown | null): Room {
+function cabaneRoomToRoom(room: CabaneRoom, files: FileRow[], file: unknown | null, warnings: string[]): Room {
   const own = isObj(file) ? file : {};
-  const ownWidgets = Array.isArray(own.widgets) ? own.widgets : [];
   const standard = own.standard === false ? [] : standardWidgets(room, files);
   // The room's own widgets come first: the wall you face on walking in is theirs.
-  return normalizeRoom({ ...own, widgets: [...ownWidgets, ...standard] }, { id: room.slug, name: room.name, cabaneRoom: room.slug });
+  return normalizeRoom({ ...own, things: undefined, widgets: [...widgetList(own), ...standard] }, { id: room.slug, name: room.name, cabaneRoom: room.slug }, warnings);
 }
 
 const prettyName = (file: string) =>
@@ -83,7 +85,7 @@ async function hydrate(source: Source, input: Room[], hall: Widget[], opts: Requ
   const slots: Array<{ widget: Widget; index: number }> = [];
   // The hall is hydrated like a room, then taken back out.
   const HALL = '\u0000hall';
-  const rooms: Room[] = [...input, { id: HALL, name: 'Hall', theme: 'cabin', widgets: hall }];
+  const rooms: Room[] = [...input, { ...normalizeRoom({}, { id: 'hall' }), id: HALL, widgets: hall }];
   for (const room of rooms) {
     for (const widget of room.widgets) {
       if (widget.type === 'gallery' && widget.folder) {
@@ -92,6 +94,9 @@ async function hydrate(source: Source, input: Room[], hall: Widget[], opts: Requ
       } else if (widget.type === 'notebooks') {
         slots.push({ widget, index: calls.length });
         calls.push({ op: 'conversations.list', args: { roomSlug: widget.conversations.room, limit: widget.conversations.limit ?? 12, summary: false } });
+      } else if (widget.type === 'documents' && widget.folder) {
+        slots.push({ widget, index: calls.length });
+        calls.push({ op: 'files.list', args: { path: widget.folder, mime: 'text/' } });
       } else if (widget.type === 'mailbox') {
         slots.push({ widget, index: calls.length });
         calls.push({ op: 'asks.list', args: { state: 'open', limit: 50, ...(widget.target ? { target: widget.target } : {}) } });
@@ -114,6 +119,8 @@ async function hydrate(source: Source, input: Room[], hall: Widget[], opts: Requ
         ].slice(0, widget.limit ?? opts.galleryLimit);
         return images.map((im, i) => ({
           type: 'painting',
+          place: widget.place,
+          size: widget.size,
           id: `${widget.id}/${i}`,
           label: im.title ?? `${widget.label} ${i + 1}`,
           image: im.image,
@@ -125,6 +132,11 @@ async function hydrate(source: Source, input: Room[], hall: Widget[], opts: Requ
         const convs = unwrap<{ conversations: ConversationRow[] }>(byWidget.get(widget.id))?.conversations;
         for (const c of convs ?? []) if (!activeAt || c.updatedAt > activeAt) activeAt = c.updatedAt;
         return [{ ...widget, count: convs?.length }];
+      }
+      if (widget.type === 'documents') {
+        const listed = unwrap<{ files: FileRow[] }>(byWidget.get(widget.id))?.files ?? [];
+        const limit = widget.limit ?? 12;
+        return [{ ...widget, count: Math.min(limit, (widget.files?.length ?? 0) + listed.length) }];
       }
       if (widget.type === 'mailbox') {
         return [{ ...widget, count: unwrap<{ asks: Ask[] }>(byWidget.get(widget.id))?.asks.length ?? 0 }];
@@ -198,7 +210,7 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
       const p = roomFilePath(x.room);
       const file = p ? parse(texts.get(p) ?? null, p, warnings) : null;
       const { cabaneRoom: _c, ...overrides } = x.extra;
-      rooms.push(cabaneRoomToRoom(x.room, filesOf.get(x.room.slug) ?? [], { ...(isObj(file) ? file : {}), ...overrides }));
+      rooms.push(cabaneRoomToRoom(x.room, filesOf.get(x.room.slug) ?? [], { ...(isObj(file) ? file : {}), ...overrides }, warnings));
     } else if (x.kind === 'file') {
       const text = texts.get(x.path) ?? null;
       if (text === null) {
@@ -209,14 +221,16 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
       if (!isObj(file)) continue;
       const { file: _f, ...overrides } = x.extra;
       const fallbackId = slugify(x.path.split('/').pop()!.replace(/\.json$/i, ''));
-      rooms.push(normalizeRoom({ ...file, ...overrides }, { id: fallbackId }));
+      rooms.push(normalizeRoom({ ...file, ...overrides }, { id: fallbackId }, warnings));
     } else {
-      rooms.push(normalizeRoom(x.def, { id: slugify(String(x.def.name ?? `room-${rooms.length + 1}`)) }));
+      rooms.push(normalizeRoom(x.def, { id: slugify(String(x.def.name ?? `room-${rooms.length + 1}`)) }, warnings));
     }
   }
 
-  // The hall holds a mailbox unless the index says what it holds.
-  const hallRaw: unknown[] = indexObj && Array.isArray(indexObj.hall) ? indexObj.hall : [{ type: 'mailbox', id: 'mailbox' }];
+  // The hall holds a mailbox unless the level says what it holds: a list of widgets, or `{ style, widgets }`.
+  const hallDef = indexObj && isObj(indexObj.hall) ? indexObj.hall : null;
+  const listed = indexObj && Array.isArray(indexObj.hall) ? indexObj.hall : hallDef && (Array.isArray(hallDef.widgets) || Array.isArray(hallDef.things)) ? widgetList(hallDef) : null;
+  const hallRaw: unknown[] = listed ?? [{ type: 'mailbox', id: 'mailbox' }];
   const { rooms: hydrated, hall } = await hydrate(source, dedupe(rooms), hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), opts, warnings);
   for (const room of hydrated) {
     for (const t of room.widgets) {
@@ -229,12 +243,32 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     name: (indexObj && typeof indexObj.name === 'string' && indexObj.name) || source.workspace.name,
     rooms: hydrated,
     hall,
+    hallStyle: resolveStyle(hallDef?.style ?? indexObj?.hallStyle, 'cabin'),
+    // Every file a change to which would change this world, including the ones that don't exist yet.
+    sources: [...new Set([opts.worldPath, ...withFolder.map((r) => `${r.homeFolder}/${opts.roomFile}`), ...wanted])],
     warnings,
   };
 }
 
+/**
+ * A short string that changes when any of a world's level files does: one
+ * cheap request, which is what lets a running game look every few seconds.
+ * It asks for a single byte of each file and compares what Cabane says the
+ * whole file hashes to; a file that isn't there counts as empty.
+ */
+export async function levelStamp(source: Source, paths: string[]): Promise<string> {
+  const results = await source.batch(paths.map((path): OpCall => ({ op: 'files.read', args: { path, maxBytes: 1 } })));
+  return results
+    .map((r) => {
+      if (r.ok) return (r.result as { sha256?: string }).sha256 ?? '?';
+      // A read that failed for any reason but "no such file" must not look like a change, or like no change: it's its own state.
+      return r.error.kind === 'not_found' ? '-' : `!${r.error.kind}`;
+    })
+    .join(' ');
+}
+
 /** A string that changes when the world's definition does: what a refresh compares. */
-export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms, world.hall]);
+export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms, world.hall, world.hallStyle.key, world.hallStyle.light]);
 
 // Kept for callers that build a widget outside a file (the hall's welcome note).
 export { normalizeWidget };

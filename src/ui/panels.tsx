@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cabaneLink, useGameContext } from '../game/context';
 import { imageBlob } from '../game/images';
-import { appendLine, listAsks, listConversations, listMessages, listRooms, readText, type Ask, type ConversationRow, type Message } from '../source/api';
+import { dueSoon } from '../game/widgets';
+import { appendLine, listAsks, listConversations, listFolder, listMessages, listRooms, readText, type Ask, type ConversationRow, type Message } from '../source/api';
 import type { Source } from '../source/types';
-import type { Widget } from '../world/schema';
+import type { Pin, Widget } from '../world/schema';
 import { Markdown } from './Markdown';
 import { useAsync, type Async } from './useAsync';
 
@@ -476,6 +477,218 @@ function QuizPanel({ widget }: { widget: Of<'quiz'> }) {
   );
 }
 
+// ---- the board -------------------------------------------------------------------
+
+/** Todos ticked in this visit, by board: a board that's closed and opened again remembers. */
+const ticked = new Map<string, Set<string>>();
+
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+function dueText(due: string): string {
+  const d = new Date(due);
+  const days = Math.round((midnight(d) - midnight(new Date())) / 86_400_000);
+  if (days < -1) return `${-days} days late`;
+  if (days === -1) return 'due yesterday';
+  if (days === 0) return 'due today';
+  if (days === 1) return 'due tomorrow';
+  if (days < 14) return `due in ${days} days`;
+  return `due ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+}
+
+function BoardPanel({ widget }: { widget: Of<'board'> }) {
+  const { source } = useGameContext();
+  const { record, saved } = useResults(widget);
+  const [mine, setMine] = useState(() => new Set(ticked.get(widget.id)));
+  const toggle = (pin: Pin) => {
+    const next = new Set(mine);
+    if (next.has(pin.text)) next.delete(pin.text);
+    else next.add(pin.text);
+    record(pin.text, next.has(pin.text) ? 'done' : 'not done');
+    ticked.set(widget.id, next);
+    setMine(next);
+  };
+  if (!widget.pins.length) return <p className="muted">Nothing is pinned here.</p>;
+  const todos = widget.pins.some((p) => p.kind === 'todo');
+  return (
+    <>
+      <ul className="pins">
+        {widget.pins.map((pin, i) => {
+          const done = pin.done || mine.has(pin.text);
+          const hot = !done && (pin.urgent || dueSoon(pin));
+          return (
+            <li key={i} className={`pin ${pin.colour} ${pin.kind}${done ? ' done' : ''}${hot ? ' hot' : ''}`}>
+              {pin.kind === 'photo' && pin.image && <WorkspaceImage path={pin.image} alt={pin.text} />}
+              <div className="pin-head">
+                {pin.kind === 'todo' && (
+                  <button className="tick-box" role="checkbox" aria-checked={done} aria-label={done ? 'Done' : 'Mark as done'} disabled={pin.done} onClick={() => toggle(pin)}>
+                    {done ? '✓' : ''}
+                  </button>
+                )}
+                {pin.text && <span className="pin-text">{pin.text}</span>}
+              </div>
+              {(pin.due || pin.urgent) && (
+                <span className="pin-due">
+                  {pin.urgent && 'Don’t miss'}
+                  {pin.urgent && pin.due && ' · '}
+                  {pin.due && dueText(pin.due)}
+                </span>
+              )}
+              {pin.detail && <Markdown text={pin.detail} />}
+              {pin.conversation && <CabaneLink to={cabaneLink(source, { conversation: pin.conversation })}>Open the conversation</CabaneLink>}
+              {pin.file && <CabaneLink to={cabaneLink(source, { file: pin.file })}>Open the file</CabaneLink>}
+            </li>
+          );
+        })}
+      </ul>
+      {todos && !widget.results && <p className="muted">Ticks here last for this visit: the board names no `results` file to keep them in.</p>}
+      {todos && widget.results && saved === 'idle' && mine.size > 0 && <p className="muted">What you ticked is written to {widget.results} when you close the board.</p>}
+      {saved === 'failed' && <p className="error">The ticks couldn't be saved to {widget.results}.</p>}
+    </>
+  );
+}
+
+// ---- documents -------------------------------------------------------------------
+
+type Doc = { file: string; title: string; updatedAt?: string };
+
+const docTitle = (path: string) =>
+  path
+    .split('/')
+    .pop()!
+    .replace(/\.[a-z0-9]+$/i, '')
+    .replace(/[-_]+/g, ' ');
+
+async function documents(source: Source, widget: Of<'documents'>): Promise<Doc[]> {
+  const named: Doc[] = (widget.files ?? []).map((f) => ({ file: f.file, title: f.title ?? docTitle(f.file) }));
+  const listed = widget.folder ? await listFolder(source, widget.folder, 'text/') : [];
+  const seen = new Set(named.map((d) => d.file));
+  const rest = listed
+    .filter((f) => !seen.has(f.path))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((f) => ({ file: f.path, title: docTitle(f.name), updatedAt: f.updatedAt }));
+  return [...named, ...rest].slice(0, widget.limit ?? 12);
+}
+
+function DocumentBody({ doc }: { doc: Doc }) {
+  const { source } = useGameContext();
+  const state = useAsync(() => readText(source, doc.file), [doc.file]);
+  return (
+    <>
+      <Loading state={state} empty="There is nothing at that path.">
+        {(text) => (/\.(md|markdown|txt)$/i.test(doc.file) ? <Markdown text={text ?? ''} /> : <pre>{text}</pre>)}
+      </Loading>
+      <CabaneLink to={cabaneLink(source, { file: doc.file })}>Open the file in Cabane</CabaneLink>
+    </>
+  );
+}
+
+function DocumentsPanel({ widget }: { widget: Of<'documents'> }) {
+  const { source } = useGameContext();
+  const [open, setOpen] = useState<Doc | null>(null);
+  const state = useAsync(() => documents(source, widget), [widget.id]);
+  if (open) {
+    return (
+      <>
+        <button className="back" onClick={() => setOpen(null)}>
+          ← All documents
+        </button>
+        <h3>{open.title}</h3>
+        <DocumentBody doc={open} />
+      </>
+    );
+  }
+  return (
+    <Loading state={state} empty="No documents here yet.">
+      {(docs: Doc[]) => (
+        <ul className="rows">
+          {docs.map((d) => (
+            <li key={d.file}>
+              <button onClick={() => setOpen(d)}>
+                <span className="row-title">{d.title}</span>
+                <span className="row-meta">
+                  {d.updatedAt ? `${when(d.updatedAt)} · ` : ''}
+                  {d.file}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Loading>
+  );
+}
+
+// ---- the chart -------------------------------------------------------------------
+
+function ChartPanel({ widget }: { widget: Of<'chart'> }) {
+  const { values, goal, labels, unit } = widget;
+  const W = 640;
+  const H = 260;
+  const box = { x: 46, y: 14, w: W - 60, h: H - 46 };
+  const lo = Math.min(...values, goal ?? Infinity);
+  const hi = Math.max(...values, goal ?? -Infinity);
+  const pad = (hi - lo || 1) * 0.12;
+  const px = (i: number) => (widget.draw === 'bars' ? box.x + (box.w / values.length) * (i + 0.5) : box.x + (i / (values.length - 1)) * box.w);
+  const py = (v: number) => box.y + box.h - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * box.h;
+  const last = values[values.length - 1]!;
+  const first = values[0]!;
+  const delta = last - first;
+  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  // A label under every point when there are few; otherwise the first, the middle and the last.
+  const shown = values.length <= 8 ? values.map((_, i) => i) : [0, Math.floor((values.length - 1) / 2), values.length - 1];
+  return (
+    <>
+      <p className="big-number">
+        {fmt(last)}
+        {unit && <small> {unit}</small>}
+        <small className="delta">
+          {' '}
+          {delta > 0 ? '▲' : delta < 0 ? '▼' : '■'} {fmt(Math.abs(delta))} since {labels?.[0] || 'the start'}
+        </small>
+      </p>
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${widget.label}: ${values.map(fmt).join(', ')}`}>
+        {[lo, (lo + hi) / 2, hi].map((v, i) => (
+          <g key={i}>
+            <line x1={box.x} x2={box.x + box.w} y1={py(v)} y2={py(v)} className="rule" />
+            <text x={box.x - 8} y={py(v) + 4} textAnchor="end">
+              {fmt(v)}
+            </text>
+          </g>
+        ))}
+        {goal !== undefined && (
+          <>
+            <line x1={box.x} x2={box.x + box.w} y1={py(goal)} y2={py(goal)} className="goal" />
+            <text x={box.x + box.w} y={py(goal) - 6} textAnchor="end" className="goal-text">
+              goal {fmt(goal)}
+            </text>
+          </>
+        )}
+        {widget.draw === 'bars' ? (
+          values.map((v, i) => {
+            const bw = Math.min(40, (box.w / values.length) * 0.66);
+            return <rect key={i} x={px(i) - bw / 2} y={py(v)} width={bw} height={Math.max(0, box.y + box.h - py(v))} className={i === values.length - 1 ? 'bar last' : 'bar'} />;
+          })
+        ) : (
+          <>
+            <polyline points={values.map((v, i) => `${px(i)},${py(v)}`).join(' ')} className="line" />
+            {values.map((v, i) => (
+              <circle key={i} cx={px(i)} cy={py(v)} r={i === values.length - 1 ? 5 : 2.5} className={i === values.length - 1 ? 'dot last' : 'dot'} />
+            ))}
+          </>
+        )}
+        <line x1={box.x} x2={box.x + box.w} y1={box.y + box.h} y2={box.y + box.h} className="axis" />
+        {labels &&
+          shown.map((i) => (
+            <text key={i} x={px(i)} y={H - 10} textAnchor={i === 0 && widget.draw !== 'bars' ? 'start' : i === values.length - 1 && widget.draw !== 'bars' ? 'end' : 'middle'}>
+              {labels[i]}
+            </text>
+          ))}
+      </svg>
+      {widget.detail && <Markdown text={widget.detail} />}
+    </>
+  );
+}
+
 export function Panel({ widget }: { widget: Widget }) {
   switch (widget.type) {
     case 'note':
@@ -498,25 +711,15 @@ export function Panel({ widget }: { widget: Widget }) {
       return <PagePanel widget={widget} />;
     case 'mailbox':
       return <MailboxPanel widget={widget} />;
+    case 'board':
+      return <BoardPanel widget={widget} />;
+    case 'documents':
+      return <DocumentsPanel widget={widget} />;
+    case 'chart':
+      return <ChartPanel widget={widget} />;
     case 'gallery':
       return <p className="muted">This gallery has no pictures.</p>;
     case 'unknown':
       return <UnknownPanel widget={widget} />;
   }
 }
-
-/** What the prompt says you can do with a widget. */
-export const VERB: Record<Widget['type'], string> = {
-  note: 'Read',
-  chalkboard: 'Read',
-  notebooks: 'Open',
-  painting: 'Look at',
-  gauge: 'Check',
-  list: 'Read',
-  flashcards: 'Practise',
-  quiz: 'Take',
-  page: 'Look at',
-  mailbox: 'Check',
-  gallery: 'Open',
-  unknown: 'Open',
-};

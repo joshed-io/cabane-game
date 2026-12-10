@@ -1,8 +1,8 @@
 # Cabane game
 
-A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room the widgets that room has: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else the room puts on show: paintings, a gauge, flashcards, a quiz.
+A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room what that room holds: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else has been put there: a bulletin board, paintings, a chart, a desk of documents, flashcards, a quiz.
 
-"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from files kept in the workspace**, and the game only knows how to draw types of widgets.
+"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from a level file kept in the workspace**. The level says which rooms there are, what kind each is, how it looks, which widgets it holds and roughly where, and how it's decorated. The game knows how to draw kinds of rooms and types of widgets, and fixes the exact spots. Whoever keeps the file, a person or an agent on a timer, is the level designer: a running game picks up a change within 15 seconds. [docs/world-format.md](docs/world-format.md) is the format.
 
 ## Run it
 
@@ -54,42 +54,52 @@ Text is never drawn in the 3D view beyond a title. Using a widget opens a panel,
 
 ```
 workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layout ──▶ scene (Three.js)
-  world.json        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, widgets.tsx
-  game.json                    widgets                placements  panels (HTML): panels.tsx
+  world.json        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, widgets.tsx, decor.tsx
+  game.json                    widgets,              placements,  panels (HTML): panels.tsx
+                               decor                 props
 ```
 
-- **`src/world/schema.ts`** is the world format: rooms, widgets, and what each widget type needs. A widget of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
-- **`src/world/load.ts`** reads a workspace into a `World`. See [docs/world-format.md](docs/world-format.md).
-- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions, the map and where widgets hang are all read off that one grid. Rooms grow to fit what's in them.
-- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every texture is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`widgets.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
+- **`src/world/schema.ts`** is the level format: rooms, their kinds, widgets and decor. `WIDGETS` is the widget library: for each type, whether it hangs or stands, how much wall it takes, and what the prompt calls using it. A widget of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
+- **`src/world/style.ts`** is how a room looks: presets, materials, colours and light, as data.
+- **`src/world/load.ts`** reads a workspace into a `World`, and takes the stamp of its level files that a running game watches.
+- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions and the map are read off that one grid. Each room's walls, floor and corners are slots; a room's kind sets its shape and the order slots are handed out in, a widget's `place` and `size` are honoured where they can be, and a room grows until they are.
+- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every surface is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`widgets.tsx`, `decor.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
 - **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
-- **`server/api.mjs`** forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity saves its results. It is written against web standards (`Request`, `Response`, `fetch`) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
+- **`server/api.mjs`** forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity or a ticked todo saves its results. It is written against web standards (`Request`, `Response`, `fetch`) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
 
 ## What it reads and writes
 
-Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images the MCP tool `read_binary` (Cabane's operations return no image bytes yet; `server/api.mjs` is the only place that knows).
+Reads, all through the token's own access: `rooms.list`, `files.list`, `files.read`, `conversations.list`, `conversations.listMessages`, `asks.list`, and for images `files.download`, which gives a short-lived signed address the server fetches and passes on. The list of workspaces on the start screen comes from the MCP tool `list_workspaces`.
 
-Writes: one. An activity with a `results` path appends lines to that file.
+Writes: one. A widget with a `results` path (an activity, or a board whose todos get ticked) appends lines to that file.
 
-A running game reads the world again every two minutes and redraws only if it changed. That is also when the mailbox's flag goes up and a door's lantern lights.
+A running game watches its level files: every 15 seconds it asks for their hashes in one small request, and reads the world again when one has changed, keeping the player where they stand. Every two minutes it reads the world again anyway, which is when the mailbox's flag goes up and a door's lantern lights.
 
 ## The hall
 
-The hall belongs to no room. It holds a welcome note, and a mailbox whose flag is up when exchanges are waiting on the person. Beside each door hangs a lantern, lit when a conversation in that room moved in the last 24 hours: standing in the hall shows where widgets are happening.
+The hall belongs to no room. It starts with a foyer, a stretch with no doors where the hall's own widgets hang beside the player as they walk in: whatever the level lists (a board of what not to miss, say), a welcome note, and by default a mailbox whose flag is up when exchanges are waiting on the person. Beside each door hangs a lantern, lit when a conversation in that room moved in the last 24 hours: standing in the hall shows where widgets are happening.
 
 ## Checks
 
 ```sh
 pnpm test           # schema, loader, layout, results: against the demo workspace; the API handler: against a stand-in Cabane
 pnpm typecheck
+pnpm check-level level.json                  # what the game makes of a level file
 node scripts/shots.mjs http://127.0.0.1:8787 shots 'demo&pixels=retro'
+node scripts/reload-check.mjs                # after pnpm build
 ```
+
+`pnpm check-level <file.json>` reads a level or a room file from disk and says what the game would make of it: each room's kind, size and style, where every widget landed, and every note the map would show. It needs no Cabane.
 
 `scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one widget of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here. It walks in Retro unless the query says otherwise: without a graphics card, Smooth's lighting is drawn at a few frames a second.
 
+`scripts/reload-check.mjs` checks what the demo can't. It starts a stand-in Cabane and the game's own server in front of it, walks in, edits the level on disk, and waits for the running game to redraw with the player still in their room. It also checks that an image reaches a wall through `files.download`, and that the token never goes to storage.
+
 ## Not there yet
 
-- Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results.
+- Writing in a chat or a conversation from inside the game. Panels are read-only, apart from activity results and ticked todos.
+- Widgets bound to more of Cabane: a room's tasks, a chart read from a CSV.
+- Floor widgets in the hall, and rooms with a shape of their own (pillars, alcoves).
 - Agents in the rooms, at work.
 - Answering an exchange from the mailbox: Cabane has no operation for it, so the mailbox links out.
 - Touch controls.

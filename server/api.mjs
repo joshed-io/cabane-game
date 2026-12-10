@@ -109,8 +109,7 @@ export function createApi({ cabaneUrl = DEFAULT_CABANE_URL, serverToken = '', fe
     const result = message.result ?? {};
     if (result.isError) {
       const said = result.content?.find((c) => c.type === 'text')?.text ?? 'tool_error';
-      const status = /"error":"not_found"/.test(said) ? 404 : /not_a_binary_file/.test(said) ? 415 : 502;
-      throw fail(status, said.slice(0, 200));
+      throw fail(/"error":"not_found"/.test(said) ? 404 : 502, said.slice(0, 200));
     }
     if (result.structuredContent) return result.structuredContent;
     const said = result.content?.find((c) => c.type === 'text')?.text;
@@ -158,9 +157,13 @@ export function createApi({ cabaneUrl = DEFAULT_CABANE_URL, serverToken = '', fe
       const workspace = parts[2];
       const path = url.searchParams.get('path') ?? '';
       if (!UUID.test(workspace) || !path.startsWith('/')) return json(400, { error: 'bad_request' });
-      // Cabane's operations return no image bytes: its MCP server's `read_binary`
-      // gives a short-lived link to them, which is fetched here and passed on.
-      const file = await mcpTool(token, 'read_binary', { workspaceId: workspace, path });
+      // `files.download` gives a short-lived signed address for the bytes, which
+      // are fetched here and passed on: the browser never sees that address.
+      const asked = await cabane(`/api/workspaces/${workspace}/ops/query`, token, { method: 'POST', body: JSON.stringify({ op: 'files.download', args: { path } }) });
+      if (asked.status === 401) return json(401, { error: 'unauthenticated' });
+      const answer = await asked.json().catch(() => null);
+      if (!asked.ok || !answer?.ok) return json(answer?.error?.kind === 'not_found' ? 404 : 502, { error: answer?.error?.kind === 'not_found' ? 'not_found' : 'upstream_failed' });
+      const file = answer.result ?? {};
       if (!file.downloadUrl || !String(file.mime ?? '').startsWith('image/')) return json(415, { error: 'not_an_image' });
       if (Number(file.size) > MAX_IMAGE) return json(413, { error: 'image_too_large' });
       const bytes = await call(file.downloadUrl, { signal: AbortSignal.timeout(60_000) });

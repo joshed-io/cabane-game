@@ -16,19 +16,51 @@ const data = {
   workspace: { id: 'demo', name: 'Demo cabin' },
   rooms: [room('Reading room', 'reading'), room('Study', 'study'), room('Workshop', 'workshop')],
   files: {
-    // The index: every Cabane room, then two rooms that are no Cabane room at all.
+    // The level: what hangs in the hall, every Cabane room, then three rooms that are no Cabane room at all.
     '/game/world.json': {
-      version: 1,
+      version: 2,
       name: 'Demo cabin',
+      hall: {
+        widgets: [
+          {
+            type: 'board',
+            title: "Don't miss",
+            results: '/game/ticked.csv',
+            pins: [
+              { kind: 'todo', text: 'Answer Sage about the shelf', detail: 'Oak or pine? The question is in the mailbox across the hall.', urgent: true },
+              { kind: 'todo', text: 'Mock test before Friday', detail: 'Forty questions, timed. The plinth in the **Study** has three to warm up on.', colour: 'pink' },
+              { text: 'Six books chosen for the summer', detail: 'The shortlist is in the **Reading room**, on the table.', colour: 'green' },
+              { kind: 'photo', image: '/pictures/lake-at-dawn.svg', text: 'Lake at dawn' },
+              { kind: 'todo', text: 'Verbs of movement', done: true, colour: 'blue' },
+              'Twelve days in a row in the Study',
+            ],
+          },
+          { type: 'mailbox', id: 'mailbox' },
+        ],
+      },
       rooms: [
         { cabaneRooms: '*' },
         { file: '/game/gallery.json' },
         {
+          id: 'office',
+          name: 'Office',
+          // A preset, with two parts of it changed.
+          style: { base: 'parlour', wall: 'panels', wallColour: '#5b4636', floor: 'carpet', floorColour: '#2f4a44', light: 'bright' },
+          decor: ['window', { type: 'plant', place: 'back' }, 'lamp', { type: 'rug', colour: '#7a2f35' }],
+          widgets: [
+            { type: 'chart', title: 'Pages read', unit: 'pages', goal: 40, size: 'large', points: [{ label: 'Mon', value: 12 }, { label: 'Tue', value: 30 }, { label: 'Wed', value: 22 }, { label: 'Thu', value: 41 }, { label: 'Fri', value: 35 }, { label: 'Sat', value: 52 }, { label: 'Sun', value: 46 }], detail: 'The goal is **40 pages a day**. Thursday was the first day over it.' },
+            { type: 'chart', title: 'Shelf budget', unit: '€', draw: 'bars', place: 'left', values: [20, 45, 45, 80, 110], labels: ['wood', 'screws', 'oil', 'brackets', 'total'] },
+            { type: 'documents', title: 'Papers', folder: '/papers', place: 'centre' },
+            { type: 'painting', image: '/pictures/pine-ridge.svg', title: 'Pine ridge', place: 'right' },
+            { type: 'note', title: 'About the office', place: 'right', text: 'Everything about this room is written in the level file: its panelled walls and carpet, the window, the plant, the lamp and the rug, and where each widget asked to be.\n\nThe game chose the exact spots.' },
+          ],
+        },
+        {
           id: 'cellar',
           name: 'Cellar',
-          theme: 'stone',
+          style: { base: 'stone', light: 'dim' },
           widgets: [
-            { type: 'note', title: 'About the cellar', text: 'This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a widget whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said.' },
+            { type: 'note', title: 'About the cellar', text: 'This room is written **inline** in the level file. It belongs to no Cabane room.\n\nThe crate beside you is a widget whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said.' },
             { type: 'jukebox', label: 'Jukebox', tracks: ['One', 'Two'] },
           ],
         },
@@ -37,19 +69,24 @@ const data = {
     '/game/gallery.json': {
       id: 'gallery',
       name: 'Gallery',
-      theme: 'gallery',
+      kind: 'gallery',
       widgets: [
-        { type: 'note', title: 'The gallery', text: 'Every image in the folder `/pictures` hangs here. Add a file to the folder and a painting appears; nobody edits a list.' },
+        { type: 'note', title: 'The gallery', place: 'front', text: 'Every image in the folder `/pictures` hangs here. Add a file to the folder and a painting appears; nobody edits a list.\n\nThe room is of the kind `gallery`: long and shallow, with benches.' },
         { type: 'gallery', folder: '/pictures' },
       ],
     },
+    '/game/ticked.csv': 'date,widget,item,result\n',
+    '/papers/cutting-list.md': '# Cutting list\n\n| Part | Length | Count |\n| --- | --- | --- |\n| Side | 90 cm | 2 |\n| Shelf | 76 cm | 3 |\n| Back rail | 76 cm | 1 |\n\nCut the sides first.',
+    '/papers/summer-books.md': '# Books for the summer\n\n1. The long novel, part two\n2. A history of maps\n3. Poems, the short ones\n4. A cookbook, to read not to cook from\n5. The atlas, again\n6. Something chosen on the day',
+    '/papers/letter-to-the-carpenter.md': '# Letter to the carpenter\n\nThank you for the offcuts. The shelf is going up in the hall this month, oak if the budget holds.',
 
     '/rooms/reading/ABOUT.md': '# Reading room\n\nWhat the household is reading, and what it thought of it.\n\nThis room has **no room file**. What you see is what every Cabane room gets: this charter, the chalkboard for the room chat, the notebooks for its conversations, and an easel because the room has a page.',
     '/rooms/reading/index.html': '<!doctype html><title>Reading room</title>',
 
-    '/rooms/study/ABOUT.md': '# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which adds the cards, the quiz, the streak and the plan for the week.',
+    '/rooms/study/ABOUT.md': '# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which makes it a room of the kind `study` and adds the cards, the quiz, the streak and the plan for the week.',
     '/rooms/study/game.json': {
-      theme: 'study',
+      kind: 'study',
+      decor: [{ type: 'plant', place: 'front' }],
       widgets: [
         {
           type: 'flashcards',
@@ -74,14 +111,14 @@ const data = {
             { prompt: 'At a junction with no sign and no markings, who goes first?', options: ['The vehicle on the wider road', 'The vehicle coming from the right', 'The vehicle going fastest'], answer: 1, explain: 'Priority to the right.' },
           ],
         },
-        { type: 'gauge', label: 'Streak', value: 12, max: 30, unit: 'days', detail: 'Twelve days in a row. The best so far is **19**.' },
+        { type: 'gauge', label: 'Streak', place: 'left', value: 12, max: 30, unit: 'days', detail: 'Twelve days in a row. The best so far is **19**.' },
         { type: 'list', title: 'This week', items: [{ text: 'Verbs of movement', done: true }, { text: 'Signs: priorities', done: true }, 'Listening: a radio programme', { text: 'Mock test', detail: 'Forty questions, timed.' }] },
       ],
     },
     '/rooms/study/reviews.csv': 'date,widget,item,result\n',
 
     '/rooms/workshop/ABOUT.md': '# Workshop\n\nWidgets being built. A room whose file sets only a theme.',
-    '/rooms/workshop/game.json': { theme: 'workshop', widgets: [] },
+    '/rooms/workshop/game.json': { style: 'workshop', decor: ['bench'] },
   },
   images,
   conversations: [

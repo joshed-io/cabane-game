@@ -1,0 +1,163 @@
+// Checks the part of the game a demo can't: a real Cabane, read through the
+// game's own server, with a level that changes while the game is running.
+//
+// It starts a stand-in Cabane (a few operations over a folder of files it
+// makes in a temp dir), starts the game's server pointed at it, walks in with
+// a headless browser, then edits the level on disk and waits for the running
+// game to redraw. It also checks that an image reaches a wall through
+// `files.download`.
+//
+//   pnpm build && node scripts/reload-check.mjs
+//
+// Needs Playwright (`PLAYWRIGHT_MODULE` names its entry when it isn't a dependency).
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const WS = '11111111-2222-4333-8444-555555555555';
+const CABANE_PORT = 9911;
+const GAME_PORT = 8799;
+const root = mkdtempSync(join(tmpdir(), 'cabane-standin-'));
+const put = (path, content) => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+};
+
+const level = (extra = {}) => ({
+  version: 2,
+  name: 'Stand-in cabin',
+  hall: [{ type: 'board', title: 'Pinned', pins: ['one', { kind: 'photo', image: '/art/sun.svg', text: 'Sun' }] }],
+  rooms: [{ cabaneRooms: '*' }, { id: 'wall', name: 'Wall', widgets: [{ type: 'painting', image: '/art/sun.svg', title: 'Sun', size: 'large' }] }],
+  ...extra,
+});
+put('/game/world.json', level());
+put('/rooms/den/ABOUT.md', '# Den');
+put('/art/sun.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#f2b06a"/><circle cx="200" cy="150" r="80" fill="#d8402e"/></svg>');
+
+const mime = (p) => (p.endsWith('.svg') ? 'image/svg+xml' : p.endsWith('.json') ? 'application/json' : 'text/markdown');
+const seen = { reads: 0, downloads: 0, blobs: 0 };
+
+/** The few operations the game calls, answered from the folder. */
+function run({ op, args = {} }) {
+  const path = String(args.path ?? '');
+  const disk = join(root, path);
+  const notFound = { ok: false, error: { kind: 'not_found', code: 'not_found', message: `no file at ${path}` } };
+  switch (op) {
+    case 'rooms.list':
+      return { ok: true, result: { rooms: [{ id: 'r1', name: 'Den', slug: 'den', mainConversationId: null, visibility: 'public', archived: false, homeFolder: '/rooms/den' }] } };
+    case 'files.read': {
+      seen.reads++;
+      if (!existsSync(disk) || !statSync(disk).isFile()) return notFound;
+      const content = readFileSync(disk, 'utf8');
+      // Like Cabane: the hash is of the whole file, however little of it was asked for.
+      return { ok: true, result: { path, sha256: createHash('sha256').update(content).digest('hex'), content: content.slice(0, args.maxBytes ?? 16384), more: null } };
+    }
+    case 'files.list': {
+      const names = existsSync(disk) && statSync(disk).isDirectory() ? readdirSync(disk).filter((n) => statSync(join(disk, n)).isFile()) : [];
+      const files = names.map((name) => ({ name, path: `${path}/${name}`, mime: mime(name), size: 1, updatedAt: '2026-01-01T00:00:00.000Z' })).filter((f) => f.mime.startsWith(args.mime ?? ''));
+      return { ok: true, result: { path, folders: [], files } };
+    }
+    case 'files.download':
+      seen.downloads++;
+      if (!existsSync(disk)) return notFound;
+      return { ok: true, result: { path, mime: mime(path), size: statSync(disk).size, sha256: 'x', downloadUrl: `http://127.0.0.1:${CABANE_PORT}/blob${path}`, expiresAt: '' } };
+    case 'conversations.list':
+      return { ok: true, result: { conversations: [] } };
+    case 'asks.list':
+      return { ok: true, result: { asks: [] } };
+    default:
+      return { ok: false, error: { kind: 'unknown_op', code: 'unknown_op', message: op } };
+  }
+}
+
+const cabane = createServer(async (req, res) => {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const send = (status, value, type = 'application/json') => res.writeHead(status, { 'Content-Type': type }).end(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value));
+  if (req.url.startsWith('/blob/')) {
+    seen.blobs++;
+    // A signed address takes no token: one arriving here would mean the game's server leaked it.
+    if (req.headers.authorization) return send(400, { error: 'a token was sent to storage' });
+    const path = decodeURIComponent(req.url.slice(5));
+    return send(200, readFileSync(join(root, path)), mime(path));
+  }
+  if (req.url === '/api/mcp') {
+    return send(200, { jsonrpc: '2.0', id: 1, result: { structuredContent: { user: { name: 'Test' }, workspaces: [{ id: WS, name: 'Stand-in', slug: 'standin', url: 'http://cabane.example/standin' }] } } });
+  }
+  if (req.url === `/api/workspaces/${WS}/ops/query`) {
+    const asked = JSON.parse(body);
+    return send(200, asked.ops ? { ok: true, results: asked.ops.map(run) } : run(asked));
+  }
+  send(404, { error: 'not_found' });
+}).listen(CABANE_PORT, '127.0.0.1');
+
+const game = spawn(process.execPath, ['server/index.mjs'], {
+  env: { ...process.env, CABANE_URL: `http://127.0.0.1:${CABANE_PORT}`, CABANE_TOKEN: 'standin', PORT: String(GAME_PORT), HOST: '127.0.0.1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
+  stdio: ['ignore', 'inherit', 'inherit'],
+});
+
+const problems = [];
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) problems.push(what);
+};
+let browser;
+try {
+  await new Promise((r) => setTimeout(r, 1200));
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+  browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_MCP_EXECUTABLE_PATH || undefined,
+    args: ['--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+  });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  const images = [];
+  page.on('response', (r) => r.url().includes('/api/image/') && images.push(r.status()));
+  const wc = (fn, ...args) => page.evaluate(([f, a]) => window.__wc[f](...a), [fn, args]);
+
+  await page.goto(`http://127.0.0.1:${GAME_PORT}/?ws=${WS}&pixels=retro`);
+  await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
+  check(JSON.stringify(await wc('rooms')) === '["den","wall"]', 'walks into a Cabane read through the game server');
+
+  // Stand in the room with the painting, so its image is fetched.
+  await wc('goto', 'wall');
+  await page.waitForTimeout(4000);
+  check(images.length > 0 && images.every((s) => s === 200), `an image reaches the wall through files.download (${images.join(', ') || 'no request'})`);
+  check(seen.downloads > 0 && seen.blobs > 0, 'the server asked Cabane for a signed address and fetched it without the token');
+  const before = (await wc('state')).player;
+
+  // The level's keeper edits it: a new room, and a new pin.
+  const readsBefore = seen.reads;
+  const edited = level();
+  edited.rooms.push({ id: 'added', name: 'Added', kind: 'gallery', widgets: [{ type: 'note', text: 'new' }] });
+  edited.hall[0].pins.push({ kind: 'todo', text: 'added while playing', urgent: true });
+  put('/game/world.json', edited);
+  const t0 = Date.now();
+  const arrived = await page.waitForFunction(() => window.__wc.rooms().includes('added'), null, { timeout: 40_000 }).then(() => true, () => false);
+  check(arrived, `an edit to the level reaches the running game (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  check(await page.locator('.toast').count() > 0, 'the game says the cabin was rearranged');
+  const after = (await wc('state')).player;
+  check((await wc('state')).zone === 2 || Math.hypot(after.x - before.x, after.z - before.z) < 0.01, 'the player is still standing in the same room');
+
+  // A room file appearing where there was none is seen too.
+  put('/rooms/den/game.json', { style: 'stone', widgets: [{ type: 'gauge', id: 'g', label: 'Heat', value: 3, max: 10 }] });
+  const gauge = await page.waitForFunction(() => window.__wc.widgets().includes('den/g'), null, { timeout: 40_000 }).then(() => true, () => false);
+  check(gauge, 'a room file that appears is picked up');
+  console.log(`(${seen.reads - readsBefore} file reads since the first edit)`);
+} catch (e) {
+  problems.push(`the check itself failed: ${e.message}`);
+} finally {
+  await browser?.close();
+  game.kill();
+  cabane.close();
+}
+if (problems.length) {
+  console.log(`\n${problems.length} problem(s):`);
+  for (const p of problems) console.log(` - ${p}`);
+  process.exit(1);
+}
+console.log('\nno problems');
+process.exit(0);

@@ -3,9 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
 import { CELL, WALL_H, cellCentre, type Layout } from '../world/layout';
-import { HALL_THEME, buildSurfaces } from './geometry';
+import { DecorView } from './decor';
+import { buildSurfaces } from './geometry';
 import { player } from './store';
-import { THEME, themeTextures } from './textures';
+import { styleTextures } from './textures';
 import { DoorSign, WidgetView } from './widgets';
 
 // Loaded only when asked for: the pixel looks never need it.
@@ -22,7 +23,7 @@ function Surfaces({ layout }: { layout: Layout }) {
         geometry.setAttribute('normal', new THREE.Float32BufferAttribute(s.normals, 3));
         geometry.setAttribute('uv', new THREE.Float32BufferAttribute(s.uvs, 2));
         geometry.setIndex(s.indices);
-        return { key: `${s.theme}/${s.kind}`, geometry, map: themeTextures(s.theme)[s.kind] };
+        return { key: `${s.style.key}/${s.kind}`, geometry, map: styleTextures(s.style)[s.kind] };
       }),
     [layout],
   );
@@ -38,7 +39,15 @@ function Surfaces({ layout }: { layout: Layout }) {
   );
 }
 
-type LampSpec = { key: string; x: number; z: number; reach: number; power: number };
+type LampSpec = { key: string; x: number; z: number; reach: number; power: number; color: string };
+
+/** What a style's `light` does to the lamps of its room: their colour, and how strong they are. */
+const LIGHT = {
+  warm: { color: '#ffd9a0', k: 1 },
+  cool: { color: '#dfe8ff', k: 1 },
+  bright: { color: '#fff0d4', k: 1.4 },
+  dim: { color: '#ffc47e', k: 0.55 },
+} as const;
 
 /** How many lamps give light at once. The count never changes, so the renderer never has to rebuild for it. */
 const LIT = 8;
@@ -59,13 +68,14 @@ function Lamps({ layout, depth }: { layout: Layout; depth: boolean }) {
   const lamps = useMemo(() => {
     const out: LampSpec[] = [];
     for (const p of layout.plans) {
-      out.push({ key: `room-${p.zone}`, x: (p.x0 + p.w / 2) * CELL, z: (p.z0 + p.d / 2) * CELL, reach: Math.hypot(p.w, p.d) * CELL * 0.8 + 4, power: 2.1 + Math.sqrt(p.w * p.d) * 0.22 });
+      const light = LIGHT[p.room.style.light];
+      out.push({ key: `room-${p.zone}`, x: (p.x0 + p.w / 2) * CELL, z: (p.z0 + p.d / 2) * CELL, reach: Math.hypot(p.w, p.d) * CELL * 0.8 + 4, power: (2.1 + Math.sqrt(p.w * p.d) * 0.22) * light.k, color: light.color });
     }
     // Along the hall, one lamp every three cells.
     const hallRows: number[] = [];
     for (let cz = 0; cz < layout.rows; cz++) if (layout.zone[cz * layout.cols + 1] === 0) hallRows.push(cz);
     const z = ((hallRows[0] ?? 0) + hallRows.length / 2) * CELL;
-    for (let cx = 2; cx < layout.cols - 1; cx += 3) out.push({ key: `hall-${cx}`, x: cellCentre(cx), z, reach: 12, power: 2.3 });
+    for (let cx = 2; cx < layout.cols - 1; cx += 3) out.push({ key: `hall-${cx}`, x: cellCentre(cx), z, reach: 12, power: 2.3 * LIGHT[layout.styles[0]!.light].k, color: LIGHT[layout.styles[0]!.light].color });
     return out;
   }, [layout]);
 
@@ -92,6 +102,7 @@ function Lamps({ layout, depth }: { layout: Layout; depth: boolean }) {
         continue;
       }
       light.position.set(lamp.x, LAMP_Y, lamp.z);
+      light.color.set(lamp.color);
       light.distance = lamp.reach;
       // The farthest lit lamps fade out, so a lamp handing its light on is never seen to switch off.
       const d = Math.sqrt(d2(order[n]!));
@@ -159,10 +170,13 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       <Lamps layout={layout} depth={depth} />
       <Surfaces layout={layout} />
       {layout.plans.map((plan) => (
-        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} theme={THEME[plan.room.theme]} activeAt={plan.room.activeAt} glow={depth} />
+        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} activeAt={plan.room.activeAt} glow={depth} />
       ))}
       {layout.placements.map((p) => (
-        <WidgetView key={p.widget.id} p={p} source={source} theme={THEME[p.zone === 0 ? HALL_THEME : layout.plans[p.zone - 1]!.room.theme]} />
+        <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} />
+      ))}
+      {layout.props.map((p) => (
+        <DecorView key={p.key} p={p} style={layout.styles[p.zone]!} glow={depth} />
       ))}
       {depth && (
         <Suspense fallback={null}>

@@ -16,12 +16,11 @@ function fakeCabane() {
       if (name === 'list_workspaces') {
         return mcp({ structuredContent: { user: { name: 'Sam', email: 'sam@example.com' }, workspaces: [{ id: WS, name: 'Home', slug: 'home', url: 'https://c.example/home', role: 'owner' }] } });
       }
-      if (name === 'read_binary') {
-        if (body.params.arguments.path === '/notes.md') return mcp({ isError: true, content: [{ type: 'text', text: 'not_a_binary_file' }] });
-        // As an event stream, which the MCP server may also answer with.
-        const message = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { structuredContent: { mime: 'image/png', size: 4, downloadUrl: 'https://storage.example/signed' } } });
-        return new Response(`event: message\ndata: ${message}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
-      }
+    }
+    if (String(url).includes('/ops/query') && body?.op === 'files.download') {
+      const { path } = body.args;
+      if (path === '/gone.png') return new Response(JSON.stringify({ ok: false, error: { kind: 'not_found', code: 'not_found', message: 'no file' } }));
+      return new Response(JSON.stringify({ ok: true, result: { path, mime: path.endsWith('.md') ? 'text/markdown' : 'image/png', size: 4, sha256: 'x', downloadUrl: 'https://storage.example/signed' } }));
     }
     if (String(url) === 'https://storage.example/signed') return new Response(new Uint8Array([1, 2, 3, 4]));
     if (String(url).includes('/ops/')) return new Response(JSON.stringify({ ok: true, echoed: body }), { status: 200 });
@@ -97,9 +96,18 @@ describe('the API handler', () => {
     expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 3, 4]);
   });
 
-  it('answers 415 for a file that is no image, and 401 for a token Cabane refuses', async () => {
+  it('asks Cabane for a signed address with the visitor’s token, and fetches it with none', async () => {
+    const { ask, calls } = setup();
+    await ask(`/api/image/${WS}?path=${encodeURIComponent('/art/a.png')}`, { headers: auth });
+    expect(calls[0]).toMatchObject({ url: `https://c.example/api/workspaces/${WS}/ops/query`, auth: 'Bearer tok', body: { op: 'files.download', args: { path: '/art/a.png' } } });
+    expect(calls[1]).toMatchObject({ url: 'https://storage.example/signed', auth: undefined });
+  });
+
+  it('answers 415 for a file that is no image, 404 for one that is not there, and 401 for a token Cabane refuses', async () => {
     const { ask } = setup();
     expect((await ask(`/api/image/${WS}?path=/notes.md`, { headers: auth })).status).toBe(415);
+    expect((await ask(`/api/image/${WS}?path=/gone.png`, { headers: auth })).status).toBe(404);
+    expect((await ask(`/api/image/${WS}?path=/a.png`, { headers: { Authorization: 'Bearer wrong' } })).status).toBe(401);
     expect((await ask('/api/workspaces', { headers: { Authorization: 'Bearer wrong' } })).status).toBe(401);
   });
 

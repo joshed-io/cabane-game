@@ -1,16 +1,28 @@
-// The world format: what a workspace writes, and what the game draws.
+// The level format: what a workspace writes, and what the game draws.
 //
 // Nothing here names a room, a workspace or a subject. A world is a list of
-// rooms, a room is a list of widgets, and a widget has a `type` the game knows how
-// to draw and how to open. A type the game doesn't know still gets a place in the
-// room (a crate), so the data and the game can change independently.
+// rooms. A room has a kind (its shape and where things go), a style (how it
+// looks), widgets (what can be used) and decor (what is only there to be seen).
+// A widget has a `type` the game knows how to draw and how to open. A type the
+// game doesn't know still gets a place in the room (a crate), so the data and
+// the game can change independently.
 //
 // docs/world-format.md is the written version of this file.
 
-export const WORLD_VERSION = 1;
+import { resolveStyle, styleNameFor, type Style, type StyleName } from './style';
 
-export const THEMES = ['cabin', 'study', 'gallery', 'stone', 'workshop', 'parlour'] as const;
-export type ThemeName = (typeof THEMES)[number];
+export const WORLD_VERSION = 2;
+
+/** A room's kind: its shape, where its widgets go, and what furniture comes with it. */
+export const KINDS = ['room', 'gallery', 'study'] as const;
+export type KindName = (typeof KINDS)[number];
+
+/** The look a kind starts from when the level names no style. `room` has none: it gets one from its id. */
+export const KIND_STYLE: Partial<Record<KindName, StyleName>> = { gallery: 'gallery', study: 'study' };
+
+/** Where in a room something should go, as seen on walking in. The game picks the exact spot. */
+export const PLACES = ['back', 'left', 'right', 'front', 'centre'] as const;
+export type Place = (typeof PLACES)[number];
 
 /** A widget that points at live Cabane data: the game reads it when it's needed. */
 export type RoomBinding = { room: string; limit?: number };
@@ -60,6 +72,53 @@ export type MailboxWidget = {
   /** How many exchanges are waiting. Set by the loader, never by a file. */
   count?: number;
 };
+
+export const PIN_COLOURS = ['yellow', 'pink', 'green', 'blue', 'orange', 'white'] as const;
+export type PinColour = (typeof PIN_COLOURS)[number];
+/** One thing pinned to a board: a post-it, a todo, or a photo. */
+export type Pin = {
+  kind: 'note' | 'todo' | 'photo';
+  /** The few words written large on it. */
+  text: string;
+  /** The rest, in Markdown, read in the panel. */
+  detail?: string;
+  colour: PinColour;
+  done?: boolean;
+  /** Not to be missed: it gets a red pin, in the room and in the panel. */
+  urgent?: boolean;
+  /** A date (`2026-12-24`) it's due on. */
+  due?: string;
+  image?: string;
+  /** Where it came from in the workspace, linked from the panel. */
+  file?: string;
+  conversation?: string;
+};
+export type BoardWidget = { type: 'board'; title?: string; pins: Pin[]; results?: string };
+
+export type DocumentsWidget = {
+  type: 'documents';
+  title?: string;
+  /** Every text file in this folder, newest first. */
+  folder?: string;
+  files?: Array<{ file: string; title?: string }>;
+  limit?: number;
+  /** How many documents there are. Set by the loader, never by a file. */
+  count?: number;
+};
+
+export type ChartWidget = {
+  type: 'chart';
+  title?: string;
+  values: number[];
+  /** One per value, when given. */
+  labels?: string[];
+  unit?: string;
+  draw: 'line' | 'bars';
+  /** A level to reach, drawn as a dashed line. */
+  goal?: number;
+  detail?: string;
+};
+
 export type UnknownWidget = { type: 'unknown'; originalType: string; raw: unknown };
 
 export type WidgetBody =
@@ -74,6 +133,9 @@ export type WidgetBody =
   | QuizWidget
   | PageWidget
   | MailboxWidget
+  | BoardWidget
+  | DocumentsWidget
+  | ChartWidget
   | UnknownWidget;
 
 export type Widget = WidgetBody & {
@@ -81,19 +143,93 @@ export type Widget = WidgetBody & {
   id: string;
   /** What the prompt and the panel's title say. */
   label: string;
+  /** Where the level would like it. */
+  place?: Place;
+  /** `large` takes two wall faces where the type has a large form; `small` takes one. */
+  size?: 'small' | 'large';
 };
 
 export type WidgetType = Widget['type'];
 
+/**
+ * The widget library: what the game needs to know about a type before it can
+ * place it. What a type looks like is in src/game/widgets.tsx, and what it
+ * opens is in src/ui/panels.tsx.
+ */
+export type WidgetSpec = {
+  /** Hung on a wall, or standing on the floor. */
+  mount: 'wall' | 'floor';
+  /** Wall faces (2 m each) it takes when the level doesn't set a `size`. */
+  span: 1 | 2;
+  /** True when `size` changes it: `large` takes two faces, `small` one. */
+  sizes?: boolean;
+  /** How much floor it blocks, in metres from its centre. */
+  radius?: number;
+  /** Its label when the level gives none. */
+  label: string;
+  /** What the prompt says you can do with it. */
+  verb: string;
+};
+
+export const WIDGETS: Record<WidgetType, WidgetSpec> = {
+  note: { mount: 'wall', span: 1, label: 'Note', verb: 'Read' },
+  chalkboard: { mount: 'wall', span: 1, label: 'Chalkboard', verb: 'Read' },
+  notebooks: { mount: 'floor', span: 1, radius: 0.8, label: 'Notebooks', verb: 'Open' },
+  gallery: { mount: 'wall', span: 1, label: 'Gallery', verb: 'Open' },
+  painting: { mount: 'wall', span: 1, sizes: true, label: 'Painting', verb: 'Look at' },
+  gauge: { mount: 'wall', span: 1, label: 'Gauge', verb: 'Check' },
+  list: { mount: 'wall', span: 1, label: 'List', verb: 'Read' },
+  flashcards: { mount: 'floor', span: 1, radius: 0.5, label: 'Flashcards', verb: 'Practise' },
+  quiz: { mount: 'floor', span: 1, radius: 0.5, label: 'Quiz', verb: 'Take' },
+  page: { mount: 'floor', span: 1, radius: 0.45, label: 'Page', verb: 'Look at' },
+  mailbox: { mount: 'wall', span: 1, label: 'Mailbox', verb: 'Check' },
+  board: { mount: 'wall', span: 2, sizes: true, label: 'Board', verb: 'Read' },
+  documents: { mount: 'floor', span: 1, radius: 0.75, label: 'Documents', verb: 'Go through' },
+  chart: { mount: 'wall', span: 1, sizes: true, label: 'Chart', verb: 'Read' },
+  unknown: { mount: 'floor', span: 1, radius: 0.5, label: 'Crate', verb: 'Open' },
+};
+
+/** How many wall faces a widget asks for. */
+export function spanOf(w: Widget): 1 | 2 {
+  const spec = WIDGETS[w.type];
+  if (spec.mount !== 'wall') return 1;
+  if (spec.sizes && w.size) return w.size === 'large' ? 2 : 1;
+  return spec.span;
+}
+
+/** Decor: things a room has for the look of it. Nothing opens when you walk up to one. */
+export const DECOR = ['plant', 'rug', 'bench', 'bookshelf', 'window', 'lamp'] as const;
+export type DecorType = (typeof DECOR)[number];
+export type Decor = {
+  type: DecorType;
+  place?: Place;
+  /** A `#rrggbb` for the part of it that has a colour: a rug's wool, a plant's pot. */
+  colour?: string;
+};
+
+/** Where each kind of decor goes. */
+export const DECOR_MOUNT: Record<DecorType, 'wall' | 'floor' | 'corner' | 'flat'> = {
+  plant: 'corner',
+  lamp: 'corner',
+  rug: 'flat',
+  bench: 'floor',
+  bookshelf: 'wall',
+  window: 'wall',
+};
+
 export type Room = {
   id: string;
   name: string;
-  theme: ThemeName;
+  kind: KindName;
+  style: Style;
+  /** False when the level asked for the kind's own furniture to be left out. */
+  furnish: boolean;
   /** The Cabane room this game room came from, when it came from one. */
   cabaneRoom?: string;
   /** When something last happened in the room. Set by the loader, never by a file. */
   activeAt?: string;
   widgets: Widget[];
+  decor: Decor[];
 };
 
 export type World = {
@@ -102,45 +238,20 @@ export type World = {
   rooms: Room[];
   /** What hangs in the hall, which belongs to no room. */
   hall: Widget[];
-  /** Widgets the loader couldn't use, said once in the console and on the map. */
+  hallStyle: Style;
+  /** The level files this world was read from, whether or not each exists yet: what a running game watches. */
+  sources: string[];
+  /** What the loader couldn't use, said once in the console and on the map. */
   warnings: string[];
-};
-
-/** Where a widget goes: hung on a wall, or standing on the floor. */
-export const MOUNT: Record<WidgetType, 'wall' | 'floor'> = {
-  note: 'wall',
-  chalkboard: 'wall',
-  notebooks: 'floor',
-  gallery: 'wall',
-  painting: 'wall',
-  gauge: 'wall',
-  list: 'wall',
-  flashcards: 'floor',
-  quiz: 'floor',
-  page: 'floor',
-  mailbox: 'wall',
-  unknown: 'floor',
-};
-
-const DEFAULT_LABEL: Record<WidgetType, string> = {
-  note: 'Note',
-  chalkboard: 'Chalkboard',
-  notebooks: 'Notebooks',
-  gallery: 'Gallery',
-  painting: 'Painting',
-  gauge: 'Gauge',
-  list: 'List',
-  flashcards: 'Flashcards',
-  quiz: 'Quiz',
-  page: 'Page',
-  mailbox: 'Mailbox',
-  unknown: 'Crate',
 };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => ((list as readonly string[]).includes(String(v)) ? (v as T) : undefined);
+/** `center` is read as `centre`. */
+const place = (v: unknown): Place | undefined => oneOf(PLACES, v === 'center' || v === 'middle' ? 'centre' : v);
 
 export function slugify(s: string): string {
   return (
@@ -153,20 +264,34 @@ export function slugify(s: string): string {
   );
 }
 
-/** A stable theme for a room that doesn't name one, so rooms don't all look alike. */
-export function themeFor(id: string): ThemeName {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return THEMES[(h >>> 0) % THEMES.length]!;
-}
-
 function binding(v: unknown): RoomBinding | undefined {
   if (typeof v === 'string' && v) return { room: v };
   if (isObj(v) && str(v.room)) return { room: str(v.room)!, limit: num(v.limit) };
   return undefined;
+}
+
+function pin(raw: unknown, index: number): Pin[] {
+  if (typeof raw === 'string' && raw.trim()) return [{ kind: 'note', text: raw, colour: PIN_COLOURS[index % 4]! }];
+  if (!isObj(raw)) return [];
+  const image = str(raw.image);
+  const kind = oneOf(['note', 'todo', 'photo'] as const, raw.kind) ?? (image && !str(raw.text) ? 'photo' : typeof raw.done === 'boolean' ? 'todo' : image ? 'photo' : 'note');
+  const text = str(raw.text) ?? str(raw.title) ?? (kind === 'photo' ? '' : undefined);
+  if (text === undefined || (kind === 'photo' && !image)) return [];
+  const due = str(raw.due);
+  return [
+    {
+      kind,
+      text,
+      detail: str(raw.detail),
+      colour: oneOf(PIN_COLOURS, raw.colour ?? raw.color) ?? (kind === 'photo' ? 'white' : PIN_COLOURS[index % 4]!),
+      done: kind === 'todo' ? raw.done === true : undefined,
+      urgent: raw.urgent === true || undefined,
+      due: due && !Number.isNaN(Date.parse(due)) ? due : undefined,
+      image,
+      file: str(raw.file),
+      conversation: str(raw.conversation),
+    },
+  ];
 }
 
 /**
@@ -177,12 +302,13 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
   const o = isObj(raw) ? raw : {};
   const type = str(o.type) ?? 'unknown';
   const id = `${roomId}/${str(o.id) ?? `${index}-${slugify(type)}`}`;
-  const label = (fallback: string) => str(o.label) ?? str(o.title) ?? fallback;
+  const label = (t: WidgetType) => str(o.label) ?? str(o.title) ?? WIDGETS[t].label;
+  const common = { id, place: place(o.place), size: oneOf(['small', 'large'] as const, o.size) };
   const unknown = (): Widget => ({
     type: 'unknown',
     originalType: type,
     raw,
-    id,
+    ...common,
     label: str(o.label) ?? str(o.title) ?? (type === 'unknown' ? 'Crate' : `Crate (${type})`),
   });
 
@@ -192,18 +318,18 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
       const text = str(o.text);
       const file = str(o.file);
       if (!text && !file) return unknown();
-      return { type: 'note', id, label: label(DEFAULT_LABEL.note), title: str(o.title), text, file };
+      return { type: 'note', ...common, label: label('note'), title: str(o.title), text, file };
     }
     case 'chalkboard': {
       const chat = binding(o.chat);
       const conversation = str(o.conversation);
       if (!chat && !conversation) return unknown();
-      return { type: 'chalkboard', id, label: label(DEFAULT_LABEL.chalkboard), chat, conversation };
+      return { type: 'chalkboard', ...common, label: label('chalkboard'), chat, conversation };
     }
     case 'notebooks': {
       const conversations = binding(o.conversations);
       if (!conversations) return unknown();
-      return { type: 'notebooks', id, label: label(DEFAULT_LABEL.notebooks), conversations };
+      return { type: 'notebooks', ...common, label: label('notebooks'), conversations };
     }
     case 'gallery': {
       const folder = str(o.folder);
@@ -215,17 +341,19 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
           })
         : undefined;
       if (!folder && !images?.length) return unknown();
-      return { type: 'gallery', id, label: label(DEFAULT_LABEL.gallery), folder, images, limit: num(o.limit) };
+      return { type: 'gallery', ...common, label: label('gallery'), folder, images, limit: num(o.limit) };
     }
-    case 'painting': {
+    case 'painting':
+    case 'picture':
+    case 'photo': {
       const image = str(o.image);
       if (!image) return unknown();
-      return { type: 'painting', id, label: label(DEFAULT_LABEL.painting), image, title: str(o.title), caption: str(o.caption) };
+      return { type: 'painting', ...common, label: label('painting'), image, title: str(o.title), caption: str(o.caption) };
     }
     case 'gauge': {
       const value = num(o.value);
       if (value === undefined) return unknown();
-      return { type: 'gauge', id, label: label(DEFAULT_LABEL.gauge), value, max: num(o.max), unit: str(o.unit), detail: str(o.detail) };
+      return { type: 'gauge', ...common, label: label('gauge'), value, max: num(o.max), unit: str(o.unit), detail: str(o.detail) };
     }
     case 'list': {
       if (!Array.isArray(o.items)) return unknown();
@@ -234,7 +362,7 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
         if (isObj(it) && str(it.text)) return [{ text: str(it.text)!, detail: str(it.detail), done: it.done === true }];
         return [];
       });
-      return { type: 'list', id, label: label(DEFAULT_LABEL.list), title: str(o.title), items };
+      return { type: 'list', ...common, label: label('list'), title: str(o.title), items };
     }
     case 'flashcards': {
       if (!Array.isArray(o.cards)) return unknown();
@@ -244,7 +372,7 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
           : [],
       );
       if (!cards.length) return unknown();
-      return { type: 'flashcards', id, label: label(DEFAULT_LABEL.flashcards), title: str(o.title), cards, results: str(o.results) };
+      return { type: 'flashcards', ...common, label: label('flashcards'), title: str(o.title), cards, results: str(o.results) };
     }
     case 'quiz': {
       if (!Array.isArray(o.questions)) return unknown();
@@ -256,32 +384,82 @@ export function normalizeWidget(raw: unknown, roomId: string, index: number): Wi
         return [{ prompt: str(q.prompt)!, image: str(q.image), options, answer, explain: str(q.explain) }];
       });
       if (!questions.length) return unknown();
-      return { type: 'quiz', id, label: label(DEFAULT_LABEL.quiz), title: str(o.title), questions, results: str(o.results) };
+      return { type: 'quiz', ...common, label: label('quiz'), title: str(o.title), questions, results: str(o.results) };
     }
     case 'page': {
       const path = str(o.path);
       if (!path) return unknown();
-      return { type: 'page', id, label: label(DEFAULT_LABEL.page), title: str(o.title), path };
+      return { type: 'page', ...common, label: label('page'), title: str(o.title), path };
     }
     case 'mailbox':
-      return { type: 'mailbox', id, label: label(DEFAULT_LABEL.mailbox), target: str(o.target) };
+      return { type: 'mailbox', ...common, label: label('mailbox'), target: str(o.target) };
+    case 'board': {
+      if (!Array.isArray(o.pins)) return unknown();
+      const pins = o.pins.flatMap((p, i) => pin(p, i));
+      return { type: 'board', ...common, label: label('board'), title: str(o.title), pins, results: str(o.results) };
+    }
+    case 'documents': {
+      const folder = str(o.folder);
+      const files = Array.isArray(o.files)
+        ? o.files.flatMap((f) => {
+            if (typeof f === 'string' && f) return [{ file: f }];
+            if (isObj(f) && str(f.file)) return [{ file: str(f.file)!, title: str(f.title) }];
+            return [];
+          })
+        : undefined;
+      if (!folder && !files?.length) return unknown();
+      return { type: 'documents', ...common, label: label('documents'), title: str(o.title), folder, files, limit: num(o.limit) };
+    }
+    case 'chart': {
+      // Either `values` (with optional `labels`), or `points`: [{ label, value }].
+      const points = Array.isArray(o.points) ? o.points.flatMap((p) => (isObj(p) && num(p.value) !== undefined ? [{ label: str(p.label) ?? '', value: num(p.value)! }] : [])) : [];
+      const values = points.length ? points.map((p) => p.value) : Array.isArray(o.values) ? o.values.filter((v): v is number => num(v) !== undefined) : [];
+      if (values.length < 2) return unknown();
+      const given = points.length ? points.map((p) => p.label) : Array.isArray(o.labels) ? o.labels.map((l) => (typeof l === 'string' || typeof l === 'number' ? String(l) : '')) : [];
+      const labels = given.length === values.length && given.some(Boolean) ? given : undefined;
+      return { type: 'chart', ...common, label: label('chart'), title: str(o.title), values, labels, unit: str(o.unit), draw: o.draw === 'bars' ? 'bars' : 'line', goal: num(o.goal), detail: str(o.detail) };
+    }
     default:
       return unknown();
   }
 }
 
+/** One piece of decor from a file: `"plant"`, or `{ "type": "rug", "colour": "#7a2f2f" }`. Anything else is left out. */
+export function normalizeDecor(raw: unknown): Decor | null {
+  const o = typeof raw === 'string' ? { type: raw } : isObj(raw) ? raw : {};
+  const type = oneOf(DECOR, o.type);
+  if (!type) return null;
+  const c = typeof o.colour === 'string' ? o.colour : typeof o.color === 'string' ? o.color : undefined;
+  return { type, place: place(o.place), colour: c && /^#[0-9a-f]{6}$/i.test(c.trim()) ? c.trim().toLowerCase() : undefined };
+}
+
+/** The widgets a room or a hall lists. `things` is the name the first version of the format used. */
+export const widgetList = (o: Obj): unknown[] => (Array.isArray(o.widgets) ? o.widgets : Array.isArray(o.things) ? o.things : []);
+
 /** One room from a file. `fallback` supplies what the file leaves out. */
-export function normalizeRoom(raw: unknown, fallback: { id: string; name?: string; cabaneRoom?: string }): Room {
+export function normalizeRoom(raw: unknown, fallback: { id: string; name?: string; cabaneRoom?: string }, warnings?: string[]): Room {
   const o = isObj(raw) ? raw : {};
   const id = slugify(str(o.id) ?? fallback.id);
-  const theme = (THEMES as readonly string[]).includes(String(o.theme)) ? (o.theme as ThemeName) : themeFor(id);
-  const widgets = Array.isArray(o.widgets) ? o.widgets.map((t, i) => normalizeWidget(t, id, i)) : [];
+  const name = str(o.name) ?? fallback.name ?? id;
+  const kind = oneOf(KINDS, o.kind) ?? 'room';
+  if (o.kind !== undefined && kind !== o.kind) warnings?.push(`"${name}" asks for the kind "${String(o.kind)}", which the game doesn't have: it's a plain room.`);
+  // `theme` is the name the first version of the format used for `style`.
+  const style = resolveStyle(o.style ?? o.theme, KIND_STYLE[kind] ?? styleNameFor(id));
+  const decor: Decor[] = [];
+  for (const d of Array.isArray(o.decor) ? o.decor : []) {
+    const made = normalizeDecor(d);
+    if (made) decor.push(made);
+    else warnings?.push(`"${name}" lists decor the game doesn't have (${String(JSON.stringify(d)).slice(0, 60)}), so it was left out.`);
+  }
   return {
     id,
-    name: str(o.name) ?? fallback.name ?? id,
-    theme,
+    name,
+    kind,
+    style,
+    furnish: o.furnish !== false,
     cabaneRoom: str(o.cabaneRoom) ?? fallback.cabaneRoom,
-    widgets,
+    widgets: widgetList(o).map((t, i) => normalizeWidget(t, id, i)),
+    decor,
   };
 }
 

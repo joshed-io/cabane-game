@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { ThemeName } from '../world/schema';
+import type { CeilingName, FloorName, Style, WallName } from '../world/style';
 
 // Every surface in the game is painted here, in code, on a small canvas: no
 // image files, nothing to license, and the same picture on every machine. A
-// theme is three of them (wall, floor, ceiling) and a couple of colours.
+// style names three of them (wall, floor, ceiling), each a material in a colour.
 
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -304,40 +304,66 @@ const flat =
     grain(ctx, r, w, h, 0.018);
   };
 
-export type Theme = {
-  wall: Painter;
-  floor: Painter;
-  ceiling: Painter;
-  /** A colour for this room on the map, and for small trims. */
-  accent: string;
-  /** The colour of woodwork in this room: frames, door signs. */
-  wood: string;
+/** Wooden panelling from floor to ceiling, with a rail at shoulder height. */
+const panelling =
+  (base: string, trim: string): Painter =>
+  (ctx, r, w, h) => {
+    boards(base, true)(ctx, r, w, h);
+    ctx.fillStyle = shade(base, -0.12);
+    ctx.fillRect(0, Math.round(h * 0.42), w, 3);
+    ctx.fillStyle = shade(base, 0.08);
+    ctx.fillRect(0, Math.round(h * 0.42), w, 1);
+    skirting(ctx, w, h, trim, 6);
+  };
+
+/** A fitted carpet: one colour, a soft pile, a faint weave. */
+const carpet =
+  (base: string): Painter =>
+  (ctx, r, w, h) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = shade(base, 0.035);
+    for (let y = 0; y < h; y += 4) for (let x = (y / 4) % 2 ? 2 : 0; x < w; x += 4) ctx.fillRect(x, y, 2, 2);
+    grain(ctx, r, w, h, 0.045);
+  };
+
+// What each material's name paints, in a style's colours.
+const WALL: Record<WallName, (s: Style) => Painter> = {
+  logs: (s) => logs(s.wallColour),
+  brick: (s) => brick(s.wallColour, s.trim),
+  stone: (s) => stone(s.wallColour),
+  plaster: (s) => plaster(s.wallColour, s.trim),
+  wallpaper: (s) => wallpaper(s.wallColour, shade(s.wallColour, 0.04), s.trim),
+  panels: (s) => panelling(s.wallColour, s.trim),
+};
+const FLOOR: Record<FloorName, (s: Style) => Painter> = {
+  boards: (s) => boards(s.floorColour),
+  parquet: (s) => parquet(s.floorColour),
+  flagstones: (s) => flagstones(s.floorColour),
+  checker: (s) => checker(s.floorColour, '#44424a'),
+  concrete: (s) => concrete(s.floorColour),
+  carpet: (s) => carpet(s.floorColour),
+};
+const CEILING: Record<CeilingName, (s: Style) => Painter> = {
+  beams: (s) => beams(s.ceilingColour),
+  flat: (s) => flat(s.ceilingColour),
 };
 
-export const THEME: Record<ThemeName, Theme> = {
-  cabin: { wall: logs('#8f5f38'), floor: boards('#7a5230'), ceiling: beams('#5a3d26'), accent: '#c98b4a', wood: '#5a3a20' },
-  study: { wall: wallpaper('#33584a', '#3b6454', '#5b3a22'), floor: boards('#5c3a24'), ceiling: flat('#d2c8ae'), accent: '#4f8a72', wood: '#4a2e1a' },
-  gallery: { wall: plaster('#e9e4d6', '#8a7a62'), floor: parquet('#b98d58'), ceiling: flat('#f0ece2'), accent: '#d8cfb6', wood: '#6e5a3c' },
-  stone: { wall: stone('#7d7970'), floor: flagstones('#66625b'), ceiling: flat('#4c4a46'), accent: '#8f8b82', wood: '#4d4034' },
-  workshop: { wall: brick('#96503a', '#b8ada0'), floor: concrete('#85827c'), ceiling: beams('#4e4035'), accent: '#b86a4c', wood: '#54402c' },
-  parlour: { wall: wallpaper('#6d3340', '#7b3e4b', '#e6dcc6'), floor: checker('#d9d0b9', '#44424a'), ceiling: flat('#e4dccb'), accent: '#a4505f', wood: '#5d3b28' },
-};
+export type StyleTextures = { wall: THREE.Texture; floor: THREE.Texture; ceiling: THREE.Texture };
 
-export type ThemeTextures = { wall: THREE.Texture; floor: THREE.Texture; ceiling: THREE.Texture };
+const cache = new Map<string, StyleTextures>();
 
-const cache = new Map<ThemeName, ThemeTextures>();
-
-export function themeTextures(name: ThemeName): ThemeTextures {
-  let t = cache.get(name);
+/** A style's three surfaces, painted once and kept: two rooms that look the same share them. */
+export function styleTextures(style: Style): StyleTextures {
+  let t = cache.get(style.key);
   if (!t) {
-    const theme = THEME[name];
-    const seed = hash(name);
+    const seed = hash(style.key);
     t = {
-      wall: canvasTexture(WALL_W, WALL_PX, seed, theme.wall, true, 2),
-      floor: canvasTexture(64, 64, seed + 1, theme.floor, true, 2),
-      ceiling: canvasTexture(64, 64, seed + 2, theme.ceiling, true, 2),
+      wall: canvasTexture(WALL_W, WALL_PX, seed, WALL[style.wall](style), true, 2),
+      floor: canvasTexture(64, 64, seed + 1, FLOOR[style.floor](style), true, 2),
+      ceiling: canvasTexture(64, 64, seed + 2, CEILING[style.ceiling](style), true, 2),
     };
-    cache.set(name, t);
+    cache.set(style.key, t);
   }
   return t;
 }

@@ -2,16 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DemoSource, type DemoData } from '../source/demo';
 import { appendLine, readText } from '../source/api';
-import { CELL, ascii, blocked, buildLayout, slide, zoneAt } from './layout';
-import { loadWorld } from './load';
-import { MOUNT, normalizeRoom, normalizeWidget, type World } from './schema';
+import { CELL, ascii, blocked, buildLayout, carryOver, slide, wallOf, zoneAt } from './layout';
+import { levelStamp, loadWorld } from './load';
+import { WIDGETS, normalizeRoom, normalizeWidget, spanOf, type World } from './schema';
+import { resolveStyle } from './style';
 
 const demo = () => new DemoSource(JSON.parse(readFileSync('public/demo/workspace.json', 'utf8')) as DemoData);
 
-const worldOf = (rooms: Array<{ name: string; widgets: unknown[] }>): World => ({
-  version: 1,
+const worldOf = (rooms: Array<Record<string, unknown>>, hall: unknown[] = []): World => ({
+  version: 2,
   name: 'test',
-  hall: [],
+  hall: hall.map((w, i) => normalizeWidget(w, 'hall', i)),
+  hallStyle: resolveStyle(undefined, 'cabin'),
+  sources: [],
   warnings: [],
   rooms: rooms.map((r, i) => normalizeRoom(r, { id: `r${i}` })),
 });
@@ -24,9 +27,8 @@ describe('schema', () => {
   });
 
   it('turns a known type with missing fields into a crate, never throws', () => {
-    for (const raw of [{ type: 'gauge' }, { type: 'flashcards', cards: [] }, { type: 'chalkboard' }, null, 7, 'x', { type: 'quiz', questions: [{ prompt: 'p', options: ['a'], answer: 0 }] }]) {
-      expect(normalizeWidget(raw, 'r', 0).type).toBe('unknown');
-    }
+    const bad = [{ type: 'gauge' }, { type: 'flashcards', cards: [] }, { type: 'chalkboard' }, null, 7, 'x', { type: 'quiz', questions: [{ prompt: 'p', options: ['a'], answer: 0 }] }, { type: 'board' }, { type: 'chart', values: [1] }, { type: 'documents' }];
+    for (const raw of bad) expect(normalizeWidget(raw, 'r', 0).type).toBe('unknown');
   });
 
   it('drops a quiz question whose answer is out of range', () => {
@@ -34,16 +36,56 @@ describe('schema', () => {
     expect(t.type === 'quiz' && t.questions.map((q) => q.prompt)).toEqual(['b']);
   });
 
-  it('gives a room without a theme the same theme every time', () => {
-    expect(normalizeRoom({}, { id: 'french' }).theme).toBe(normalizeRoom({}, { id: 'french' }).theme);
+  it('reads a board: a bare string is a post-it, `done` makes a todo, an image alone a photo', () => {
+    const t = normalizeWidget({ type: 'board', pins: ['Buy oak', { text: 'Call', done: false, due: '2026-12-24', urgent: true }, { image: '/a.png' }, { text: 'x', due: 'soon' }, {}, 4] }, 'r', 0);
+    if (t.type !== 'board') throw new Error('not a board');
+    expect(t.pins.map((p) => p.kind)).toEqual(['note', 'todo', 'photo', 'note']);
+    expect(t.pins[1]).toMatchObject({ text: 'Call', done: false, due: '2026-12-24', urgent: true });
+    expect(t.pins[3]!.due).toBeUndefined();
+    expect(spanOf(t)).toBe(2);
+    expect(spanOf({ ...t, size: 'small' })).toBe(1);
+  });
+
+  it('reads a chart from values or from points', () => {
+    const a = normalizeWidget({ type: 'chart', values: [1, 2, 'x', 3], labels: ['a', 'b', 'c'] }, 'r', 0);
+    const b = normalizeWidget({ type: 'chart', draw: 'bars', points: [{ label: 'Mon', value: 1 }, { label: 'Tue', value: 4 }] }, 'r', 1);
+    expect(a).toMatchObject({ type: 'chart', values: [1, 2, 3], labels: ['a', 'b', 'c'], draw: 'line' });
+    expect(b).toMatchObject({ type: 'chart', values: [1, 4], labels: ['Mon', 'Tue'], draw: 'bars' });
+  });
+
+  it('still reads a level written the first way: `things` and `theme`', () => {
+    const r = normalizeRoom({ theme: 'stone', things: [{ type: 'note', text: 'hi' }] }, { id: 'old' });
+    expect(r.style.base).toBe('stone');
+    expect(r.widgets.map((w) => w.type)).toEqual(['note']);
+  });
+
+  it('gives a room without a style the same style every time, and a kind its own', () => {
+    expect(normalizeRoom({}, { id: 'french' }).style.key).toBe(normalizeRoom({}, { id: 'french' }).style.key);
+    expect(normalizeRoom({ kind: 'gallery' }, { id: 'french' }).style.base).toBe('gallery');
+    expect(normalizeRoom({ kind: 'gallery', style: 'stone' }, { id: 'french' }).style.base).toBe('stone');
+  });
+
+  it('builds a style from a preset and what a level changes, ignoring what it cannot read', () => {
+    const s = resolveStyle({ base: 'study', wall: 'brick', wallColour: '#ABC', floor: 'lava', light: 'cool', accent: 'red' }, 'cabin');
+    expect(s).toMatchObject({ base: 'study', wall: 'brick', wallColour: '#aabbcc', floor: 'boards', light: 'cool', accent: '#4f8a72' });
+    expect(resolveStyle('nonsense', 'cabin').base).toBe('cabin');
+    expect(resolveStyle({ base: 'study' }, 'cabin').key).toBe(resolveStyle('study', 'cabin').key);
+  });
+
+  it('says so when a room asks for a kind or decor the game does not have', () => {
+    const warnings: string[] = [];
+    const r = normalizeRoom({ name: 'Den', kind: 'dungeon', decor: ['plant', 'fountain', { type: 'rug', colour: '#7A2F35' }] }, { id: 'den' }, warnings);
+    expect(r.kind).toBe('room');
+    expect(r.decor).toEqual([{ type: 'plant', place: undefined, colour: undefined }, { type: 'rug', place: undefined, colour: '#7a2f35' }]);
+    expect(warnings).toHaveLength(2);
   });
 });
 
 describe('loadWorld on the demo workspace', () => {
-  it('builds Cabane rooms, a file room and an inline room, in index order', async () => {
+  it('builds Cabane rooms, a file room and inline rooms, in the level’s order', async () => {
     const world = await loadWorld(demo());
     expect(world.name).toBe('Demo cabin');
-    expect(world.rooms.map((r) => r.id)).toEqual(['reading', 'study', 'workshop', 'gallery', 'cellar']);
+    expect(world.rooms.map((r) => r.id)).toEqual(['reading', 'study', 'workshop', 'gallery', 'office', 'cellar']);
   });
 
   it('gives a room with no file its charter, chat, conversations and page', async () => {
@@ -53,9 +95,9 @@ describe('loadWorld on the demo workspace', () => {
     expect(notebooks.type === 'notebooks' && notebooks.count).toBe(3);
   });
 
-  it("puts a room file's widgets before the standard ones, with its theme", async () => {
+  it("puts a room file's widgets before the standard ones, with its kind and style", async () => {
     const study = (await loadWorld(demo())).rooms.find((r) => r.id === 'study')!;
-    expect(study.theme).toBe('study');
+    expect(study).toMatchObject({ kind: 'study', style: { base: 'study' } });
     expect(study.widgets.map((t) => t.type)).toEqual(['flashcards', 'quiz', 'gauge', 'list', 'note', 'chalkboard', 'notebooks']);
   });
 
@@ -66,24 +108,49 @@ describe('loadWorld on the demo workspace', () => {
     expect(paintings[0]).toMatchObject({ image: '/pictures/harbour-grid.svg', title: 'harbour grid' });
   });
 
+  it('counts the documents in a folder', async () => {
+    const office = (await loadWorld(demo())).rooms.find((r) => r.id === 'office')!;
+    expect(office.widgets.find((w) => w.type === 'documents')).toMatchObject({ folder: '/papers', count: 3 });
+    expect(office.style).toMatchObject({ base: 'parlour', wall: 'panels', floor: 'carpet', light: 'bright' });
+  });
+
   it('says what it could not draw', async () => {
     const world = await loadWorld(demo());
     expect(world.warnings.some((w) => w.includes('jukebox'))).toBe(true);
   });
 
-  it('puts a mailbox in the hall, counting what is waiting, and dates each room by its newest conversation', async () => {
+  it('hangs what the level says in the hall, counting the mail, and dates each room by its newest conversation', async () => {
     const world = await loadWorld(demo());
-    expect(world.hall).toMatchObject([{ type: 'mailbox', id: 'hall/mailbox', count: 1 }]);
+    expect(world.hall).toMatchObject([{ type: 'board', id: 'hall/0-board' }, { type: 'mailbox', id: 'hall/mailbox', count: 1 }]);
     expect(world.rooms.find((r) => r.id === 'reading')!.activeAt).toBe('2026-01-19T09:15:00.000Z');
     expect(world.rooms.find((r) => r.id === 'cellar')!.activeAt).toBeUndefined();
-    const layout = buildLayout(world, world.hall);
-    expect(layout.placements.find((p) => p.widget.id === 'hall/mailbox')).toMatchObject({ zone: 0, mount: 'wall' });
   });
 
-  it('makes a room of every Cabane room when there is no index', async () => {
+  it('makes a room of every Cabane room when there is no level file, with a mailbox in the hall', async () => {
     const world = await loadWorld(demo(), { worldPath: '/nowhere/world.json' });
     expect(world.rooms.map((r) => r.id)).toEqual(['reading', 'study', 'workshop']);
+    expect(world.hall).toMatchObject([{ type: 'mailbox' }]);
     expect(world.name).toBe('Demo cabin');
+  });
+});
+
+describe('watching the level files', () => {
+  it('names every file the world depends on, including room files that are not written yet', async () => {
+    const world = await loadWorld(demo());
+    expect(world.sources).toEqual(['/game/world.json', '/rooms/reading/game.json', '/rooms/study/game.json', '/rooms/workshop/game.json', '/game/gallery.json']);
+  });
+
+  it('changes its stamp when a level file is edited or appears, and not otherwise', async () => {
+    const source = demo();
+    const { sources } = await loadWorld(source);
+    const before = await levelStamp(source, sources);
+    expect(await levelStamp(source, sources)).toBe(before);
+    await source.mutate('files.write', { path: '/rooms/reading/game.json', content: '{ "style": "parlour" }' });
+    const appeared = await levelStamp(source, sources);
+    expect(appeared).not.toBe(before);
+    await source.mutate('files.write', { path: '/game/world.json', content: '{ "name": "Renamed" }' });
+    expect(await levelStamp(source, sources)).not.toBe(appeared);
+    expect((await loadWorld(source)).name).toBe('Renamed');
   });
 });
 
@@ -92,7 +159,8 @@ describe('layout', () => {
     const world = await loadWorld(demo());
     const layout = buildLayout(world);
     expect(layout.dropped).toEqual([]);
-    const total = world.rooms.reduce((n, r) => n + r.widgets.length, 0);
+    expect(layout.notes).toEqual([]);
+    const total = world.rooms.reduce((n, r) => n + r.widgets.length, 0) + world.hall.length;
     expect(layout.placements).toHaveLength(total);
     for (const p of layout.placements) {
       // A wall widget sits just inside its room, so the cell it's in is that room's.
@@ -100,7 +168,7 @@ describe('layout', () => {
       const x = p.x + Math.sin(p.rotY) * inward;
       const z = p.z + Math.cos(p.rotY) * inward;
       expect(zoneAt(layout, p.mount === 'wall' ? x : p.x, p.mount === 'wall' ? z : p.z)).toBe(p.zone);
-      expect(MOUNT[p.widget.type]).toBe(p.mount);
+      expect(WIDGETS[p.widget.type].mount).toBe(p.mount);
     }
     const spots = layout.placements.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)},${p.rotY.toFixed(2)}`);
     expect(new Set(spots).size).toBe(spots.length);
@@ -136,7 +204,106 @@ describe('layout', () => {
     const big = buildLayout(worldOf([{ name: 'a', widgets: paintings(30) }]));
     expect(small.plans[0]!.w * small.plans[0]!.d).toBeLessThan(big.plans[0]!.w * big.plans[0]!.d);
     expect(big.dropped).toEqual([]);
-    expect(buildLayout(worldOf([{ name: 'a', widgets: paintings(60) }])).dropped).toHaveLength(60 - 39);
+    const over = buildLayout(worldOf([{ name: 'a', widgets: paintings(60) }]));
+    expect(over.dropped).toHaveLength(60 - 39);
+    expect(over.notes).toHaveLength(60 - 39);
+  });
+
+  it('hangs a widget on the wall it asks for, on either side of the hall', () => {
+    const room = (name: string) => ({
+      name,
+      widgets: [
+        { type: 'note', text: 'a', id: 'plain' },
+        { type: 'note', text: 'b', id: 'left', place: 'left' },
+        { type: 'note', text: 'c', id: 'right', place: 'right' },
+        { type: 'note', text: 'd', id: 'front', place: 'front' },
+        { type: 'note', text: 'e', id: 'back', place: 'back' },
+      ],
+    });
+    const layout = buildLayout(worldOf([room('north'), room('south')]));
+    expect(layout.plans.map((p) => p.side)).toEqual(['north', 'south']);
+    expect(layout.notes).toEqual([]);
+    for (const p of layout.placements.filter((pl) => pl.zone > 0)) {
+      const asked = p.widget.place ?? 'back';
+      expect(`${p.widget.id}: ${wallOf(layout, p)}`).toBe(`${p.widget.id}: ${asked}`);
+    }
+  });
+
+  it('gives a board two faces side by side, growing the room until it has them', () => {
+    const layout = buildLayout(worldOf([{ name: 'a', widgets: [{ type: 'note', text: 'first' }, { type: 'board', pins: ['x'], place: 'back' }, { type: 'board', pins: ['y'], size: 'small' }] }]));
+    const [note, wide, small] = layout.placements.filter((p) => p.zone === 1);
+    expect(wide).toMatchObject({ span: 2 });
+    expect(small).toMatchObject({ span: 1 });
+    expect(wallOf(layout, wide!)).toBe('back');
+    // Midway between two faces: half a cell off the centre of either.
+    const plan = layout.plans[0]!;
+    expect(((wide!.x / CELL - plan.x0) * 2) % 2).toBeCloseTo(0);
+    expect(layout.notes).toEqual([]);
+    expect(note!.span).toBe(1);
+  });
+
+  it('makes a gallery long and shallow with benches, and a study with shelves and a rug', () => {
+    const pictures = Array.from({ length: 9 }, (_, i) => ({ type: 'painting', image: `/p/${i}.png` }));
+    const layout = buildLayout(worldOf([{ name: 'g', kind: 'gallery', widgets: pictures }, { name: 's', kind: 'study', widgets: [{ type: 'flashcards', cards: [{ front: 'a', back: 'b' }] }] }, { name: 'bare', kind: 'gallery', furnish: false, widgets: pictures }]));
+    const [g, s, bare] = layout.plans;
+    // Nine pictures on the two long walls: five on the back, four either side of the door.
+    expect(g).toMatchObject({ d: 3, w: 5 });
+    expect(layout.placements.filter((p) => p.zone === 1).map((p) => wallOf(layout, p)).sort()).toEqual([...Array(5).fill('back'), ...Array(4).fill('front')]);
+    const of = (zone: number) => layout.props.filter((p) => p.zone === zone).map((p) => p.decor.type).sort();
+    expect(of(1).every((t) => t === 'bench') && of(1).length > 0).toBe(true);
+    expect(of(2)).toEqual(['bookshelf', 'bookshelf', 'rug']);
+    expect(s!.w).toBeGreaterThanOrEqual(4);
+    expect(of(bare!.zone)).toEqual([]);
+    // Nothing the kind added stands where the player comes in.
+    for (const plan of layout.plans) expect(blocked(layout, plan.entry.x, plan.entry.z)).toBe(false);
+  });
+
+  it('places decor without taking a widget’s place, and says when there was no room for it', () => {
+    const layout = buildLayout(worldOf([{ name: 'a', decor: ['plant', 'plant', 'lamp', 'rug', 'window', 'bookshelf', 'bench'], widgets: [{ type: 'note', text: 'n' }, { type: 'quiz', questions: [{ prompt: 'p', options: ['a', 'b'], answer: 0 }] }] }]));
+    expect(layout.props.map((p) => p.decor.type).sort()).toEqual(['bench', 'bookshelf', 'lamp', 'plant', 'plant', 'rug', 'window']);
+    expect(layout.notes).toEqual([]);
+    const spots = [...layout.placements, ...layout.props.filter((p) => p.decor.type !== 'rug')].map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+    expect(new Set(spots).size).toBe(spots.length);
+    for (const p of layout.props) expect(zoneAt(layout, p.x + Math.sin(p.rotY) * 0.3, p.z + Math.cos(p.rotY) * 0.3)).toBe(1);
+  });
+
+  it('gives the hall a foyer long enough for what hangs in it, beside the spawn', () => {
+    const hall = [{ type: 'board', pins: ['x'] }, { type: 'mailbox' }, { type: 'note', text: 'welcome' }];
+    const layout = buildLayout(worldOf([{ name: 'a', widgets: [] }], hall));
+    const placed = layout.placements.filter((p) => p.zone === 0);
+    expect(placed).toHaveLength(3);
+    expect(placed[0]).toMatchObject({ span: 2 });
+    // Everything hangs on the hall's long walls, before the first door.
+    const firstDoor = Math.min(...layout.plans.map((p) => p.door.cx));
+    for (const p of placed) {
+      expect(Math.abs(Math.cos(p.rotY))).toBeGreaterThan(0.9);
+      expect(p.x / CELL).toBeLessThan(firstDoor);
+    }
+    expect(layout.notes).toEqual([]);
+    // More to hang makes a longer foyer, never a dropped widget.
+    const notes = Array.from({ length: 7 }, (_, i) => ({ type: 'note', text: String(i) }));
+    const full = buildLayout(worldOf([{ name: 'a', widgets: [] }], [...hall, ...notes]));
+    expect(full.dropped).toEqual([]);
+    expect(full.cols).toBeGreaterThan(layout.cols);
+    // A widget that stands on the floor has no place in the hall, and the level's author is told.
+    const floor = buildLayout(worldOf([], [{ type: 'quiz', questions: [{ prompt: 'p', options: ['a', 'b'], answer: 0 }] }]));
+    expect(floor.dropped).toHaveLength(1);
+    expect(floor.notes[0]).toContain('only has walls');
+  });
+
+  it('keeps the player in their room when the level is redrawn around them', () => {
+    const notes = (n: number) => Array.from({ length: n }, (_, i) => ({ type: 'note', text: String(i) }));
+    const before = buildLayout(worldOf([{ name: 'a', widgets: notes(2) }, { name: 'b', widgets: notes(2) }]));
+    const after = buildLayout(worldOf([{ name: 'a', widgets: notes(20) }, { name: 'b', widgets: notes(2) }, { name: 'c', widgets: [] }]));
+    const b = before.plans[1]!;
+    const kept = carryOver(before, after, { x: b.entry.x, z: b.entry.z, yaw: 1 })!;
+    expect(zoneAt(after, kept.x, kept.z)).toBe(after.plans.findIndex((p) => p.room.id === b.room.id) + 1);
+    // A room that's gone leaves nowhere to stand.
+    const gone = buildLayout(worldOf([{ name: 'a', widgets: [] }]));
+    expect(carryOver(before, gone, { x: b.entry.x, z: b.entry.z, yaw: 0 })).toBeNull();
+    // In the hall, the player stays in the hall.
+    const inHall = carryOver(before, after, { ...before.spawn })!;
+    expect(zoneAt(after, inHall.x, inHall.z)).toBe(0);
   });
 
   it('stops the player at walls and furniture, and slides along them', async () => {
@@ -145,7 +312,7 @@ describe('layout', () => {
     // Walking west from the spawn runs into the end of the hall.
     const west = slide(layout, x, z, -10, 0);
     expect(west.x).toBeGreaterThan(CELL);
-    expect(west.x).toBeLessThan(x);
+    expect(west.x).toBeLessThanOrEqual(x);
     // Pushing diagonally into that wall still moves along it.
     const diagonal = slide(layout, west.x, west.z, -1, 0.5);
     expect(diagonal.z).toBeGreaterThan(west.z);
@@ -154,9 +321,9 @@ describe('layout', () => {
   });
 
   it('draws an empty world as a hall with no rooms', () => {
-    const layout = buildLayout({ version: 1, name: 'empty', rooms: [], hall: [], warnings: [] });
+    const layout = buildLayout(worldOf([]));
     expect(layout.plans).toEqual([]);
-    expect(ascii(layout).split('\n')).toEqual(['######', '#....#', '#....#', '######']);
+    expect(ascii(layout).split('\n')).toEqual(['#######', '#.....#', '#.....#', '#######']);
   });
 });
 

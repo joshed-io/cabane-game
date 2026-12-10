@@ -1,10 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CELL, type Layout } from '../world/layout';
-import { Panel, VERB } from '../ui/panels';
+import { Panel } from '../ui/panels';
+import { WIDGETS } from '../world/schema';
 import { useGameContext } from './context';
-import { HALL_THEME } from './geometry';
 import { game, player, useGame } from './store';
-import { THEME } from './textures';
 
 // Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
 // widget opens, and the map.
@@ -16,6 +15,16 @@ export function zoneName(layout: Layout, zone: number): string {
 
 export function Hud({ onExit }: { onExit: () => void }) {
   const { world, layout } = useGameContext();
+  // Said for a few seconds when the level was redrawn under the player's feet.
+  const [changed, setChanged] = useState(false);
+  const first = useRef(world);
+  useEffect(() => {
+    if (first.current === world) return;
+    first.current = world;
+    setChanged(true);
+    const t = window.setTimeout(() => setChanged(false), 5000);
+    return () => window.clearTimeout(t);
+  }, [world]);
   const target = useGame((s) => s.target);
   const zone = useGame((s) => s.zone);
   const locked = useGame((s) => s.locked);
@@ -35,10 +44,11 @@ export function Hud({ onExit }: { onExit: () => void }) {
           </button>
         </span>
       </div>
+      {changed && <div className="toast">The cabin was rearranged.</div>}
       {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
       {!busy && target && (
         <div className="prompt-line">
-          <kbd>E</kbd> {VERB[target.type]} <b>{target.label}</b>
+          <kbd>E</kbd> {WIDGETS[target.type].verb} <b>{target.label}</b>
         </div>
       )}
       {!busy && (
@@ -131,7 +141,7 @@ export function MapOverlay() {
           const i = cz * layout.cols + cx;
           if (!layout.floor[i]) continue;
           const z = layout.zone[i]!;
-          ctx.fillStyle = THEME[z === 0 ? HALL_THEME : layout.plans[z - 1]!.room.theme].accent;
+          ctx.fillStyle = layout.styles[z]!.accent;
           ctx.globalAlpha = layout.door[i] ? 0.55 : z === 0 ? 0.45 : 0.9;
           ctx.fillRect(cx * S, cz * S, S, S);
         }
@@ -202,13 +212,13 @@ export function MapOverlay() {
         <div className="panel-body">
           <canvas ref={canvas} width={layout.cols * S} height={layout.rows * S} onClick={go} />
           <p className="muted">Click a room to walk straight to its door.</p>
-          {world.warnings.length > 0 && (
+          {world.warnings.length + layout.notes.length > 0 && (
             <details className="summary">
               <summary>
-                {world.warnings.length} {world.warnings.length === 1 ? 'widget' : 'widgets'} the game couldn't use
+                {world.warnings.length + layout.notes.length} {world.warnings.length + layout.notes.length === 1 ? 'note' : 'notes'} for whoever wrote this level
               </summary>
               <ul>
-                {world.warnings.map((w, i) => (
+                {[...world.warnings, ...layout.notes].map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
               </ul>

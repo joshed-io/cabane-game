@@ -49,7 +49,10 @@ export class DemoSource implements Source {
         const path = String(args.path);
         const content = this.text(path);
         if (content === null) return notFound(`files.read — no file at "${path}".`);
-        return { ok: true, result: { path, content, more: null } };
+        // Not a real SHA-256: only something that changes when the content does.
+        let h = 2166136261;
+        for (let i = 0; i < content.length; i++) h = Math.imul(h ^ content.charCodeAt(i), 16777619);
+        return { ok: true, result: { path, content, sha256: `demo-${(h >>> 0).toString(16)}-${content.length}`, more: null } };
       }
       case 'files.list': {
         const folder = String(args.path ?? '/').replace(/\/+$/, '');
@@ -59,7 +62,7 @@ export class DemoSource implements Source {
         const files = [
           ...Object.keys(this.data.files)
             .filter(inFolder)
-            .map((p) => row(p, p.endsWith('.json') ? 'application/json' : p.endsWith('.html') ? 'text/html' : 'text/markdown')),
+            .map((p) => row(p, p.endsWith('.json') ? 'application/json' : p.endsWith('.html') ? 'text/html' : p.endsWith('.csv') ? 'text/csv' : 'text/markdown')),
           ...Object.keys(this.data.images)
             .filter(inFolder)
             .map((p) => row(p, 'image/svg+xml')),

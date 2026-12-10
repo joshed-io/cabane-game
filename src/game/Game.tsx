@@ -25,7 +25,7 @@ function welcome(world: World): Widget {
   const text = [
     `# ${world.name}`,
     world.rooms.length ? `${world.rooms.length} rooms off this hall:\n\n${rooms}` : 'No rooms yet.',
-    'Everything here is drawn from files in the workspace. Change a file and the cabin changes; the game itself knows no room by name.',
+    'Everything here is drawn from a level kept in the workspace. Change the level and the cabin changes within a few seconds; the game itself knows no room by name.',
     '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse. **E** uses what you are looking at, **M** opens the map.',
   ].join('\n\n');
   return normalizeWidget({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
@@ -86,6 +86,7 @@ function installDebug(layout: Layout): () => void {
   const api = {
     rooms: () => layout.plans.map((p) => p.room.id),
     widgets: () => layout.placements.map((p) => p.widget.id),
+    props: () => layout.props.map((p) => p.key),
     state: () => ({ ...game.get(), target: game.get().target?.id ?? null, open: game.get().open?.id ?? null, player: { ...player } }),
     goto(roomId: string): boolean {
       const to = roomId === 'hall' ? layout.spawn : layout.plans.find((p) => p.room.id === roomId)?.entry;
@@ -112,7 +113,8 @@ function installDebug(layout: Layout): () => void {
 }
 
 export function Game({ source, world, pixels, steady = false, onExit }: { source: Source; world: World; pixels: PixelMode; steady?: boolean; onExit: () => void }) {
-  const layout = useMemo(() => buildLayout(world, [welcome(world), ...world.hall]), [world]);
+  // What the level hangs in the hall comes first, so it gets the best of the foyer; the welcome note follows.
+  const layout = useMemo(() => buildLayout(world, [...world.hall, welcome(world)]), [world]);
   const [ease, setEase] = useState(0);
   const dpr = useDpr(pixels, ease);
   useEffect(() => {
@@ -125,7 +127,7 @@ export function Game({ source, world, pixels, steady = false, onExit }: { source
 
   useEffect(() => installDebug(layout), [layout]);
   useEffect(() => {
-    if (layout.dropped.length) console.warn(`${layout.dropped.length} widgets didn't fit in their rooms:`, layout.dropped.map((t) => t.id));
+    if (layout.notes.length) console.warn('Layout notes:', layout.notes);
     if (world.warnings.length) console.warn('World warnings:', world.warnings);
   }, [layout, world]);
   // Leaving the game leaves nothing behind for the next one.

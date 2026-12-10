@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { EYE_H, slide, zoneAt, type Layout, type Placement } from '../world/layout';
+import { EYE_H, carryOver, slide, zoneAt, type Layout, type Placement } from '../world/layout';
 import { game, interactables, paused, player } from './store';
 
 // The player: a camera at eye height that walks the floor plan.
@@ -39,9 +39,16 @@ export function Player({ layout }: { layout: Layout }) {
   const byId = useMemo(() => new Map(layout.placements.map((p) => [p.widget.id, p])), [layout]);
   const step = useRef(0);
 
-  // A new layout puts the player back at the door, unless they're still on floor.
+  // A new layout keeps the player where they were in their room, when that room is still there;
+  // otherwise they start again at the door.
+  const before = useRef<Layout | null>(null);
   useEffect(() => {
-    if (zoneAt(layout, player.x, player.z) < 0 || (player.x === 0 && player.z === 0)) Object.assign(player, { ...layout.spawn, pitch: 0 });
+    const prev = before.current;
+    before.current = layout;
+    const fresh = player.x === 0 && player.z === 0;
+    const kept = prev && prev !== layout && !fresh ? carryOver(prev, layout, player) : null;
+    if (kept) Object.assign(player, kept);
+    else if (fresh || zoneAt(layout, player.x, player.z) < 0 || (prev && prev !== layout)) Object.assign(player, { ...layout.spawn, pitch: 0 });
   }, [layout]);
 
   useEffect(() => {

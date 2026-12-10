@@ -1,14 +1,14 @@
 import { CELL, DOOR_H, WALL_H, type Layout } from '../world/layout';
-import type { ThemeName } from '../world/schema';
+import type { Style } from '../world/style';
 
 // The floor plan as triangles. For every floor cell: a floor, a ceiling, and a
 // wall on each side where the neighbour is solid or lower. Surfaces are grouped
-// by theme and kind, so a whole theme's walls are one mesh.
+// by style and kind, so all the walls that look alike are one mesh.
 
 export type SurfaceKind = 'wall' | 'floor' | 'ceiling';
 
 export type Surface = {
-  theme: ThemeName;
+  style: Style;
   kind: SurfaceKind;
   positions: number[];
   normals: number[];
@@ -35,18 +35,16 @@ function pushQuad(s: Surface, corners: [V, V, V, V], uv: [number, number][], n: 
   else s.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
 }
 
-export const HALL_THEME: ThemeName = 'cabin';
-
 export function buildSurfaces(layout: Layout): Surface[] {
   const { cols, rows, floor, zone, door } = layout;
   const surfaces = new Map<string, Surface>();
-  const surface = (theme: ThemeName, kind: SurfaceKind): Surface => {
-    const key = `${theme}/${kind}`;
+  const surface = (style: Style, kind: SurfaceKind): Surface => {
+    const key = `${style.key}/${kind}`;
     let s = surfaces.get(key);
-    if (!s) surfaces.set(key, (s = { theme, kind, positions: [], normals: [], uvs: [], indices: [] }));
+    if (!s) surfaces.set(key, (s = { style, kind, positions: [], normals: [], uvs: [], indices: [] }));
     return s;
   };
-  const themeOf = (z: number): ThemeName => (z <= 0 ? HALL_THEME : layout.plans[z - 1]!.room.theme);
+  const styleOf = (z: number): Style => layout.styles[Math.max(0, z)]!;
   const heightAt = (cx: number, cz: number): number => {
     if (cx < 0 || cz < 0 || cx >= cols || cz >= rows) return 0;
     const i = cz * cols + cx;
@@ -57,15 +55,15 @@ export function buildSurfaces(layout: Layout): Surface[] {
     for (let cx = 0; cx < cols; cx++) {
       const i = cz * cols + cx;
       if (!floor[i]) continue;
-      const theme = themeOf(zone[i]!);
+      const style = styleOf(zone[i]!);
       const h = heightAt(cx, cz);
       const x0 = cx * CELL;
       const x1 = x0 + CELL;
       const z0 = cz * CELL;
       const z1 = z0 + CELL;
 
-      pushQuad(surface(theme, 'floor'), [[x0, 0, z0], [x0, 0, z1], [x1, 0, z1], [x1, 0, z0]], [[0, 0], [0, 1], [1, 1], [1, 0]], [0, 1, 0]);
-      pushQuad(surface(theme, 'ceiling'), [[x0, h, z0], [x0, h, z1], [x1, h, z1], [x1, h, z0]], [[0, 0], [0, 1], [1, 1], [1, 0]], [0, -1, 0]);
+      pushQuad(surface(style, 'floor'), [[x0, 0, z0], [x0, 0, z1], [x1, 0, z1], [x1, 0, z0]], [[0, 0], [0, 1], [1, 1], [1, 0]], [0, 1, 0]);
+      pushQuad(surface(style, 'ceiling'), [[x0, h, z0], [x0, h, z1], [x1, h, z1], [x1, h, z0]], [[0, 0], [0, 1], [1, 1], [1, 0]], [0, -1, 0]);
 
       // A wall wherever the neighbour is lower than this cell: solid (0), or a doorway.
       const sides: Array<{ nx: number; nz: number; a: [number, number]; b: [number, number]; n: V }> = [
@@ -81,7 +79,7 @@ export function buildSurfaces(layout: Layout): Surface[] {
         const v0 = low / WALL_H;
         const v1 = h / WALL_H;
         pushQuad(
-          surface(theme, 'wall'),
+          surface(style, 'wall'),
           [[side.a[0], low, side.a[1]], [side.b[0], low, side.b[1]], [side.b[0], h, side.b[1]], [side.a[0], h, side.a[1]]],
           [[0, v0], [1, v0], [1, v1], [0, v1]],
           side.n,
