@@ -6,7 +6,7 @@ import { CELL, WALL_H, cellCentre, type Layout } from '../world/layout';
 import { HALL_THEME, buildSurfaces } from './geometry';
 import { player } from './store';
 import { THEME, themeTextures } from './textures';
-import { DoorSign, ThingView } from './things';
+import { DoorSign, WidgetView } from './widgets';
 
 // Loaded only when asked for: the pixel looks never need it.
 const Effects = lazy(() => import('./Effects'));
@@ -162,7 +162,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
         <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} theme={THEME[plan.room.theme]} activeAt={plan.room.activeAt} glow={depth} />
       ))}
       {layout.placements.map((p) => (
-        <ThingView key={p.thing.id} p={p} source={source} theme={THEME[p.zone === 0 ? HALL_THEME : layout.plans[p.zone - 1]!.room.theme]} />
+        <WidgetView key={p.widget.id} p={p} source={source} theme={THEME[p.zone === 0 ? HALL_THEME : layout.plans[p.zone - 1]!.room.theme]} />
       ))}
       {depth && (
         <Suspense fallback={null}>

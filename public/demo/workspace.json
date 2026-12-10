@@ -47,11 +47,11 @@
           "id": "cellar",
           "name": "Cellar",
           "theme": "stone",
-          "things": [
+          "widgets": [
             {
               "type": "note",
               "title": "About the cellar",
-              "text": "This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a thing whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said."
+              "text": "This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a widget whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said."
             },
             {
               "type": "jukebox",
@@ -69,7 +69,7 @@
       "id": "gallery",
       "name": "Gallery",
       "theme": "gallery",
-      "things": [
+      "widgets": [
         {
           "type": "note",
           "title": "The gallery",
@@ -86,7 +86,7 @@
     "/rooms/study/ABOUT.md": "# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which adds the cards, the quiz, the streak and the plan for the week.",
     "/rooms/study/game.json": {
       "theme": "study",
-      "things": [
+      "widgets": [
         {
           "type": "flashcards",
           "title": "Today's words",
@@ -186,11 +186,11 @@
         }
       ]
     },
-    "/rooms/study/reviews.csv": "date,thing,item,result\n",
-    "/rooms/workshop/ABOUT.md": "# Workshop\n\nThings being built. A room whose file sets only a theme.",
+    "/rooms/study/reviews.csv": "date,widget,item,result\n",
+    "/rooms/workshop/ABOUT.md": "# Workshop\n\nWidgets being built. A room whose file sets only a theme.",
     "/rooms/workshop/game.json": {
       "theme": "workshop",
-      "things": []
+      "widgets": []
     }
   },
   "images": {

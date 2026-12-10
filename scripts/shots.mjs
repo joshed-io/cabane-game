@@ -1,5 +1,5 @@
 // Walks a running game in a headless browser and saves screenshots: the check
-// that the world draws, things can be reached, and panels open.
+// that the world draws, widgets can be reached, and panels open.
 //
 //   node scripts/shots.mjs <base url> <out dir> [query string]
 //
@@ -41,9 +41,9 @@ await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
 await shot('hall');
 
 const rooms = await wc('rooms');
-const things = await wc('things');
+const widgets = await wc('widgets');
 console.log(`rooms: ${rooms.join(', ')}`);
-console.log(`things: ${things.length}`);
+console.log(`widgets: ${widgets.length}`);
 
 const only = process.env.ROOMS ? process.env.ROOMS.split(',') : rooms;
 for (const room of ['hall', ...rooms]) {
@@ -53,7 +53,7 @@ for (const room of ['hall', ...rooms]) {
   await shot(`room-${room}`);
   // One of each type in this room: stand in front of it, then open it.
   const seen = new Set();
-  for (const id of things.filter((t) => t.startsWith(`${room}/`))) {
+  for (const id of widgets.filter((t) => t.startsWith(`${room}/`))) {
     const type = id.split('/')[1].replace(/^\d+-/, '').replace(/\/\d+$/, '');
     if (seen.has(type)) continue;
     seen.add(type);

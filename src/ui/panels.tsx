@@ -3,14 +3,14 @@ import { cabaneLink, useGameContext } from '../game/context';
 import { imageBlob } from '../game/images';
 import { appendLine, listAsks, listConversations, listMessages, listRooms, readText, type Ask, type ConversationRow, type Message } from '../source/api';
 import type { Source } from '../source/types';
-import type { Thing } from '../world/schema';
+import type { Widget } from '../world/schema';
 import { Markdown } from './Markdown';
 import { useAsync, type Async } from './useAsync';
 
-// What opens when the player uses a thing: one panel per type, all plain 2D.
+// What opens when the player uses a widget: one panel per type, all plain 2D.
 // The world shows that something is there; the panel is where it's read.
 
-type Of<T extends Thing['type']> = Extract<Thing, { type: T }>;
+type Of<T extends Widget['type']> = Extract<Widget, { type: T }>;
 
 function Loading<T>({ state, children, empty }: { state: Async<T>; children: (value: T) => ReactNode; empty?: string }) {
   if (state.status === 'loading') return <p className="muted">Fetching…</p>;
@@ -40,15 +40,15 @@ const when = (iso: string): string => {
 
 // ---- note ------------------------------------------------------------------------
 
-function NotePanel({ thing }: { thing: Of<'note'> }) {
+function NotePanel({ widget }: { widget: Of<'note'> }) {
   const { source } = useGameContext();
-  const state = useAsync(async () => thing.text ?? (thing.file ? await readText(source, thing.file) : null), [thing.id]);
+  const state = useAsync(async () => widget.text ?? (widget.file ? await readText(source, widget.file) : null), [widget.id]);
   return (
     <>
       <Loading state={state} empty="Nothing is written here yet.">
         {(text) => <Markdown text={text ?? ''} />}
       </Loading>
-      {thing.file && <CabaneLink to={cabaneLink(source, { file: thing.file })}>Open the file in Cabane</CabaneLink>}
+      {widget.file && <CabaneLink to={cabaneLink(source, { file: widget.file })}>Open the file in Cabane</CabaneLink>}
     </>
   );
 }
@@ -83,15 +83,15 @@ function Messages({ conversationId }: { conversationId: string }) {
   );
 }
 
-async function chatConversation(source: Source, thing: Of<'chalkboard'>): Promise<string | null> {
-  if (thing.conversation) return thing.conversation;
+async function chatConversation(source: Source, widget: Of<'chalkboard'>): Promise<string | null> {
+  if (widget.conversation) return widget.conversation;
   const rooms = await listRooms(source);
-  return rooms.find((r) => r.slug === thing.chat?.room)?.mainConversationId ?? null;
+  return rooms.find((r) => r.slug === widget.chat?.room)?.mainConversationId ?? null;
 }
 
-function ChalkboardPanel({ thing }: { thing: Of<'chalkboard'> }) {
+function ChalkboardPanel({ widget }: { widget: Of<'chalkboard'> }) {
   const { source } = useGameContext();
-  const state = useAsync(() => chatConversation(source, thing), [thing.id]);
+  const state = useAsync(() => chatConversation(source, widget), [widget.id]);
   return (
     <Loading state={state} empty="This chalkboard points at a room that isn't there.">
       {(id) => (
@@ -104,10 +104,10 @@ function ChalkboardPanel({ thing }: { thing: Of<'chalkboard'> }) {
   );
 }
 
-function NotebooksPanel({ thing }: { thing: Of<'notebooks'> }) {
+function NotebooksPanel({ widget }: { widget: Of<'notebooks'> }) {
   const { source } = useGameContext();
   const [open, setOpen] = useState<ConversationRow | null>(null);
-  const state = useAsync(() => listConversations(source, thing.conversations.room, thing.conversations.limit ?? 12), [thing.id]);
+  const state = useAsync(() => listConversations(source, widget.conversations.room, widget.conversations.limit ?? 12), [widget.id]);
   if (open) {
     return (
       <>
@@ -174,39 +174,39 @@ export function WorkspaceImage({ path, alt }: { path: string; alt: string }) {
   return <img className="picture" src={url} alt={alt} />;
 }
 
-function PaintingPanel({ thing }: { thing: Of<'painting'> }) {
+function PaintingPanel({ widget }: { widget: Of<'painting'> }) {
   const { source } = useGameContext();
   return (
     <>
-      <WorkspaceImage path={thing.image} alt={thing.title ?? thing.label} />
-      {thing.caption && <Markdown text={thing.caption} />}
-      {thing.image.startsWith('/') && <CabaneLink to={cabaneLink(source, { file: thing.image })}>Open the file in Cabane</CabaneLink>}
+      <WorkspaceImage path={widget.image} alt={widget.title ?? widget.label} />
+      {widget.caption && <Markdown text={widget.caption} />}
+      {widget.image.startsWith('/') && <CabaneLink to={cabaneLink(source, { file: widget.image })}>Open the file in Cabane</CabaneLink>}
     </>
   );
 }
 
-function GaugePanel({ thing }: { thing: Of<'gauge'> }) {
-  const max = thing.max ?? Math.max(thing.value, 1);
+function GaugePanel({ widget }: { widget: Of<'gauge'> }) {
+  const max = widget.max ?? Math.max(widget.value, 1);
   return (
     <>
       <p className="big-number">
-        {thing.value}
-        {thing.max !== undefined && <small> / {thing.max}</small>}
-        {thing.unit && <small> {thing.unit}</small>}
+        {widget.value}
+        {widget.max !== undefined && <small> / {widget.max}</small>}
+        {widget.unit && <small> {widget.unit}</small>}
       </p>
-      <div className="bar" role="meter" aria-valuenow={thing.value} aria-valuemin={0} aria-valuemax={max}>
-        <span style={{ width: `${Math.max(0, Math.min(100, (thing.value / max) * 100))}%` }} />
+      <div className="bar" role="meter" aria-valuenow={widget.value} aria-valuemin={0} aria-valuemax={max}>
+        <span style={{ width: `${Math.max(0, Math.min(100, (widget.value / max) * 100))}%` }} />
       </div>
-      {thing.detail && <Markdown text={thing.detail} />}
+      {widget.detail && <Markdown text={widget.detail} />}
     </>
   );
 }
 
-function ListPanel({ thing }: { thing: Of<'list'> }) {
-  if (!thing.items.length) return <p className="muted">Nothing on the list.</p>;
+function ListPanel({ widget }: { widget: Of<'list'> }) {
+  if (!widget.items.length) return <p className="muted">Nothing on the list.</p>;
   return (
     <ul className="checklist">
-      {thing.items.map((item, i) => {
+      {widget.items.map((item, i) => {
         const it = typeof item === 'string' ? { text: item, detail: undefined, done: false } : item;
         return (
           <li key={i} className={it.done ? 'done' : ''}>
@@ -222,33 +222,33 @@ function ListPanel({ thing }: { thing: Of<'list'> }) {
   );
 }
 
-function PagePanel({ thing }: { thing: Of<'page'> }) {
+function PagePanel({ widget }: { widget: Of<'page'> }) {
   const { source } = useGameContext();
-  const link = cabaneLink(source, { file: thing.path });
+  const link = cabaneLink(source, { file: widget.path });
   return (
     <>
       <p>
-        This room has a page in Cabane, at <code>{thing.path}</code>. The game doesn't draw pages: what a room wants shown in here, it lists in its room file.
+        This room has a page in Cabane, at <code>{widget.path}</code>. The game doesn't draw pages: what a room wants shown in here, it lists in its room file.
       </p>
       {link ? <CabaneLink to={link}>Open the page in Cabane</CabaneLink> : <p className="muted">The demo has no Cabane to open it in.</p>}
     </>
   );
 }
 
-function UnknownPanel({ thing }: { thing: Of<'unknown'> }) {
+function UnknownPanel({ widget }: { widget: Of<'unknown'> }) {
   return (
     <>
       <p>
-        The room's file lists a thing of type <code>{thing.originalType}</code>. This version of the game doesn't know how to draw that type, or the entry is missing a field it needs, so it's a crate. This is what the file says:
+        The room's file lists a widget of type <code>{widget.originalType}</code>. This version of the game doesn't know how to draw that type, or the entry is missing a field it needs, so it's a crate. This is what the file says:
       </p>
-      <pre>{JSON.stringify(thing.raw, null, 2)}</pre>
+      <pre>{JSON.stringify(widget.raw, null, 2)}</pre>
     </>
   );
 }
 
-function MailboxPanel({ thing }: { thing: Of<'mailbox'> }) {
+function MailboxPanel({ widget }: { widget: Of<'mailbox'> }) {
   const { source } = useGameContext();
-  const state = useAsync(() => listAsks(source, thing.target), [thing.id]);
+  const state = useAsync(() => listAsks(source, widget.target), [widget.id]);
   const base = source.workspace.url;
   return (
     <Loading state={state} empty="Nothing is waiting on you.">
@@ -282,45 +282,45 @@ function MailboxPanel({ thing }: { thing: Of<'mailbox'> }) {
 // ---- activities ------------------------------------------------------------------
 
 const csv = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-const RESULTS_HEADER = 'date,thing,item,result';
+const RESULTS_HEADER = 'date,widget,item,result';
 
-/** Collects what was answered, and writes it to the thing's results file once: at the end, or on leaving early. */
-function useResults(thing: { id: string; results?: string }) {
+/** Collects what was answered, and writes it to the widget's results file once: at the end, or on leaving early. */
+function useResults(widget: { id: string; results?: string }) {
   const { source } = useGameContext();
   const lines = useRef<string[]>([]);
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
-  const record = useCallback((item: string, result: string) => lines.current.push([new Date().toISOString(), thing.id, item, result].map(csv).join(',')), [thing.id]);
+  const record = useCallback((item: string, result: string) => lines.current.push([new Date().toISOString(), widget.id, item, result].map(csv).join(',')), [widget.id]);
   const flush = useCallback(async () => {
-    if (!thing.results || !lines.current.length) return;
+    if (!widget.results || !lines.current.length) return;
     const batch = lines.current.splice(0).join('\n');
     setSaved('saving');
     try {
-      await appendLine(source, thing.results, batch, RESULTS_HEADER);
+      await appendLine(source, widget.results, batch, RESULTS_HEADER);
       setSaved('saved');
     } catch {
       setSaved('failed');
     }
-  }, [source, thing.results]);
+  }, [source, widget.results]);
   // Leaving the panel early still keeps what was answered.
   useEffect(() => () => void flush(), [flush]);
   return { record, flush, saved };
 }
 
-function SavedNote({ thing, saved }: { thing: { results?: string }; saved: string }) {
-  if (!thing.results) return <p className="muted">This activity keeps no results: its file names no `results` path.</p>;
+function SavedNote({ widget, saved }: { widget: { results?: string }; saved: string }) {
+  if (!widget.results) return <p className="muted">This activity keeps no results: its file names no `results` path.</p>;
   if (saved === 'saving') return <p className="muted">Saving your results…</p>;
-  if (saved === 'saved') return <p className="muted">Results added to {thing.results}.</p>;
-  if (saved === 'failed') return <p className="error">The results couldn't be saved to {thing.results}.</p>;
+  if (saved === 'saved') return <p className="muted">Results added to {widget.results}.</p>;
+  if (saved === 'failed') return <p className="error">The results couldn't be saved to {widget.results}.</p>;
   return null;
 }
 
-function FlashcardsPanel({ thing }: { thing: Of<'flashcards'> }) {
+function FlashcardsPanel({ widget }: { widget: Of<'flashcards'> }) {
   // Cards marked "again" come back at the end of the deck, once.
-  const [deck, setDeck] = useState(() => thing.cards.map((card, index) => ({ card, index, retry: false })));
+  const [deck, setDeck] = useState(() => widget.cards.map((card, index) => ({ card, index, retry: false })));
   const [at, setAt] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [known, setKnown] = useState(0);
-  const { record, flush, saved } = useResults(thing);
+  const { record, flush, saved } = useResults(widget);
   const current = deck[at];
   const done = !current;
 
@@ -360,10 +360,10 @@ function FlashcardsPanel({ thing }: { thing: Of<'flashcards'> }) {
       <div className="activity-end">
         <p className="big-number">
           {known}
-          <small> / {thing.cards.length}</small>
+          <small> / {widget.cards.length}</small>
         </p>
         <p>known on the first try.</p>
-        <SavedNote thing={thing} saved={saved} />
+        <SavedNote widget={widget} saved={saved} />
       </div>
     );
   }
@@ -391,12 +391,12 @@ function FlashcardsPanel({ thing }: { thing: Of<'flashcards'> }) {
   );
 }
 
-function QuizPanel({ thing }: { thing: Of<'quiz'> }) {
+function QuizPanel({ widget }: { widget: Of<'quiz'> }) {
   const [at, setAt] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [right, setRight] = useState(0);
-  const { record, flush, saved } = useResults(thing);
-  const q = thing.questions[at];
+  const { record, flush, saved } = useResults(widget);
+  const q = widget.questions[at];
   const done = !q;
 
   const pick = useCallback(
@@ -437,17 +437,17 @@ function QuizPanel({ thing }: { thing: Of<'quiz'> }) {
       <div className="activity-end">
         <p className="big-number">
           {right}
-          <small> / {thing.questions.length}</small>
+          <small> / {widget.questions.length}</small>
         </p>
         <p>right.</p>
-        <SavedNote thing={thing} saved={saved} />
+        <SavedNote widget={widget} saved={saved} />
       </div>
     );
   }
   return (
     <div className="activity">
       <p className="progress">
-        Question {at + 1} of {thing.questions.length}
+        Question {at + 1} of {widget.questions.length}
       </p>
       {q.image && <WorkspaceImage path={q.image} alt="" />}
       <Markdown className="prompt" text={q.prompt} />
@@ -468,7 +468,7 @@ function QuizPanel({ thing }: { thing: Of<'quiz'> }) {
           <p className={picked === q.answer ? 'good' : 'bad'}>{picked === q.answer ? 'Right.' : `Not quite: it's "${q.options[q.answer]}".`}</p>
           {q.explain && <Markdown text={q.explain} />}
           <button className="primary" onClick={next}>
-            {at + 1 < thing.questions.length ? 'Next' : 'Finish'} <kbd>Space</kbd>
+            {at + 1 < widget.questions.length ? 'Next' : 'Finish'} <kbd>Space</kbd>
           </button>
         </div>
       )}
@@ -476,37 +476,37 @@ function QuizPanel({ thing }: { thing: Of<'quiz'> }) {
   );
 }
 
-export function Panel({ thing }: { thing: Thing }) {
-  switch (thing.type) {
+export function Panel({ widget }: { widget: Widget }) {
+  switch (widget.type) {
     case 'note':
-      return <NotePanel thing={thing} />;
+      return <NotePanel widget={widget} />;
     case 'chalkboard':
-      return <ChalkboardPanel thing={thing} />;
+      return <ChalkboardPanel widget={widget} />;
     case 'notebooks':
-      return <NotebooksPanel thing={thing} />;
+      return <NotebooksPanel widget={widget} />;
     case 'painting':
-      return <PaintingPanel thing={thing} />;
+      return <PaintingPanel widget={widget} />;
     case 'gauge':
-      return <GaugePanel thing={thing} />;
+      return <GaugePanel widget={widget} />;
     case 'list':
-      return <ListPanel thing={thing} />;
+      return <ListPanel widget={widget} />;
     case 'flashcards':
-      return <FlashcardsPanel thing={thing} />;
+      return <FlashcardsPanel widget={widget} />;
     case 'quiz':
-      return <QuizPanel thing={thing} />;
+      return <QuizPanel widget={widget} />;
     case 'page':
-      return <PagePanel thing={thing} />;
+      return <PagePanel widget={widget} />;
     case 'mailbox':
-      return <MailboxPanel thing={thing} />;
+      return <MailboxPanel widget={widget} />;
     case 'gallery':
       return <p className="muted">This gallery has no pictures.</p>;
     case 'unknown':
-      return <UnknownPanel thing={thing} />;
+      return <UnknownPanel widget={widget} />;
   }
 }
 
-/** What the prompt says you can do with a thing. */
-export const VERB: Record<Thing['type'], string> = {
+/** What the prompt says you can do with a widget. */
+export const VERB: Record<Widget['type'], string> = {
   note: 'Read',
   chalkboard: 'Read',
   notebooks: 'Open',

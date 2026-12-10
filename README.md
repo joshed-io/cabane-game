@@ -1,8 +1,8 @@
 # Cabane game
 
-A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room the things that room has: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else the room puts on show: paintings, a gauge, flashcards, a quiz.
+A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room the widgets that room has: its charter on the wall, its chat on a chalkboard, its conversations as notebooks on a table, and whatever else the room puts on show: paintings, a gauge, flashcards, a quiz.
 
-"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from files kept in the workspace**, and the game only knows how to draw types of things.
+"Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from files kept in the workspace**, and the game only knows how to draw types of widgets.
 
 ## Run it
 
@@ -48,20 +48,20 @@ Anywhere that runs Node works too, since `pnpm start` is the whole server: set `
 | `E`, `Enter`, click | Use what the crosshair is on. |
 | `M` | The map. Click a room to go to its door. |
 
-Text is never drawn in the 3D view beyond a title. Using a thing opens a panel, in ordinary HTML, where it's read.
+Text is never drawn in the 3D view beyond a title. Using a widget opens a panel, in ordinary HTML, where it's read.
 
 ## How it fits together
 
 ```
 workspace files ──▶ loader ──▶ World ──▶ layout ──▶ Layout ──▶ scene (Three.js)
-  world.json        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, things.tsx
-  game.json                    things                placements  panels (HTML): panels.tsx
+  world.json        load.ts    rooms,    layout.ts   a grid,     Scene.tsx, widgets.tsx
+  game.json                    widgets                placements  panels (HTML): panels.tsx
 ```
 
-- **`src/world/schema.ts`** is the world format: rooms, things, and what each thing type needs. A thing of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
+- **`src/world/schema.ts`** is the world format: rooms, widgets, and what each widget type needs. A widget of an unknown type, or one missing a field, becomes a crate that shows its raw content. Nothing throws on bad data.
 - **`src/world/load.ts`** reads a workspace into a `World`. See [docs/world-format.md](docs/world-format.md).
-- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions, the map and where things hang are all read off that one grid. Rooms grow to fit what's in them.
-- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every texture is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`things.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
+- **`src/world/layout.ts`** turns a `World` into a floor plan: a grid of cells, solid or floor. The walls, collisions, the map and where widgets hang are all read off that one grid. Rooms grow to fit what's in them.
+- **`src/game/`** draws it. Walls and floors are generated from the grid (`geometry.ts`). Every texture is painted in code on a small canvas (`textures.ts`), and every object is built from boxes (`widgets.tsx`), so there are no asset files. `Game.tsx` sets the picture mode; in Smooth, `Scene.tsx` adds lamp shadows and `Effects.tsx` (loaded only then) adds the shading and glow.
 - **`src/source/`** is where data comes from. The game talks to a `Source`: `CabaneSource` (a real Cabane, through the server) or `DemoSource` (static files in `public/demo`). Every Cabane operation the game uses is named in `src/source/api.ts`.
 - **`server/api.mjs`** forwards API calls to Cabane. A browser can't call Cabane from another origin, so this is the one piece that must run somewhere. It keeps nothing: the token rides each request from the browser. It forwards every read, and only two writes (`files.edit`, `files.write`), which is how an activity saves its results. It is written against web standards (`Request`, `Response`, `fetch`) and has two hosts: **`server/index.mjs`** under Node, which also serves the built client, and **`worker/index.mjs`** on Cloudflare Workers.
 
@@ -75,7 +75,7 @@ A running game reads the world again every two minutes and redraws only if it ch
 
 ## The hall
 
-The hall belongs to no room. It holds a welcome note, and a mailbox whose flag is up when exchanges are waiting on the person. Beside each door hangs a lantern, lit when a conversation in that room moved in the last 24 hours: standing in the hall shows where things are happening.
+The hall belongs to no room. It holds a welcome note, and a mailbox whose flag is up when exchanges are waiting on the person. Beside each door hangs a lantern, lit when a conversation in that room moved in the last 24 hours: standing in the hall shows where widgets are happening.
 
 ## Checks
 
@@ -85,7 +85,7 @@ pnpm typecheck
 node scripts/shots.mjs http://127.0.0.1:8787 shots 'demo&pixels=retro'
 ```
 
-`scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one thing of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here. It walks in Retro unless the query says otherwise: without a graphics card, Smooth's lighting is drawn at a few frames a second.
+`scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one widget of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here. It walks in Retro unless the query says otherwise: without a graphics card, Smooth's lighting is drawn at a few frames a second.
 
 ## Not there yet
 

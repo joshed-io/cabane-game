@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import type { Thing } from '../world/schema';
+import type { Widget } from '../world/schema';
 
 // What the 3D scene and the 2D interface share. The player's position changes
 // every frame, so it's a plain object nobody subscribes to; the rest changes
 // rarely and re-renders whoever reads it.
 
 export type GameState = {
-  /** The thing the player is looking at, close enough to use. */
-  target: Thing | null;
-  /** The thing whose panel is open. */
-  open: Thing | null;
+  /** The widget the player is looking at, close enough to use. */
+  target: Widget | null;
+  /** The widget whose panel is open. */
+  open: Widget | null;
   /** Where the player stands: -1 nowhere, 0 the hall, n the nth room. */
   zone: number;
   mapOpen: boolean;
@@ -48,5 +48,5 @@ export const paused = (): boolean => state.open !== null || state.mapOpen;
 
 export const player = { x: 0, z: 0, yaw: 0, pitch: 0 };
 
-/** Every object in the scene that can be looked at and used, by thing id. */
+/** Every object in the scene that can be looked at and used, by widget id. */
 export const interactables = new Map<string, THREE.Object3D>();

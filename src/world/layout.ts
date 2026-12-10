@@ -1,10 +1,10 @@
-import { MOUNT, type Room, type Thing, type ThingType, type World } from './schema';
+import { MOUNT, type Room, type Widget, type WidgetType, type World } from './schema';
 
 // Turns a world into a floor plan.
 //
 // The plan is a grid of square cells, each solid or floor, like an early
 // first-person game. Everything else is read off that one grid: the walls to
-// draw, what the player can't walk through, the top-down map, and where things
+// draw, what the player can't walk through, the top-down map, and where widgets
 // hang. A hall runs west to east, with rooms off it to the north and south.
 
 /** Metres per cell. */
@@ -21,14 +21,14 @@ const MAX_D = 8;
 export type Dir = 'N' | 'S' | 'E' | 'W';
 
 export type Placement = {
-  thing: Thing;
-  /** Zone the thing is in: a room's index + 1, or 0 for the hall. */
+  widget: Widget;
+  /** Zone the widget is in: a room's index + 1, or 0 for the hall. */
   zone: number;
   mount: 'wall' | 'floor';
   x: number;
   y: number;
   z: number;
-  /** Rotation about the vertical axis. A thing's front faces +z before it's turned. */
+  /** Rotation about the vertical axis. A widget's front faces +z before it's turned. */
   rotY: number;
 };
 
@@ -64,11 +64,11 @@ export type Layout = {
   placements: Placement[];
   obstacles: Obstacle[];
   spawn: { x: number; z: number; yaw: number };
-  /** Things that didn't fit in their room. */
-  dropped: Thing[];
+  /** Widgets that didn't fit in their room. */
+  dropped: Widget[];
 };
 
-const FLOOR_RADIUS: Partial<Record<ThingType, number>> = { notebooks: 0.8, flashcards: 0.5, quiz: 0.5, page: 0.45, unknown: 0.5 };
+const FLOOR_RADIUS: Partial<Record<WidgetType, number>> = { notebooks: 0.8, flashcards: 0.5, quiz: 0.5, page: 0.45, unknown: 0.5 };
 
 function chooseSize(nWall: number, nFloor: number): { w: number; d: number } {
   let best: { w: number; d: number } | null = null;
@@ -132,10 +132,10 @@ function floorSpots(p: Pick<RoomPlan, 'x0' | 'z0' | 'w' | 'd'>): Array<{ cx: num
   return spots.sort((a, b) => dist(a) - dist(b) || a.cz - b.cz || a.cx - b.cx);
 }
 
-export function buildLayout(world: World, hallThings: Thing[] = []): Layout {
+export function buildLayout(world: World, hallWidgets: Widget[] = []): Layout {
   const sized = world.rooms.map((room) => {
-    const nWall = room.things.filter((t) => MOUNT[t.type] === 'wall').length;
-    const nFloor = room.things.filter((t) => MOUNT[t.type] === 'floor').length;
+    const nWall = room.widgets.filter((t) => MOUNT[t.type] === 'wall').length;
+    const nFloor = room.widgets.filter((t) => MOUNT[t.type] === 'floor').length;
     return { room, ...chooseSize(nWall, nFloor) };
   });
 
@@ -171,7 +171,7 @@ export function buildLayout(world: World, hallThings: Thing[] = []): Layout {
   const plans: RoomPlan[] = [];
   const placements: Placement[] = [];
   const obstacles: Obstacle[] = [];
-  const dropped: Thing[] = [];
+  const dropped: Widget[] = [];
 
   order.forEach(({ side, i }, index) => {
     const s = sides[side].items[i]!;
@@ -201,40 +201,40 @@ export function buildLayout(world: World, hallThings: Thing[] = []): Layout {
 
     const faces = wallFaces(plan);
     const spots = floorSpots(plan);
-    for (const thing of s.room.things) {
-      if (MOUNT[thing.type] === 'wall') {
+    for (const widget of s.room.widgets) {
+      if (MOUNT[widget.type] === 'wall') {
         const face = faces.shift();
         if (!face) {
-          dropped.push(thing);
+          dropped.push(widget);
           continue;
         }
-        placements.push({ thing, zone: z, mount: 'wall', ...facePose(face, 1.55) });
+        placements.push({ widget, zone: z, mount: 'wall', ...facePose(face, 1.55) });
       } else {
         const spot = spots.shift();
         if (!spot) {
-          dropped.push(thing);
+          dropped.push(widget);
           continue;
         }
         const x = cellCentre(spot.cx);
         const zz = cellCentre(spot.cz);
-        // A floor thing turns to face the door.
-        placements.push({ thing, zone: z, mount: 'floor', x, y: 0, z: zz, rotY: side === 'north' ? 0 : Math.PI });
-        obstacles.push({ x, z: zz, r: FLOOR_RADIUS[thing.type] ?? 0.5 });
+        // A floor widget turns to face the door.
+        placements.push({ widget, zone: z, mount: 'floor', x, y: 0, z: zz, rotY: side === 'north' ? 0 : Math.PI });
+        obstacles.push({ x, z: zz, r: FLOOR_RADIUS[widget.type] ?? 0.5 });
       }
     }
   });
 
-  // The hall's own things hang on its end walls, the far (east) end first.
+  // The hall's own widgets hang on its end walls, the far (east) end first.
   const hallFaces: Face[] = [];
   for (let i = 0; i < HALL_W; i++) hallFaces.push({ cx: hallLen, cz: hallRow + i, dir: 'E' });
   for (let i = 0; i < HALL_W; i++) hallFaces.push({ cx: 1, cz: hallRow + i, dir: 'W' });
-  for (const thing of hallThings) {
+  for (const widget of hallWidgets) {
     const face = hallFaces.shift();
     if (!face) {
-      dropped.push(thing);
+      dropped.push(widget);
       continue;
     }
-    placements.push({ thing, zone: 0, mount: 'wall', ...facePose(face, 1.55) });
+    placements.push({ widget, zone: 0, mount: 'wall', ...facePose(face, 1.55) });
   }
 
   return {

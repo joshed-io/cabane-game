@@ -1,5 +1,5 @@
 // The game's server under Node: static files, and the door to one Cabane that
-// server/api.mjs describes. worker/index.mjs is the same thing on Cloudflare
+// server/api.mjs describes. worker/index.mjs is the same widget on Cloudflare
 // Workers.
 //
 // Settings (environment):

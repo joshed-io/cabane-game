@@ -1,7 +1,7 @@
 // The world format: what a workspace writes, and what the game draws.
 //
 // Nothing here names a room, a workspace or a subject. A world is a list of
-// rooms, a room is a list of things, and a thing has a `type` the game knows how
+// rooms, a room is a list of widgets, and a widget has a `type` the game knows how
 // to draw and how to open. A type the game doesn't know still gets a place in the
 // room (a crate), so the data and the game can change independently.
 //
@@ -12,38 +12,38 @@ export const WORLD_VERSION = 1;
 export const THEMES = ['cabin', 'study', 'gallery', 'stone', 'workshop', 'parlour'] as const;
 export type ThemeName = (typeof THEMES)[number];
 
-/** A thing that points at live Cabane data: the game reads it when it's needed. */
+/** A widget that points at live Cabane data: the game reads it when it's needed. */
 export type RoomBinding = { room: string; limit?: number };
 
-export type NoteThing = { type: 'note'; title?: string; text?: string; file?: string };
-export type ChalkboardThing = { type: 'chalkboard'; chat?: RoomBinding; conversation?: string };
-export type NotebooksThing = {
+export type NoteWidget = { type: 'note'; title?: string; text?: string; file?: string };
+export type ChalkboardWidget = { type: 'chalkboard'; chat?: RoomBinding; conversation?: string };
+export type NotebooksWidget = {
   type: 'notebooks';
   conversations: RoomBinding;
   /** How many notebooks to put on the table. Set by the loader, never by a file. */
   count?: number;
 };
-export type GalleryThing = {
+export type GalleryWidget = {
   type: 'gallery';
   folder?: string;
   images?: Array<{ image: string; title?: string; caption?: string }>;
   limit?: number;
 };
-export type PaintingThing = { type: 'painting'; image: string; title?: string; caption?: string };
-export type GaugeThing = {
+export type PaintingWidget = { type: 'painting'; image: string; title?: string; caption?: string };
+export type GaugeWidget = {
   type: 'gauge';
   value: number;
   max?: number;
   unit?: string;
   detail?: string;
 };
-export type ListThing = {
+export type ListWidget = {
   type: 'list';
   title?: string;
   items: Array<string | { text: string; detail?: string; done?: boolean }>;
 };
 export type Flashcard = { front: string; back: string; image?: string; hint?: string };
-export type FlashcardsThing = { type: 'flashcards'; title?: string; cards: Flashcard[]; results?: string };
+export type FlashcardsWidget = { type: 'flashcards'; title?: string; cards: Flashcard[]; results?: string };
 export type QuizQuestion = {
   prompt: string;
   image?: string;
@@ -51,39 +51,39 @@ export type QuizQuestion = {
   answer: number;
   explain?: string;
 };
-export type QuizThing = { type: 'quiz'; title?: string; questions: QuizQuestion[]; results?: string };
-export type PageThing = { type: 'page'; title?: string; path: string };
-export type MailboxThing = {
+export type QuizWidget = { type: 'quiz'; title?: string; questions: QuizQuestion[]; results?: string };
+export type PageWidget = { type: 'page'; title?: string; path: string };
+export type MailboxWidget = {
   type: 'mailbox';
   /** Whose mail: a person's `@handle`. Without it, every open exchange in the workspace. */
   target?: string;
   /** How many exchanges are waiting. Set by the loader, never by a file. */
   count?: number;
 };
-export type UnknownThing = { type: 'unknown'; originalType: string; raw: unknown };
+export type UnknownWidget = { type: 'unknown'; originalType: string; raw: unknown };
 
-export type ThingBody =
-  | NoteThing
-  | ChalkboardThing
-  | NotebooksThing
-  | GalleryThing
-  | PaintingThing
-  | GaugeThing
-  | ListThing
-  | FlashcardsThing
-  | QuizThing
-  | PageThing
-  | MailboxThing
-  | UnknownThing;
+export type WidgetBody =
+  | NoteWidget
+  | ChalkboardWidget
+  | NotebooksWidget
+  | GalleryWidget
+  | PaintingWidget
+  | GaugeWidget
+  | ListWidget
+  | FlashcardsWidget
+  | QuizWidget
+  | PageWidget
+  | MailboxWidget
+  | UnknownWidget;
 
-export type Thing = ThingBody & {
+export type Widget = WidgetBody & {
   /** Unique in the world: `<room id>/<n>-<type>` unless the file gives an `id`. */
   id: string;
   /** What the prompt and the panel's title say. */
   label: string;
 };
 
-export type ThingType = Thing['type'];
+export type WidgetType = Widget['type'];
 
 export type Room = {
   id: string;
@@ -93,7 +93,7 @@ export type Room = {
   cabaneRoom?: string;
   /** When something last happened in the room. Set by the loader, never by a file. */
   activeAt?: string;
-  things: Thing[];
+  widgets: Widget[];
 };
 
 export type World = {
@@ -101,13 +101,13 @@ export type World = {
   name: string;
   rooms: Room[];
   /** What hangs in the hall, which belongs to no room. */
-  hall: Thing[];
-  /** Things the loader couldn't use, said once in the console and on the map. */
+  hall: Widget[];
+  /** Widgets the loader couldn't use, said once in the console and on the map. */
   warnings: string[];
 };
 
-/** Where a thing goes: hung on a wall, or standing on the floor. */
-export const MOUNT: Record<ThingType, 'wall' | 'floor'> = {
+/** Where a widget goes: hung on a wall, or standing on the floor. */
+export const MOUNT: Record<WidgetType, 'wall' | 'floor'> = {
   note: 'wall',
   chalkboard: 'wall',
   notebooks: 'floor',
@@ -122,7 +122,7 @@ export const MOUNT: Record<ThingType, 'wall' | 'floor'> = {
   unknown: 'floor',
 };
 
-const DEFAULT_LABEL: Record<ThingType, string> = {
+const DEFAULT_LABEL: Record<WidgetType, string> = {
   note: 'Note',
   chalkboard: 'Chalkboard',
   notebooks: 'Notebooks',
@@ -170,15 +170,15 @@ function binding(v: unknown): RoomBinding | undefined {
 }
 
 /**
- * One thing from a file, as the game uses it. Never throws: a thing the game
+ * One widget from a file, as the game uses it. Never throws: a widget the game
  * can't read becomes `unknown` and keeps its raw content, so it still has a place.
  */
-export function normalizeThing(raw: unknown, roomId: string, index: number): Thing {
+export function normalizeWidget(raw: unknown, roomId: string, index: number): Widget {
   const o = isObj(raw) ? raw : {};
   const type = str(o.type) ?? 'unknown';
   const id = `${roomId}/${str(o.id) ?? `${index}-${slugify(type)}`}`;
   const label = (fallback: string) => str(o.label) ?? str(o.title) ?? fallback;
-  const unknown = (): Thing => ({
+  const unknown = (): Widget => ({
     type: 'unknown',
     originalType: type,
     raw,
@@ -229,7 +229,7 @@ export function normalizeThing(raw: unknown, roomId: string, index: number): Thi
     }
     case 'list': {
       if (!Array.isArray(o.items)) return unknown();
-      const items = o.items.flatMap((it): ListThing['items'] => {
+      const items = o.items.flatMap((it): ListWidget['items'] => {
         if (typeof it === 'string') return [it];
         if (isObj(it) && str(it.text)) return [{ text: str(it.text)!, detail: str(it.detail), done: it.done === true }];
         return [];
@@ -275,30 +275,30 @@ export function normalizeRoom(raw: unknown, fallback: { id: string; name?: strin
   const o = isObj(raw) ? raw : {};
   const id = slugify(str(o.id) ?? fallback.id);
   const theme = (THEMES as readonly string[]).includes(String(o.theme)) ? (o.theme as ThemeName) : themeFor(id);
-  const things = Array.isArray(o.things) ? o.things.map((t, i) => normalizeThing(t, id, i)) : [];
+  const widgets = Array.isArray(o.widgets) ? o.widgets.map((t, i) => normalizeWidget(t, id, i)) : [];
   return {
     id,
     name: str(o.name) ?? fallback.name ?? id,
     theme,
     cabaneRoom: str(o.cabaneRoom) ?? fallback.cabaneRoom,
-    things,
+    widgets,
   };
 }
 
-/** Two rooms can't share an id, and two things can't either: later ones get a suffix. */
+/** Two rooms can't share an id, and two widgets can't either: later ones get a suffix. */
 export function dedupe(rooms: Room[]): Room[] {
   const seenRooms = new Map<string, number>();
-  const seenThings = new Set<string>();
+  const seenWidgets = new Set<string>();
   return rooms.map((room) => {
     const n = (seenRooms.get(room.id) ?? 0) + 1;
     seenRooms.set(room.id, n);
     const id = n === 1 ? room.id : `${room.id}-${n}`;
-    const things = room.things.map((t) => {
+    const widgets = room.widgets.map((t) => {
       let tid = n === 1 ? t.id : t.id.replace(`${room.id}/`, `${id}/`);
-      while (seenThings.has(tid)) tid += '+';
-      seenThings.add(tid);
+      while (seenWidgets.has(tid)) tid += '+';
+      seenWidgets.add(tid);
       return { ...t, id: tid };
     });
-    return { ...room, id, things };
+    return { ...room, id, widgets };
   });
 }

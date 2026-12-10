@@ -342,7 +342,7 @@ export function themeTextures(name: ThemeName): ThemeTextures {
   return t;
 }
 
-// ---- signs and faces: text and drawings on things ------------------------------
+// ---- signs and faces: text and drawings on widgets ------------------------------
 
 const FONT = '"Courier New", ui-monospace, monospace';
 
@@ -404,7 +404,7 @@ export function textTexture(text: string, opts: { w?: number; h?: number; bg?: s
   );
 }
 
-/** A free drawing on a canvas, for a thing's face. */
+/** A free drawing on a canvas, for a widget's face. */
 export function drawnTexture(w: number, h: number, key: string, paint: Painter): THREE.CanvasTexture {
   return canvasTexture(w, h, hash(key), paint, false);
 }

@@ -2,7 +2,7 @@ import { SourceError, type OpCall, type OpResult, type Source, type WorkspaceInf
 
 // The demo cabin: a small made-up workspace served as static files, answering
 // the same operations a real Cabane does. It exists so the game can be walked
-// with no token, and so every thing type has an example to look at.
+// with no token, and so every widget type has an example to look at.
 
 export type DemoData = {
   workspace: WorkspaceInfo;

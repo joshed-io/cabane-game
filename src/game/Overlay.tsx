@@ -7,7 +7,7 @@ import { game, player, useGame } from './store';
 import { THEME } from './textures';
 
 // Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
-// thing opens, and the map.
+// widget opens, and the map.
 
 export function zoneName(layout: Layout, zone: number): string {
   if (zone === 0) return 'Hall';
@@ -66,10 +66,10 @@ export function Hud({ onExit }: { onExit: () => void }) {
 
 export function Modal() {
   const { layout } = useGameContext();
-  const thing = useGame((s) => s.open);
+  const widget = useGame((s) => s.open);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!thing) return;
+    if (!widget) return;
     box.current?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
@@ -79,23 +79,23 @@ export function Modal() {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [thing]);
-  if (!thing) return null;
-  const placement = layout.placements.find((p) => p.thing.id === thing.id);
+  }, [widget]);
+  if (!widget) return null;
+  const placement = layout.placements.find((p) => p.widget.id === widget.id);
   return (
     <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && game.set({ open: null })}>
-      <div className="panel" role="dialog" aria-modal="true" aria-label={thing.label} tabIndex={-1} ref={box} data-type={thing.type}>
+      <div className="panel" role="dialog" aria-modal="true" aria-label={widget.label} tabIndex={-1} ref={box} data-type={widget.type}>
         <header className="panel-head">
           <div>
             <span className="panel-room">{placement ? zoneName(layout, placement.zone) : ''}</span>
-            <h2>{('title' in thing && thing.title) || thing.label}</h2>
+            <h2>{('title' in widget && widget.title) || widget.label}</h2>
           </div>
           <button className="close" onClick={() => game.set({ open: null })} aria-label="Close">
             <kbd>Esc</kbd> Close
           </button>
         </header>
         <div className="panel-body">
-          <Panel key={thing.id} thing={thing} />
+          <Panel key={widget.id} widget={widget} />
         </div>
       </div>
     </div>
@@ -137,7 +137,7 @@ export function MapOverlay() {
         }
       }
       ctx.globalAlpha = 1;
-      // Things: a light dot each.
+      // Widgets: a light dot each.
       ctx.fillStyle = '#fff6df';
       for (const p of layout.placements) ctx.fillRect((p.x / CELL) * S - 1.5, (p.z / CELL) * S - 1.5, 3, 3);
       ctx.textAlign = 'center';
@@ -205,7 +205,7 @@ export function MapOverlay() {
           {world.warnings.length > 0 && (
             <details className="summary">
               <summary>
-                {world.warnings.length} {world.warnings.length === 1 ? 'thing' : 'things'} the game couldn't use
+                {world.warnings.length} {world.warnings.length === 1 ? 'widget' : 'widgets'} the game couldn't use
               </summary>
               <ul>
                 {world.warnings.map((w, i) => (

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import type { Source } from '../source/types';
 import { buildLayout, type Layout } from '../world/layout';
-import { normalizeThing, type Thing, type World } from '../world/schema';
+import { normalizeWidget, type Widget, type World } from '../world/schema';
 import { Ctx } from './context';
 import { Hud, MapOverlay, Modal } from './Overlay';
 import { Player, poseFacing } from './Player';
@@ -20,15 +20,15 @@ export type PixelMode = keyof typeof PIXELS;
 export const isPixelMode = (v: unknown): v is PixelMode => typeof v === 'string' && v in PIXELS;
 
 /** The note at the end of the hall: what this cabin holds, and how to move. */
-function welcome(world: World): Thing {
-  const rooms = world.rooms.map((r) => `- **${r.name}**: ${r.things.length} ${r.things.length === 1 ? 'thing' : 'things'}`).join('\n');
+function welcome(world: World): Widget {
+  const rooms = world.rooms.map((r) => `- **${r.name}**: ${r.widgets.length} ${r.widgets.length === 1 ? 'widget' : 'widgets'}`).join('\n');
   const text = [
     `# ${world.name}`,
     world.rooms.length ? `${world.rooms.length} rooms off this hall:\n\n${rooms}` : 'No rooms yet.',
     'Everything here is drawn from files in the workspace. Change a file and the cabin changes; the game itself knows no room by name.',
     '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse. **E** uses what you are looking at, **M** opens the map.',
   ].join('\n\n');
-  return normalizeThing({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
+  return normalizeWidget({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
 }
 
 /** The steps down from the screen's own resolution, taken one at a time while the view can't keep up. */
@@ -85,21 +85,21 @@ function FrameGuard({ onSlow }: { onSlow: () => void }) {
 function installDebug(layout: Layout): () => void {
   const api = {
     rooms: () => layout.plans.map((p) => p.room.id),
-    things: () => layout.placements.map((p) => p.thing.id),
+    widgets: () => layout.placements.map((p) => p.widget.id),
     state: () => ({ ...game.get(), target: game.get().target?.id ?? null, open: game.get().open?.id ?? null, player: { ...player } }),
     goto(roomId: string): boolean {
       const to = roomId === 'hall' ? layout.spawn : layout.plans.find((p) => p.room.id === roomId)?.entry;
       if (to) Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
       return Boolean(to);
     },
-    face(thingId: string, distance?: number): boolean {
-      const p = layout.placements.find((pl) => pl.thing.id === thingId);
+    face(widgetId: string, distance?: number): boolean {
+      const p = layout.placements.find((pl) => pl.widget.id === widgetId);
       if (p) Object.assign(player, { ...poseFacing(p, distance), pitch: p.mount === 'floor' ? -0.25 : 0 });
       return Boolean(p);
     },
-    open(thingId: string): boolean {
-      const p = layout.placements.find((pl) => pl.thing.id === thingId);
-      if (p) game.set({ open: p.thing });
+    open(widgetId: string): boolean {
+      const p = layout.placements.find((pl) => pl.widget.id === widgetId);
+      if (p) game.set({ open: p.widget });
       return Boolean(p);
     },
     close: () => game.set({ open: null, mapOpen: false }),
@@ -125,7 +125,7 @@ export function Game({ source, world, pixels, steady = false, onExit }: { source
 
   useEffect(() => installDebug(layout), [layout]);
   useEffect(() => {
-    if (layout.dropped.length) console.warn(`${layout.dropped.length} things didn't fit in their rooms:`, layout.dropped.map((t) => t.id));
+    if (layout.dropped.length) console.warn(`${layout.dropped.length} widgets didn't fit in their rooms:`, layout.dropped.map((t) => t.id));
     if (world.warnings.length) console.warn('World warnings:', world.warnings);
   }, [layout, world]);
   // Leaving the game leaves nothing behind for the next one.

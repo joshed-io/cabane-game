@@ -27,8 +27,8 @@ const data = {
           id: 'cellar',
           name: 'Cellar',
           theme: 'stone',
-          things: [
-            { type: 'note', title: 'About the cellar', text: 'This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a thing whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said.' },
+          widgets: [
+            { type: 'note', title: 'About the cellar', text: 'This room is written **inline** in the index file. It belongs to no Cabane room.\n\nThe crate beside you is a widget whose `type` the game has never heard of. It still gets a place, and opening it shows what the file said.' },
             { type: 'jukebox', label: 'Jukebox', tracks: ['One', 'Two'] },
           ],
         },
@@ -38,7 +38,7 @@ const data = {
       id: 'gallery',
       name: 'Gallery',
       theme: 'gallery',
-      things: [
+      widgets: [
         { type: 'note', title: 'The gallery', text: 'Every image in the folder `/pictures` hangs here. Add a file to the folder and a painting appears; nobody edits a list.' },
         { type: 'gallery', folder: '/pictures' },
       ],
@@ -50,7 +50,7 @@ const data = {
     '/rooms/study/ABOUT.md': '# Study\n\nA little French every day, and the highway code before the test.\n\nThis room has a room file, `game.json`, which adds the cards, the quiz, the streak and the plan for the week.',
     '/rooms/study/game.json': {
       theme: 'study',
-      things: [
+      widgets: [
         {
           type: 'flashcards',
           title: "Today's words",
@@ -78,10 +78,10 @@ const data = {
         { type: 'list', title: 'This week', items: [{ text: 'Verbs of movement', done: true }, { text: 'Signs: priorities', done: true }, 'Listening: a radio programme', { text: 'Mock test', detail: 'Forty questions, timed.' }] },
       ],
     },
-    '/rooms/study/reviews.csv': 'date,thing,item,result\n',
+    '/rooms/study/reviews.csv': 'date,widget,item,result\n',
 
-    '/rooms/workshop/ABOUT.md': '# Workshop\n\nThings being built. A room whose file sets only a theme.',
-    '/rooms/workshop/game.json': { theme: 'workshop', things: [] },
+    '/rooms/workshop/ABOUT.md': '# Workshop\n\nWidgets being built. A room whose file sets only a theme.',
+    '/rooms/workshop/game.json': { theme: 'workshop', widgets: [] },
   },
   images,
   conversations: [

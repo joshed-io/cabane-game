@@ -1,6 +1,6 @@
 import { listRooms, unwrap, type Ask, type CabaneRoom, type ConversationRow, type FileRow } from '../source/api';
 import type { OpCall, Source } from '../source/types';
-import { WORLD_VERSION, dedupe, normalizeRoom, normalizeThing, slugify, type Room, type Thing, type World } from './schema';
+import { WORLD_VERSION, dedupe, normalizeRoom, normalizeWidget, slugify, type Room, type Widget, type World } from './schema';
 
 // Turns a workspace into a world.
 //
@@ -9,7 +9,7 @@ import { WORLD_VERSION, dedupe, normalizeRoom, normalizeThing, slugify, type Roo
 //   the index      one per workspace (default /game/world.json): the list of
 //                  game rooms, in order. Without it, every Cabane room is a room.
 //   a room file    one per Cabane room, `game.json` in the room's own folder:
-//                  the things that room adds, and its theme.
+//                  the widgets that room adds, and its theme.
 //
 // A Cabane room with no file still gets a room, with what every room has: its
 // charter, its chat, its conversations, and an easel when it has a page.
@@ -51,23 +51,23 @@ async function readMany(source: Source, paths: string[]): Promise<Map<string, st
 }
 
 /** What every Cabane room has, whether or not it wrote a room file. */
-function standardThings(room: CabaneRoom, files: FileRow[]): Obj[] {
+function standardWidgets(room: CabaneRoom, files: FileRow[]): Obj[] {
   const has = (name: string) => files.some((f) => f.name === name);
   const folder = room.homeFolder;
-  const things: Obj[] = [];
-  if (folder && has('ABOUT.md')) things.push({ type: 'note', id: 'charter', label: 'Charter', title: room.name, file: `${folder}/ABOUT.md` });
-  things.push({ type: 'chalkboard', id: 'chat', label: 'Room chat', chat: { room: room.slug } });
-  things.push({ type: 'notebooks', id: 'conversations', label: 'Conversations', conversations: { room: room.slug } });
-  if (folder && has('index.html')) things.push({ type: 'page', id: 'page', label: 'Page', title: `${room.name} page`, path: `${folder}/index.html` });
-  return things;
+  const widgets: Obj[] = [];
+  if (folder && has('ABOUT.md')) widgets.push({ type: 'note', id: 'charter', label: 'Charter', title: room.name, file: `${folder}/ABOUT.md` });
+  widgets.push({ type: 'chalkboard', id: 'chat', label: 'Room chat', chat: { room: room.slug } });
+  widgets.push({ type: 'notebooks', id: 'conversations', label: 'Conversations', conversations: { room: room.slug } });
+  if (folder && has('index.html')) widgets.push({ type: 'page', id: 'page', label: 'Page', title: `${room.name} page`, path: `${folder}/index.html` });
+  return widgets;
 }
 
 function cabaneRoomToRoom(room: CabaneRoom, files: FileRow[], file: unknown | null): Room {
   const own = isObj(file) ? file : {};
-  const ownThings = Array.isArray(own.things) ? own.things : [];
-  const standard = own.standard === false ? [] : standardThings(room, files);
-  // The room's own things come first: the wall you face on walking in is theirs.
-  return normalizeRoom({ ...own, things: [...ownThings, ...standard] }, { id: room.slug, name: room.name, cabaneRoom: room.slug });
+  const ownWidgets = Array.isArray(own.widgets) ? own.widgets : [];
+  const standard = own.standard === false ? [] : standardWidgets(room, files);
+  // The room's own widgets come first: the wall you face on walking in is theirs.
+  return normalizeRoom({ ...own, widgets: [...ownWidgets, ...standard] }, { id: room.slug, name: room.name, cabaneRoom: room.slug });
 }
 
 const prettyName = (file: string) =>
@@ -78,63 +78,63 @@ const prettyName = (file: string) =>
     .trim() || file;
 
 /** Replace each gallery with its paintings, and tell each table how many notebooks to hold. */
-async function hydrate(source: Source, input: Room[], hall: Thing[], opts: Required<LoadOptions>, warnings: string[]): Promise<{ rooms: Room[]; hall: Thing[] }> {
+async function hydrate(source: Source, input: Room[], hall: Widget[], opts: Required<LoadOptions>, warnings: string[]): Promise<{ rooms: Room[]; hall: Widget[] }> {
   const calls: OpCall[] = [];
-  const slots: Array<{ thing: Thing; index: number }> = [];
+  const slots: Array<{ widget: Widget; index: number }> = [];
   // The hall is hydrated like a room, then taken back out.
   const HALL = '\u0000hall';
-  const rooms: Room[] = [...input, { id: HALL, name: 'Hall', theme: 'cabin', things: hall }];
+  const rooms: Room[] = [...input, { id: HALL, name: 'Hall', theme: 'cabin', widgets: hall }];
   for (const room of rooms) {
-    for (const thing of room.things) {
-      if (thing.type === 'gallery' && thing.folder) {
-        slots.push({ thing, index: calls.length });
-        calls.push({ op: 'files.list', args: { path: thing.folder, mime: 'image/' } });
-      } else if (thing.type === 'notebooks') {
-        slots.push({ thing, index: calls.length });
-        calls.push({ op: 'conversations.list', args: { roomSlug: thing.conversations.room, limit: thing.conversations.limit ?? 12, summary: false } });
-      } else if (thing.type === 'mailbox') {
-        slots.push({ thing, index: calls.length });
-        calls.push({ op: 'asks.list', args: { state: 'open', limit: 50, ...(thing.target ? { target: thing.target } : {}) } });
+    for (const widget of room.widgets) {
+      if (widget.type === 'gallery' && widget.folder) {
+        slots.push({ widget, index: calls.length });
+        calls.push({ op: 'files.list', args: { path: widget.folder, mime: 'image/' } });
+      } else if (widget.type === 'notebooks') {
+        slots.push({ widget, index: calls.length });
+        calls.push({ op: 'conversations.list', args: { roomSlug: widget.conversations.room, limit: widget.conversations.limit ?? 12, summary: false } });
+      } else if (widget.type === 'mailbox') {
+        slots.push({ widget, index: calls.length });
+        calls.push({ op: 'asks.list', args: { state: 'open', limit: 50, ...(widget.target ? { target: widget.target } : {}) } });
       }
     }
   }
   const results = calls.length ? await source.batch(calls) : [];
-  const byThing = new Map(slots.map((s) => [s.thing.id, results[s.index]]));
+  const byWidget = new Map(slots.map((s) => [s.widget.id, results[s.index]]));
 
   const out = rooms.map((room) => {
     // A room is as recent as the newest conversation on its tables.
     let activeAt: string | undefined;
-    const things = room.things.flatMap((thing): Thing[] => {
-      if (thing.type === 'gallery') {
-        const listed = unwrap<{ files: FileRow[] }>(byThing.get(thing.id))?.files ?? [];
-        if (thing.folder && !listed.length && !thing.images?.length) warnings.push(`The gallery "${thing.label}" found no images in ${thing.folder}.`);
+    const widgets = room.widgets.flatMap((widget): Widget[] => {
+      if (widget.type === 'gallery') {
+        const listed = unwrap<{ files: FileRow[] }>(byWidget.get(widget.id))?.files ?? [];
+        if (widget.folder && !listed.length && !widget.images?.length) warnings.push(`The gallery "${widget.label}" found no images in ${widget.folder}.`);
         const images = [
-          ...(thing.images ?? []),
+          ...(widget.images ?? []),
           ...[...listed].sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({ image: f.path, title: prettyName(f.name), caption: undefined })),
-        ].slice(0, thing.limit ?? opts.galleryLimit);
+        ].slice(0, widget.limit ?? opts.galleryLimit);
         return images.map((im, i) => ({
           type: 'painting',
-          id: `${thing.id}/${i}`,
-          label: im.title ?? `${thing.label} ${i + 1}`,
+          id: `${widget.id}/${i}`,
+          label: im.title ?? `${widget.label} ${i + 1}`,
           image: im.image,
           title: im.title,
           caption: im.caption,
         }));
       }
-      if (thing.type === 'notebooks') {
-        const convs = unwrap<{ conversations: ConversationRow[] }>(byThing.get(thing.id))?.conversations;
+      if (widget.type === 'notebooks') {
+        const convs = unwrap<{ conversations: ConversationRow[] }>(byWidget.get(widget.id))?.conversations;
         for (const c of convs ?? []) if (!activeAt || c.updatedAt > activeAt) activeAt = c.updatedAt;
-        return [{ ...thing, count: convs?.length }];
+        return [{ ...widget, count: convs?.length }];
       }
-      if (thing.type === 'mailbox') {
-        return [{ ...thing, count: unwrap<{ asks: Ask[] }>(byThing.get(thing.id))?.asks.length ?? 0 }];
+      if (widget.type === 'mailbox') {
+        return [{ ...widget, count: unwrap<{ asks: Ask[] }>(byWidget.get(widget.id))?.asks.length ?? 0 }];
       }
-      return [thing];
+      return [widget];
     });
-    return { ...room, things, ...(activeAt ? { activeAt } : {}) };
+    return { ...room, widgets, ...(activeAt ? { activeAt } : {}) };
   });
   const hallRoom = out.pop()!;
-  return { rooms: out, hall: hallRoom.things };
+  return { rooms: out, hall: hallRoom.widgets };
 }
 
 export async function loadWorld(source: Source, options: LoadOptions = {}): Promise<World> {
@@ -217,10 +217,10 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
 
   // The hall holds a mailbox unless the index says what it holds.
   const hallRaw: unknown[] = indexObj && Array.isArray(indexObj.hall) ? indexObj.hall : [{ type: 'mailbox', id: 'mailbox' }];
-  const { rooms: hydrated, hall } = await hydrate(source, dedupe(rooms), hallRaw.map((t, i) => normalizeThing(t, 'hall', i)), opts, warnings);
+  const { rooms: hydrated, hall } = await hydrate(source, dedupe(rooms), hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), opts, warnings);
   for (const room of hydrated) {
-    for (const t of room.things) {
-      if (t.type === 'unknown') warnings.push(`"${room.name}" has a thing of type "${t.originalType}" the game doesn't draw yet: it's a crate.`);
+    for (const t of room.widgets) {
+      if (t.type === 'unknown') warnings.push(`"${room.name}" has a widget of type "${t.originalType}" the game doesn't draw yet: it's a crate.`);
     }
   }
 
@@ -236,5 +236,5 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
 /** A string that changes when the world's definition does: what a refresh compares. */
 export const fingerprint = (world: World): string => JSON.stringify([world.name, world.rooms, world.hall]);
 
-// Kept for callers that build a thing outside a file (the hall's welcome note).
-export { normalizeThing };
+// Kept for callers that build a widget outside a file (the hall's welcome note).
+export { normalizeWidget };

@@ -21,7 +21,7 @@ const LOOK = 0.0022;
 
 const centre = new THREE.Vector2(0, 0);
 
-/** Stand in front of a thing, facing it. */
+/** Stand in front of a widget, facing it. */
 export function poseFacing(p: Placement, distance = 1.9): { x: number; z: number; yaw: number } {
   const x = p.x + Math.sin(p.rotY) * distance;
   const z = p.z + Math.cos(p.rotY) * distance;
@@ -36,7 +36,7 @@ export function Player({ layout }: { layout: Layout }) {
     r.far = REACH;
     return r;
   }, []);
-  const byId = useMemo(() => new Map(layout.placements.map((p) => [p.thing.id, p])), [layout]);
+  const byId = useMemo(() => new Map(layout.placements.map((p) => [p.widget.id, p])), [layout]);
   const step = useRef(0);
 
   // A new layout puts the player back at the door, unless they're still on floor.
@@ -137,12 +137,12 @@ export function Player({ layout }: { layout: Layout }) {
     if (!paused()) {
       camera.updateMatrixWorld();
       raycaster.setFromCamera(centre, camera);
-      // The nearest thing under the crosshair, if it's in the room the player is in.
+      // The nearest widget under the crosshair, if it's in the room the player is in.
       for (const hit of raycaster.intersectObjects([...interactables.values()], true)) {
         let o: THREE.Object3D | null = hit.object;
-        while (o && !o.userData.thingId) o = o.parent;
-        const p = o ? byId.get(o.userData.thingId as string) : undefined;
-        if (p && p.zone === zone) target = p.thing;
+        while (o && !o.userData.widgetId) o = o.parent;
+        const p = o ? byId.get(o.userData.widgetId as string) : undefined;
+        if (p && p.zone === zone) target = p.widget;
         break;
       }
     } else target = game.get().target;
