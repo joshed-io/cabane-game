@@ -6,3 +6,4 @@ dist
 /shots
 .wrangler
 .dev.vars
+.data

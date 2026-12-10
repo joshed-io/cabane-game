@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { explain, fetchServerConfig, listGames, me, type GameRecord, type ServerConfig, type User } from './account/api';
+import { startFrom, useSaving } from './account/resume';
+import { Games, PICTURES, SignIn } from './account/Start';
 import { Game, isPixelMode, type PixelMode } from './game/Game';
-import { CabaneSource, HttpError, fetchServerConfig, listWorkspaces, type ServerConfig } from './source/cabane';
+import { CabaneSource } from './source/cabane';
 import { DemoSource } from './source/demo';
-import type { Source, WorkspaceInfo } from './source/types';
-import { defaultSettings, forgetToken, loadSettings, loadToken, saveSettings, saveToken, type Settings } from './settings';
+import type { Source } from './source/types';
+import { defaultSettings, forgetOldToken, loadSettings, saveSettings, type Settings } from './settings';
 import { showroomLevel } from './widgets/showroom';
 import { DEFAULTS, fingerprint, levelStamp, loadWorld } from './world/load';
 import type { World } from './world/schema';
@@ -17,17 +20,20 @@ import type { World } from './world/schema';
 const WATCH_MS = 15_000;
 const REFRESH_MS = 120_000;
 
-type Phase = { name: 'setup'; error?: string } | { name: 'loading'; label: string } | { name: 'playing'; source: Source; world: World; refresh: boolean };
+type Playing = { name: 'playing'; source: Source; world: World; game: GameRecord | null };
+type Phase = { name: 'setup'; error?: string } | { name: 'loading'; label: string } | Playing;
 
-function explain(e: unknown): string {
-  if (e instanceof HttpError && e.status === 401) return "Cabane didn't accept that token. Check it's a personal access token that hasn't expired or been revoked.";
-  if (e instanceof HttpError && e.status === 404) return "That workspace wasn't found for this token.";
-  return e instanceof Error ? e.message : String(e);
-}
-
-/** The picture the address asks for, else the one remembered, else the default. */
+/** The picture the address asks for, else the one given, else the default. */
 function pixelsFrom(asked: string | null, kept: unknown): PixelMode {
   return isPixelMode(asked) ? asked : isPixelMode(kept) ? kept : defaultSettings.pixels;
+}
+
+/** Puts `?game=` in the address while a game is played, so a reload walks back in. */
+function addressFor(game: GameRecord | null): void {
+  const url = new URL(window.location.href);
+  if (game) url.searchParams.set('game', game.id);
+  else url.searchParams.delete('game');
+  window.history.replaceState(null, '', url);
 }
 
 export function App() {
@@ -35,42 +41,54 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   // Not asked yet (undefined), not answering (null), or what the server offers.
   const [config, setConfig] = useState<ServerConfig | null | undefined>(undefined);
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [games, setGames] = useState<GameRecord[] | null>(null);
   const params = useRef(new URLSearchParams(window.location.search));
 
   const enterDemo = useCallback(async () => {
     setPhase({ name: 'loading', label: 'Opening the demo cabin…' });
     try {
       const source = await DemoSource.load();
-      setPhase({ name: 'playing', source, world: await loadWorld(source), refresh: false });
+      setPhase({ name: 'playing', source, world: await loadWorld(source), game: null });
     } catch (e) {
       setPhase({ name: 'setup', error: explain(e) });
     }
   }, []);
 
-  // The widget library: one room per widget, built from the widget folders, on the demo's files. No token.
+  // The widget library: one room per widget, built from the widget folders, on the demo's files. No account.
   const enterLibrary = useCallback(async () => {
     setPhase({ name: 'loading', label: 'Opening the widget library…' });
     try {
       const source = (await DemoSource.load()).withFiles('Widget library', { [DEFAULTS.worldPath]: showroomLevel() });
-      setPhase({ name: 'playing', source, world: await loadWorld(source), refresh: false });
+      setPhase({ name: 'playing', source, world: await loadWorld(source), game: null });
     } catch (e) {
       setPhase({ name: 'setup', error: explain(e) });
     }
   }, []);
 
-  const enter = useCallback(async (workspace: WorkspaceInfo, token: string | null, s: Settings) => {
-    setPhase({ name: 'loading', label: `Reading ${workspace.name}…` });
+  const enter = useCallback(async (game: GameRecord) => {
+    setPhase({ name: 'loading', label: `Reading ${game.workspace.name}…` });
     try {
-      const source = new CabaneSource(workspace, token);
-      const world = await loadWorld(source, { worldPath: s.worldPath });
-      setPhase({ name: 'playing', source, world, refresh: true });
+      const source = new CabaneSource(game.workspace, game.id);
+      const world = await loadWorld(source, { worldPath: game.levelPath });
+      addressFor(game);
+      setPhase({ name: 'playing', source, world, game });
     } catch (e) {
       setPhase({ name: 'setup', error: explain(e) });
     }
   }, []);
 
-  // On load: learn what the server offers, then follow the address if it says where to go.
+  const refreshGames = useCallback(async () => {
+    try {
+      setGames(await listGames());
+    } catch (e) {
+      setPhase({ name: 'setup', error: explain(e) });
+    }
+  }, []);
+
+  // On load: learn what the server offers and who is signed in, then follow the address if it says where to go.
   useEffect(() => {
+    forgetOldToken();
     let alive = true;
     (async () => {
       const p = params.current;
@@ -86,18 +104,19 @@ export function App() {
       }
       if (!alive) return;
       setConfig(cfg);
-      if (demo) return;
-      const ws = p.get('ws');
-      const token = loadToken() || null;
-      if (ws && cfg && (cfg.serverToken || token)) {
-        const s = { ...loadSettings(), workspaceId: ws, worldPath: p.get('world') ?? loadSettings().worldPath };
-        try {
-          const all = await listWorkspaces(token);
-          const found = all.find((w) => w.id === ws);
-          if (found && alive) await enter(found, token, s);
-        } catch (e) {
-          if (alive) setPhase({ name: 'setup', error: explain(e) });
-        }
+      if (!cfg?.accounts) return setUser(null);
+      try {
+        const who = await me();
+        if (!alive) return;
+        setUser(who);
+        if (!who) return;
+        const all = await listGames();
+        if (!alive) return;
+        setGames(all);
+        const asked = all.find((g) => g.id === p.get('game'));
+        if (asked && !demo) await enter(asked);
+      } catch (e) {
+        if (alive) setPhase({ name: 'setup', error: explain(e) });
       }
     })();
     return () => {
@@ -107,8 +126,9 @@ export function App() {
 
   // While playing a real Cabane: watch the level files, and redraw when the world they describe has changed.
   const playing = phase.name === 'playing' ? phase : null;
+  const levelPath = playing?.game?.levelPath;
   useEffect(() => {
-    if (!playing?.refresh) return;
+    if (!playing?.game || !levelPath) return;
     const { source } = playing;
     let current = fingerprint(playing.world);
     let sources = playing.world.sources;
@@ -125,7 +145,7 @@ export function App() {
         stamp = now;
         if (!edited && Date.now() - readAt < REFRESH_MS) return;
         readAt = Date.now();
-        const world = await loadWorld(source, { worldPath: settings.worldPath });
+        const world = await loadWorld(source, { worldPath: levelPath });
         sources = world.sources;
         const next = fingerprint(world);
         if (next !== current) {
@@ -149,10 +169,29 @@ export function App() {
     };
     // The world itself is left out on purpose: a refresh must not restart its own timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing?.source, playing?.refresh, settings.worldPath]);
+  }, [playing?.source, levelPath]);
+
+  // While playing a game of one's own: keep where it was left.
+  const chosenPixels = playing?.game ? (playing.game.state?.pixels ?? settings.pixels) : undefined;
+  const saveNow = useSaving(playing?.game?.id ?? null, playing?.world ?? null, chosenPixels, playing?.game?.state ?? null);
 
   if (phase.name === 'playing') {
-    return <Game source={phase.source} world={phase.world} pixels={pixelsFrom(params.current.get('pixels'), settings.pixels)} steady={params.current.has('steady')} onExit={() => setPhase({ name: 'setup' })} />;
+    const { game } = phase;
+    return (
+      <Game
+        source={phase.source}
+        world={phase.world}
+        pixels={pixelsFrom(params.current.get('pixels'), game ? chosenPixels : settings.pixels)}
+        steady={params.current.has('steady')}
+        start={startFrom(game?.state ?? null)}
+        onExit={() => {
+          saveNow();
+          addressFor(null);
+          setPhase({ name: 'setup' });
+          if (game) void refreshGames();
+        }}
+      />
+    );
   }
   if (phase.name === 'loading') {
     return (
@@ -165,173 +204,78 @@ export function App() {
     );
   }
   return (
-    <Setup
-      config={config}
-      settings={settings}
-      error={phase.error}
-      onDemo={enterDemo}
-      onLibrary={enterLibrary}
-      onPicture={(pixels) => {
-        // Kept at once, so the demo is drawn this way too.
-        const next = { ...settings, pixels, pixelsChosen: true };
-        setSettings(next);
-        saveSettings(next);
-      }}
-      onEnter={(workspace, token, s) => {
-        setSettings(s);
-        saveSettings(s);
-        if (token) saveToken(token, s.remember);
-        void enter(workspace, token, s);
-      }}
-    />
-  );
-}
-
-function Setup({
-  config,
-  settings,
-  error,
-  onDemo,
-  onLibrary,
-  onPicture,
-  onEnter,
-}: {
-  config: ServerConfig | null | undefined;
-  settings: Settings;
-  error?: string;
-  onDemo: () => void;
-  onLibrary: () => void;
-  onPicture: (pixels: PixelMode) => void;
-  onEnter: (workspace: WorkspaceInfo, token: string | null, settings: Settings) => void;
-}) {
-  const [s, setS] = useState(settings);
-  const [token, setToken] = useState(loadToken);
-  const [workspaces, setWorkspaces] = useState<WorkspaceInfo[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | undefined>(error);
-  const serverToken = Boolean(config?.serverToken);
-  const canFind = Boolean(config) && (serverToken || token.trim().length > 0);
-
-  useEffect(() => setProblem(error), [error]);
-
-  const find = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const all = await listWorkspaces(token.trim() || null);
-      setWorkspaces(all);
-      if (!all.length) setProblem('This token reaches no workspace.');
-      else if (!all.some((w) => w.id === s.workspaceId)) setS((p) => ({ ...p, workspaceId: all[0]!.id }));
-    } catch (e) {
-      setWorkspaces(null);
-      setProblem(explain(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const chosen = workspaces?.find((w) => w.id === s.workspaceId);
-
-  return (
     <main className="start">
       <div className="start-card">
         <h1>Walkable Cabane</h1>
-        <p className="tagline">Walk through a Cabane workspace, as a level kept in the workspace draws it: rooms, and what each puts on show.</p>
+        <p className="tagline">Walk through a Cabane workspace: its rooms, and whatever its level puts in them.</p>
 
         <section>
-          <h2>Walk your own</h2>
+          <h2>Your games</h2>
           {config === undefined && <p className="muted">Looking for the game's server…</p>}
           {config === null && <p className="error">The game's server isn't answering, so only the demo is available.</p>}
-          {config && (
-            <p className="muted">
-              Connects to <code>{config.cabaneUrl}</code>.{serverToken ? ' This server has a token of its own, so none is needed here.' : ' Your token is sent only to that Cabane, through this server, which keeps nothing.'}
-            </p>
-          )}
-          {config && !serverToken && (
+          {config && !config.accounts && <p className="error">Accounts aren't available on this server, so only the demo is.</p>}
+          {config?.accounts && user === null && (
             <>
-              <label>
-                Personal access token
-                <input type="password" value={token} autoComplete="off" spellCheck={false} placeholder="From Your settings → API keys" onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && canFind && void find()} />
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={s.remember} onChange={(e) => setS({ ...s, remember: e.target.checked })} />
-                Remember the token on this device
-              </label>
-              {loadToken() && (
-                <button
-                  className="link"
-                  onClick={() => {
-                    forgetToken();
-                    setToken('');
-                    setWorkspaces(null);
-                  }}
-                >
-                  Forget the saved token
-                </button>
-              )}
+              <p className="muted">
+                Sign in to walk your own workspaces. Each game is one workspace and one Cabane token, kept with your account and picked up where you left it, on any device.
+              </p>
+              <SignIn
+                onSignedIn={(who) => {
+                  setUser(who);
+                  setGames(null);
+                  setPhase({ name: 'setup' });
+                  void refreshGames();
+                }}
+              />
             </>
           )}
-          {config && !workspaces && (
-            <button className="primary" disabled={!canFind || busy} onClick={() => void find()}>
-              {busy ? 'Looking…' : 'Find my workspaces'}
-            </button>
+          {config?.accounts && user && (
+            <Games
+              config={config}
+              user={user}
+              games={games}
+              pixels={settings.pixels}
+              onContinue={(g) => void enter(g)}
+              onChanged={() => void refreshGames()}
+              onSignedOut={() => {
+                setUser(null);
+                setGames(null);
+                setPhase({ name: 'setup' });
+              }}
+            />
           )}
-          {workspaces && workspaces.length > 0 && (
-            <>
-              <label>
-                Workspace
-                <select value={s.workspaceId} onChange={(e) => setS({ ...s, workspaceId: e.target.value })}>
-                  {workspaces.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <details>
-                <summary>Where the world is written</summary>
-                <label>
-                  Level file
-                  <input value={s.worldPath} spellCheck={false} onChange={(e) => setS({ ...s, worldPath: e.target.value || defaultSettings.worldPath })} />
-                </label>
-                <p className="muted">Everything in the cabin is drawn from this file and the files it names. A running game looks at them every 15 seconds.</p>
-              </details>
-              <button className="primary" disabled={!chosen} onClick={() => chosen && onEnter(chosen, token.trim() || null, s)}>
-                Walk in
-              </button>
-            </>
-          )}
-          {problem && <p className="error">{problem}</p>}
+          {phase.error && <p className="error">{phase.error}</p>}
         </section>
 
         <section>
           <h2>Or look around first</h2>
-          <p className="muted">A small made-up workspace with one of everything the game can draw. No token, nothing saved.</p>
-          <button onClick={onDemo}>Walk the demo cabin</button>
+          <p className="muted">A small made-up workspace with one of everything the game can draw. No account, nothing saved.</p>
+          <button onClick={() => void enterDemo()}>Walk the demo cabin</button>
         </section>
 
         <section>
           <h2>Widget library</h2>
-          <p className="muted">Every widget a level can use, one room each: the widget, its name, and a card with its fields and a sample to copy. No token.</p>
-          <button onClick={onLibrary}>Open the widget library</button>
+          <p className="muted">Every widget a level can use, one room each: the widget, its name, and a card with its fields and a sample to copy. No account.</p>
+          <button onClick={() => void enterLibrary()}>Open the widget library</button>
         </section>
 
         <section>
           <h2>Picture</h2>
           <label>
-            How the cabin is drawn, yours or the demo
+            How the demo is drawn, and a new game at first. Each game keeps its own, in its settings.
             <select
-              value={s.pixels}
+              value={settings.pixels}
               onChange={(e) => {
-                const pixels = e.target.value as PixelMode;
-                setS({ ...s, pixels, pixelsChosen: true });
-                onPicture(pixels);
+                const next = { pixels: e.target.value as PixelMode, pixelsChosen: true };
+                setSettings(next);
+                saveSettings(next);
               }}
             >
-              <option value="chunky">Chunky: big pixels (270 lines)</option>
-              <option value="retro">Retro: pixels (400 lines)</option>
-              <option value="sharp">Sharp: blocky pictures, full resolution</option>
-              <option value="smooth">Smooth: fine pictures, shadows and lamp glow, full resolution</option>
+              {PICTURES.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
         </section>

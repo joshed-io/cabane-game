@@ -2,10 +2,12 @@
 // game's own server, with a level that changes while the game is running.
 //
 // It starts a stand-in Cabane (a few operations over a folder of files it
-// makes in a temp dir), starts the game's server pointed at it, walks in with
-// a headless browser, then edits the level on disk and waits for the running
-// game to redraw. It also checks that an image reaches a wall through
-// `files.download`.
+// makes in a temp dir), starts the game's server pointed at it with a fresh
+// database, signs up, makes a game, walks in with a headless browser, then
+// edits the level on disk and waits for the running game to redraw. It also
+// checks that an image reaches a wall through `files.download`, that leaving
+// and continuing puts the player back where they stood, and that the browser
+// holds no token.
 //
 //   pnpm build && node scripts/reload-check.mjs
 //
@@ -92,7 +94,7 @@ const cabane = createServer(async (req, res) => {
 }).listen(CABANE_PORT, '127.0.0.1');
 
 const game = spawn(process.execPath, ['server/index.mjs'], {
-  env: { ...process.env, CABANE_URL: `http://127.0.0.1:${CABANE_PORT}`, CABANE_TOKEN: 'standin', PORT: String(GAME_PORT), HOST: '127.0.0.1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
+  env: { ...process.env, CABANE_URL: `http://127.0.0.1:${CABANE_PORT}`, DATA_DIR: mkdtempSync(join(tmpdir(), 'cabane-game-data-')), PORT: String(GAME_PORT), HOST: '127.0.0.1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 
@@ -112,10 +114,19 @@ try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   const images = [];
-  page.on('response', (r) => r.url().includes('/api/image/') && images.push(r.status()));
+  page.on('response', (r) => r.url().includes('/image?path=') && images.push(r.status()));
   const wc = (fn, ...args) => page.evaluate(([f, a]) => window.__wc[f](...a), [fn, args]);
 
-  await page.goto(`http://127.0.0.1:${GAME_PORT}/?ws=${WS}&pixels=retro`);
+  // An account and a game, made through the server as the start screen would.
+  const base = `http://127.0.0.1:${GAME_PORT}`;
+  await page.goto(base);
+  const signup = await page.request.post(`${base}/api/signup`, { data: { email: 'check@example.com', password: 'c'.repeat(43) }, headers: { origin: base } });
+  check(signup.status() === 201, `signs up (${signup.status()})`);
+  const made = await page.request.post(`${base}/api/games`, { data: { name: 'Stand-in', workspaceId: WS, levelPath: '/game/world.json', token: 'standin' }, headers: { origin: base } });
+  const gameId = (await made.json()).game?.id;
+  check(made.status() === 201 && gameId, `makes a game (${made.status()})`);
+
+  await page.goto(`${base}/?game=${gameId}&pixels=retro`);
   await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
   check(JSON.stringify(await wc('rooms')) === '["wall"]', 'walks into the rooms the level writes, read through the game server');
 
@@ -146,6 +157,23 @@ try {
   const asked = [...seen.ops].sort().join(', ');
   check(!seen.ops.has('rooms.list') && !seen.ops.has('conversations.list'), `the game read no list of rooms or conversations (it asked for ${asked})`);
   console.log(`(${seen.reads - readsBefore} file reads since the first edit)`);
+
+  // Leave and come back: the player is where they stood, facing the same way.
+  await wc('goto', 'wall');
+  await page.waitForTimeout(500);
+  const stood = (await wc('state')).player;
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'Continue' }).waitFor({ timeout: 20_000 });
+  const saved = await (await page.request.get(`${base}/api/games/${gameId}/state`)).json();
+  check(saved.state?.room === 'wall', `leaving saves the room the player was in (${saved.state?.room})`);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.waitForFunction(() => window.__wc, null, { timeout: 60_000 });
+  await page.waitForTimeout(500);
+  const back = (await wc('state')).player;
+  check(Math.hypot(back.x - stood.x, back.z - stood.z) < 0.05 && Math.abs(back.yaw - stood.yaw) < 0.05, 'Continue puts the player back where they stood, facing the same way');
+
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie);
+  check(!kept.includes('standin') && !kept.includes('session='), 'the browser holds no token, and its script can’t read the session');
 } catch (e) {
   problems.push(`the check itself failed: ${e.message}`);
 } finally {

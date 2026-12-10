@@ -16,5 +16,11 @@
   "vars": {
     "CABANE_URL": "https://app.cabane.ai"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Accounts, games and saved places. Tables in migrations/:
+  //   wrangler d1 migrations apply cabane-game --remote
+  "d1_databases": [
+    { "binding": "DB", "database_name": "cabane-game", "database_id": "ea10ea40-0b78-4369-a46b-aa19058085c8", "migrations_dir": "migrations" }
+  ]
+  // TOKEN_KEY is a secret (`wrangler secret put TOKEN_KEY`), never in this file.
 }

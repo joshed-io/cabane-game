@@ -37,7 +37,10 @@ const typing = (e: KeyboardEvent): boolean => {
   return Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
 };
 
-export function Player({ layout }: { layout: Layout }) {
+/** Where a game opens, given its layout: a saved spot, or null for the hall's start. */
+export type StartAt = (layout: Layout) => { x: number; z: number; yaw: number; pitch: number } | null;
+
+export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
   const { camera, gl } = useThree();
   const keys = useRef(new Set<string>());
   const raycaster = useMemo(() => {
@@ -56,7 +59,10 @@ export function Player({ layout }: { layout: Layout }) {
     before.current = layout;
     const fresh = player.x === 0 && player.z === 0;
     const kept = prev && prev !== layout && !fresh ? carryOver(prev, layout, player) : null;
+    // A saved game opens where it was left. (Fresh again on React's second run in development, so not tied to `prev`.)
+    const resumed = fresh && start ? start(layout) : null;
     if (kept) Object.assign(player, kept);
+    else if (resumed) Object.assign(player, resumed);
     else if (fresh || zoneAt(layout, player.x, player.z) < 0 || (prev && prev !== layout)) Object.assign(player, { ...layout.spawn, pitch: 0 });
   }, [layout]);
 

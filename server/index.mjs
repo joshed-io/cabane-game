@@ -1,20 +1,25 @@
-// The game's server under Node: static files, and the door to one Cabane that
-// server/api.mjs describes. worker/index.mjs is the same widget on Cloudflare
-// Workers.
+// The game's server under Node: static files, and the handler that
+// server/api.mjs describes, with accounts and games kept in SQLite.
+// worker/index.mjs is the same handler on Cloudflare Workers.
 //
 // Settings (environment):
-//   CABANE_URL    the Cabane to talk to. Default https://app.cabane.ai
-//   HOST, PORT    where to listen. Default 127.0.0.1:8787
-//   CABANE_TOKEN  a token to use when a request brings none. Honoured only when
-//                 listening on loopback, so a server others can reach never
-//                 lends its own access to whoever opens the page.
+//   CABANE_URL      the Cabane to talk to. Default https://app.cabane.ai
+//   HOST, PORT      where to listen. Default 127.0.0.1:8787
+//   DATA_DIR        where the database and the token key are kept. Default .data/
+//   TOKEN_KEY       32 random bytes, base64, that Cabane tokens are sealed with.
+//                   Without it, one is made once and kept in DATA_DIR/token.key.
+//   SECURE_COOKIES  1 to mark the session cookie Secure. It is by default on any
+//                   address but loopback, where the page is plain http.
 
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_CABANE_URL, bare, createApi } from './api.mjs';
+import { DEFAULT_CABANE_URL, createApi } from './api.mjs';
+import { openSqlite } from './sqlite.mjs';
+import { createStore } from './store.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST = join(ROOT, 'dist');
@@ -22,12 +27,27 @@ const CABANE_URL = (process.env.CABANE_URL ?? DEFAULT_CABANE_URL).replace(/\/+$/
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 8787);
 const LOOPBACK = HOST === '127.0.0.1' || HOST === 'localhost' || HOST === '::1';
-const SERVER_TOKEN = LOOPBACK ? bare(process.env.CABANE_TOKEN ?? '') : '';
-if (process.env.CABANE_TOKEN && !LOOPBACK) {
-  console.warn('CABANE_TOKEN is ignored: this server listens beyond loopback, so each visitor brings a token.');
+const DATA = resolve(process.env.DATA_DIR ?? join(ROOT, '.data'));
+
+/** The key tokens are sealed with: from the environment, else made once and kept beside the database. */
+function sealingKey() {
+  if (process.env.TOKEN_KEY) return process.env.TOKEN_KEY;
+  const file = join(DATA, 'token.key');
+  if (!existsSync(file)) {
+    writeFileSync(file, randomBytes(32).toString('base64'), { mode: 0o600 });
+    chmodSync(file, 0o600);
+  }
+  return readFileSync(file, 'utf8').trim();
 }
 
-const api = createApi({ cabaneUrl: CABANE_URL, serverToken: SERVER_TOKEN });
+mkdirSync(DATA, { recursive: true, mode: 0o700 });
+const store = createStore(await openSqlite(join(DATA, 'game.db')));
+const api = createApi({
+  cabaneUrl: CABANE_URL,
+  store,
+  tokenSecret: sealingKey(),
+  secureCookies: process.env.SECURE_COOKIES ? process.env.SECURE_COOKIES === '1' : !LOOPBACK,
+});
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -65,7 +85,7 @@ async function serveApi(req, res, url) {
     body: hasBody ? Readable.toWeb(req) : undefined,
     duplex: hasBody ? 'half' : undefined,
   });
-  const response = await api(request);
+  const response = await api(request, { address: req.socket.remoteAddress ?? 'unknown' });
   res.writeHead(response.status, Object.fromEntries(response.headers));
   if (!response.body) return res.end();
   Readable.fromWeb(response.body)
@@ -102,7 +122,12 @@ function serveStatic(req, res, url) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://localhost');
+  let url;
+  try {
+    url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  } catch {
+    return send(res, 400, { error: 'bad_request' });
+  }
   try {
     if (url.pathname.startsWith('/api/')) await serveApi(req, res, url);
     else serveStatic(req, res, url);
@@ -114,5 +139,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Walkable Cabane on http://${HOST}:${PORT} -> ${CABANE_URL}${SERVER_TOKEN ? ' (using CABANE_TOKEN)' : ''}`);
+  console.log(`Walkable Cabane on http://${HOST}:${PORT} -> ${CABANE_URL}, accounts in ${DATA}`);
 });
