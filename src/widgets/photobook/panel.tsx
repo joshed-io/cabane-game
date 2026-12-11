@@ -144,7 +144,7 @@ function Page({ leaf, source }: { leaf: Leaf; source: Source }) {
   }
   return (
     <figure className="photobook-page">
-      <Photo path={leaf.image} alt={leaf.title ?? ''} source={source} />
+      <Photo key={leaf.image} path={leaf.image} alt={leaf.title ?? ''} source={source} />
       <figcaption>
         {words}
         {leaf.text && <Markdown text={leaf.text} />}
@@ -155,15 +155,17 @@ function Page({ leaf, source }: { leaf: Leaf; source: Source }) {
 
 function Photo({ path, alt, source }: { path: string; alt: string; source: Source }) {
   const state = useAsync(() => pageImage(source, path), [source, path]);
-  if (state.status === 'error')
+  // Fetched but not a picture this browser can draw (a HEIC from a phone, a damaged file).
+  const [unreadable, setUnreadable] = useState(false);
+  if (state.status === 'error' || unreadable)
     return (
       <div className="photobook-missing">
-        <p className="error">This photo didn't load: {path}</p>
+        <p className="error">{unreadable ? `This browser can't show this photo: ${path}` : `This photo didn't load: ${path}`}</p>
         {path.startsWith('/') && <CabaneLink to={cabaneLink(source, { file: path })}>Open the file in Cabane</CabaneLink>}
       </div>
     );
   if (state.status === 'loading') return <div className="photobook-missing muted">Fetching…</div>;
-  return <img className="photobook-photo" src={state.value} alt={alt} />;
+  return <img className="photobook-photo" src={state.value} alt={alt} onError={() => setUnreadable(true)} />;
 }
 
 /** Every page as a small picture, one click to open it. A thumbnail is fetched only when it scrolls into view. */
