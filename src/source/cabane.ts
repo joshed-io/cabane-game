@@ -75,6 +75,18 @@ export class CabaneSource implements Source {
     return json.result as T;
   }
 
+  async recall(): Promise<Record<string, unknown>> {
+    const res = await fetch(`${this.base}/memory`, { credentials: 'same-origin' });
+    if (!res.ok) throw new HttpError(res.status, "The game's memory couldn't be read.");
+    const json = await res.json().catch(() => null);
+    return json && typeof json.memory === 'object' && json.memory ? (json.memory as Record<string, unknown>) : {};
+  }
+
+  async keep(key: string, value: unknown): Promise<void> {
+    const res = await fetch(`${this.base}/memory`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value }) });
+    if (!res.ok) throw new HttpError(res.status, "The game couldn't remember that.");
+  }
+
   async imageBlob(path: string): Promise<Blob> {
     const res = await fetch(`${this.base}/image?path=${encodeURIComponent(path)}`, { credentials: 'same-origin' });
     if (!res.ok) throw new HttpError(res.status, `Couldn't load the image at ${path}.`);

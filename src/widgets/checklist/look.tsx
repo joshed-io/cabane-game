@@ -44,6 +44,10 @@ export default function Checklist({ p, style, source }: LookProps<ChecklistBody>
           ctx.fillStyle = on ? 'rgba(43,33,24,0.45)' : '#2b2118';
           ctx.fillText(text, 27, y + 0.5);
         });
+        if (!widget.items.length) {
+          ctx.fillStyle = '#7d705e';
+          ctx.fillText('Nothing to tick', 14, 45.5);
+        }
         if (over > 0) {
           ctx.fillStyle = '#7d705e';
           ctx.fillText(`+ ${over + 1} more`, 27, 45 + (ROWS - 1) * 13 + 0.5);

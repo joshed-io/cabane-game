@@ -34,7 +34,7 @@ export default defineWidget<ChartBody>({
   read(o) {
     // Either `values` (with optional `labels`), or `points`: [{ label, value }].
     const points = Array.isArray(o.points) ? o.points.flatMap((p) => (isObj(p) && num(p.value) !== undefined ? [{ label: str(p.label) ?? '', value: num(p.value)! }] : [])) : [];
-    const values = points.length ? points.map((p) => p.value) : Array.isArray(o.values) ? o.values.filter((v): v is number => num(v) !== undefined) : [];
+    const values = points.length ? points.map((p) => p.value) : Array.isArray(o.values) ? o.values.flatMap((v) => (num(v) !== undefined ? [num(v)!] : [])) : [];
     if (values.length < 2) return null;
     const given = points.length ? points.map((p) => p.label) : Array.isArray(o.labels) ? o.labels.map((l) => (typeof l === 'string' || typeof l === 'number' ? String(l) : '')) : [];
     const labels = given.length === values.length && given.some(Boolean) ? given : undefined;

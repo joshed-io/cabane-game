@@ -5,7 +5,8 @@
 //   pnpm check-level <level.json> [--root <dir>]
 //
 // `--root` is a folder laid out like the workspace, for a level that points at
-// other files (`{ "file": ... }`, a gallery's `folder`).
+// other files (`{ "file": ... }`, a gallery's `folder`, a widget's `from`).
+// Tasks aren't on disk: a board reads as empty and a task as open.
 //
 // It runs through Vite (scripts/check-level.mjs), which is what finds the
 // widget folders, as it does in the game.
@@ -61,6 +62,9 @@ const source: Source = {
         return { ok: true, result: { path, folders: [], files: names.map((name) => ({ name, path: `${path}/${name}`, mime: mime(name), size: 0, updatedAt: '' })).filter((f) => f.mime.startsWith(want)) } };
       }
       if (op === 'asks.list') return { ok: true, result: { asks: [] } };
+      // Tasks live in Cabane, not on disk: a board reads as empty and a task as open, so a level pointing at them checks without a note.
+      if (op === 'tasks.list') return { ok: true, result: { tasks: [], total: 0, more: null } };
+      if (op === 'tasks.read') return { ok: true, result: { task: { reference: String(a.reference ?? ''), title: String(a.reference ?? ''), state: 'open', version: 1 }, more: null } };
       return { ok: false, error: { kind: 'unknown_op', code: 'unknown_op', message: op } };
     });
   },

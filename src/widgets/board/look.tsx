@@ -1,5 +1,6 @@
 import type { Source } from '../../source/types';
-import { dueSoon, type BoardBody, type Pin } from './fields';
+import { dueSoon, pinsNow, type BoardBody, type Pin } from './fields';
+import { useVisitRows } from '../../ui/kit';
 import { Box, Face, HAND, Interactable, usePicture, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, fitText, FONT, grain, wrapText } from '../../game/textures';
 import { useMemo } from 'react';
@@ -25,8 +26,10 @@ function pinRects(n: number, wide: boolean): { W: number; H: number; top: number
 }
 
 export default function Board({ p, style, source }: LookProps<BoardBody>) {
-  const widget = p.widget;
   const wide = p.span === 2;
+  // A todo ticked in this visit is ticked on the wall at once.
+  const mine = useVisitRows(p.widget, source);
+  const widget = useMemo(() => (mine.length ? { ...p.widget, pins: pinsNow(p.widget.pins, mine) } : p.widget), [p.widget, mine]);
   const lay = useMemo(() => pinRects(widget.pins.length, wide), [widget.pins.length, wide]);
   const tex = useTexture(
     () =>

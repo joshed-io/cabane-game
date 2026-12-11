@@ -56,7 +56,7 @@ export default defineWidget<ClockBody>({
 | `example` | A working example, exactly as a level would write it. The widget library hangs exactly this, and a test reads it. See "Examples" below. |
 | `read(o, refuse)` | Reads the type's own fields from what the level wrote. Return `null` when something it needs is missing, and the widget becomes a crate; return `refuse('why')` to tell the level's author why. Never throw. |
 | `attention(w, mine)` | Optional. When the widget needs looking at by itself, why, in a few words; otherwise `null`. A mailbox with mail and a board with an urgent pin do this. `mine` is what the widget wrote to `results` in this visit, which `w` doesn't hold until the cabin loads again; it may be missing. A widget whose attention follows its results counts it (`mergeRows(w.rows ?? [], mine ?? [])`), so the marker, the lantern and the map go out as soon as it's done: `choice`, `answerphone` and `tray` do. |
-| `hydrate` | Optional. What it reads from the workspace when the world loads: see below. |
+| `hydrate` | Optional. What it reads from the workspace when the world loads: see below. `watch` names files to watch, and `remembers` asks for the game's memory. |
 
 The game reads the fields every widget has, so `read` never does: `id`, `label`, `place`, `size` and `attention`. `read` may return a `label` as a default (a sign's is its text); what the level wrote wins.
 
@@ -134,16 +134,59 @@ export default function ClockPanel({ widget }: PanelProps<ClockBody>) {
 - The classes in `src/styles.css` (`big-number`, `rows`, `checklist`, `muted`, `error`, `activity`, `choices`) give it the game's look. Add a class there only when none fits.
 - Keys: the panel may use `Space`, `Enter`, digits and arrows. `E` and `Esc` close it, except while typing in a field.
 
-### Writing
+### What a widget can do with data
 
-A widget that keeps what was done appends lines to a CSV the level names in `results`, with `useResults(widget)`: `record(item, result)` while the panel is open, and the lines are written when it closes. The columns are `date,widget,item,result`, and the agent who keeps the level reads them. That is the only way the game writes, and the server allows only `files.edit` (to append) and `files.write` (to create the file). A widget that needs any other write is a change to `server/api.mjs` and something Josh hears about first.
+Every widget gets the same four capabilities, and uses the ones it needs. The level format's side of this is "Where a widget's data lives" in [world-format.md](world-format.md).
 
-**Reading results back.** A widget that shows what was done (a checklist's ticks, the last pick) reads its own lines from the same file, from `kit.ts` and `ui/kit.tsx`:
+| | What it is | In `fields.ts` | In the panel and the look |
+| --- | --- | --- | --- |
+| **Read** | What the level points it at | `hydrate` (above), and `watch` for a file whose change should redraw the room within seconds | `useFresh(calls, apply, deps)` reads it again as the panel opens |
+| **Change** | Writing to the thing itself, where it lives | `from`, read with `readFrom` | `useChange(widget)`, with a write from `src/widgets/change.ts` |
+| **Log** | A line of history in a `results` CSV | `results`, and `resultsCall` / `resultsOf` to read it back | `useResults(widget)` |
+| **Remember** | Something private to the player, in the game's own database | `hydrate.remembers: true`, then `ctx.memory` in `apply` | `keepInMind(source, widget, item, result, key, value)` |
 
-- In `hydrate`: `calls: (w) => (w.results ? [resultsCall(w.results)] : [])` and `apply: (w, [r]) => [{ ...w, rows: resultsOf(r, w.id) }]`. The loader follows a long file to its end, so the newest lines are there. `rows` is set by the loader, never read from the level; `attention` and the look can use it.
-- In the panel: `const { record, flush, rows } = useResults(widget, { readBack: true })`. `rows` is the file read again when the panel opens (another device may have written), with the lines this visit recorded and not yet in the file; until the read lands it is the hydrated `rows`, or `null`. `record` returns the row it added.
-- In the look: `useVisitRows(widget, source)` gives what this visit wrote, so a tick shows in the room at once rather than at the next reload.
-- `writeResult(source, widget, item, result)` writes one line at once, outside a panel. `parseResults` reads any CSV text, quoted fields with commas, quotes and line breaks included, and `dayOf` gives a time's day on the player's calendar.
+**A widget has an opinion about the shape of its data, never about where it lives.** It says "a list of items that can be ticked" or "a page a day"; the level says where that is, with `from`. `src/widgets/from.ts` reads each source into each shape, and `src/widgets/change.ts` writes a change back to the same place. Both are shared: a source added there serves every widget that wants the shape.
+
+| Shape | Read with | Changed with | Sources today |
+| --- | --- | --- | --- |
+| Items that can be ticked | `ticksCalls(from)`, `ticksOf(from, results)` | `setTick`, `pickLine` | a Markdown file's `- [ ]` lines (or one section, or one line); a board's open tasks; one task |
+| Lines written one after another | `linesCalls`, `linesOf` | `addLine` | a Markdown file of dated list lines |
+| A page a day | `pagePath`, `monthCalls`, `monthDays` | `addToPage` | a folder and a pattern |
+| Rows, for any list field | nothing: the loader does it | never | a CSV, a Markdown list, a folder, tasks |
+
+The last row costs a widget nothing. A level can write any list field as `{ "from": … }` and the loader reads the rows in before `read` is called, so `read` sees an ordinary array whose rows carry the usual names (`text`, `title`, `done`, `file`, `image`, `date`, or a CSV's own columns). Read fields with `str` and `num`, which take a table's cells: `num("12")` is 12.
+
+```ts
+// fields.ts: a list that can be ticked, wherever it lives
+read(o, refuse) {
+  const from = readFrom(o.from);
+  if (!from) return refuse('This needs `from`: `{ "file": "/a/list.md" }`.');
+  return { title: str(o.title), items: [], from };
+},
+hydrate: {
+  calls: (w) => ticksCalls(w.from),
+  apply: (w, results, ctx) => {
+    const { items, problem } = ticksOf(w.from, results);
+    if (problem) ctx.warn(`"${w.label}": ${problem}`);   // the widget stays itself and says why it's empty
+    return [{ ...w, items, problem }];
+  },
+  watch: (w) => watchOf(w.from),
+},
+```
+
+```tsx
+// panel.tsx: tick it where it lives, and show it at once
+const { change, failed } = useChange(widget);
+const mine = useVisitRows(widget, source);            // what this visit did, counted on top of what was read
+const tick = (item, on) => change(item.id, on ? 'ticked' : 'unticked', (s) => setTick(s, widget.from, item.id, on), on ? 'unticked' : 'ticked');
+```
+
+- **A change shows before it's read back.** `change(item, result, write, undo)` notes the row in this visit, then runs `write`. The look reads the same rows with `useVisitRows(widget, source)`, and `attention(w, mine)` is given them, so the room, the lantern and the map follow at once. When the write is refused, the row is taken back with `undo` and `failed` says why. Once the world has been read again after a change, the row is dropped (`settle` in `visit.ts`) and what was read stands.
+- **A change names what it replaces.** `setTick` replaces one line, found by its words, and reads again and retries when the file moved under it; `addLine` and `addToPage` only add to the end. Never write a whole file back: something typed elsewhere at the same moment would be lost.
+- **A change bigger than a mark on paper asks first.** Closing a task does (`tickCloses(from)`); the panel shows a question and waits.
+- **Log is for history.** An answer, a session, a mark for an agent to act on. `useResults(widget)` gives `record(item, result)` while the panel is open, and the lines are written when it closes; the columns are `date,widget,item,result`. With `{ readBack: true }`, `rows` is the file read again with this visit's lines, for a widget whose history is the thing itself (a slate's last line, a daily routine). `writeResult` writes one line at once, outside a panel; `parseResults` reads any CSV text; `dayOf` gives a time's day on the player's calendar.
+- **Remember is for what is only the player's.** What they heard, what they saw. It is kept by the game's server per game (`/api/games/:id/memory`, small JSON values by key) and never touches the workspace. A source without a memory (a test's) leaves it out, so code that reads `ctx.memory` treats it as possibly empty.
+- **The writes are few and named.** The server forwards `files.edit`, `files.write` and `tasks.close`, and nothing else. A widget that needs another write is a change to `server/api.mjs` and something Josh hears about first.
 
 ## Examples
 
@@ -155,6 +198,11 @@ The `example` is what the widget library hangs, and the library runs on the demo
 | Text files | `/papers/cutting-list.md`, `/papers/summer-books.md`, `/papers/letter-to-the-carpenter.md`, `/rooms/reading/ABOUT.md` |
 | Conversations | `conv-reading-1`, `conv-reading-2`, `conv-reading-3`, `conv-study-1`, `conv-workshop-1` |
 | Open exchanges | one, from `sage` |
+| A Markdown list | `/lists/shed-jobs.md`, with `## Roof` and `## Door`; `/lists/sunday.md`, three unticked lines |
+| A file of dated lines | `/lists/day-book.md` |
+| A table | `/lists/pages-read.csv` (`day,pages`) |
+| Dated pages | `/daybook/{yyyy}-{mm}-{dd}.md`: yesterday, three days ago and eight days ago, whenever the demo is opened |
+| Tasks | `SH1` (done), `SH2`, `SH3` (open, tagged `this-week`), `SH4` (open) |
 
 A widget that needs something the demo doesn't have adds it in `scripts/make-demo-workspace.mjs` and runs `node scripts/make-demo-workspace.mjs`. That file is shared, so add to the end of a list, and keep it to what the example needs.
 

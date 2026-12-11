@@ -1,4 +1,5 @@
-import { defineWidget, isObj, oneOf, str } from '../kit';
+import { readFrom, ticksCalls, ticksOf, watchOf, type From } from '../from';
+import { defineWidget, isObj, oneOf, str, type ResultRow } from '../kit';
 
 export const PIN_COLOURS = ['yellow', 'pink', 'green', 'blue', 'orange', 'white'] as const;
 export type PinColour = (typeof PIN_COLOURS)[number];
@@ -20,9 +21,36 @@ export type Pin = {
   /** Where it came from in the workspace, linked from the panel. */
   file?: string;
   conversation?: string;
+  /**
+   * The real thing a todo stands for: a task, or one `- [ ]` line of a file.
+   * Whether it's done is read from there, and a tick is written there.
+   */
+  from?: From;
+  /** Why `from` found nothing. Set when the world loads. */
+  problem?: string;
 };
 
 export type BoardBody = { title?: string; pins: Pin[]; results?: string };
+
+export const DONE = 'done';
+export const NOT_DONE = 'not done';
+
+/** What names a pin in what this visit did: the thing it points at, else its words. */
+export const pinKey = (pin: Pin): string => (pin.from?.kind === 'task' ? `task:${pin.from.task}` : pin.from?.kind === 'file' ? `file:${pin.from.file}#${pin.from.item ?? pin.text}` : pin.text);
+
+/** The line of its file a pin stands for. */
+export const pinItem = (pin: Pin): string => (pin.from?.kind === 'file' ? (pin.from.item ?? pin.text) : pin.text);
+
+/** Whether a pin is done now: as the level or its source says, then as this visit's ticks say. */
+export function pinDone(pin: Pin, mine: ResultRow[] = []): boolean {
+  const key = pinKey(pin);
+  let done = pin.done === true;
+  for (const r of mine) if (r.item === key) done = r.result === DONE;
+  return done;
+}
+
+/** The pins with this visit's ticks counted. */
+export const pinsNow = (pins: Pin[], mine: ResultRow[] = []): Pin[] => (mine.length ? pins.map((p) => (p.kind === 'todo' && pinDone(p, mine) !== (p.done === true) ? { ...p, done: !p.done } : p)) : pins);
 
 /** True when a pin's date is today, tomorrow or already past. */
 export function dueSoon(pin: Pin, now = Date.now()): boolean {
@@ -37,8 +65,11 @@ function pin(raw: unknown, index: number): Pin[] {
   if (typeof raw === 'string' && raw.trim()) return [{ kind: 'note', text: raw, colour: PIN_COLOURS[index % 4]! }];
   if (!isObj(raw)) return [];
   const image = str(raw.image);
-  const kind = oneOf(['note', 'todo', 'photo'] as const, raw.kind) ?? (image && !str(raw.text) ? 'photo' : typeof raw.done === 'boolean' ? 'todo' : image ? 'photo' : 'note');
-  const text = str(raw.text) ?? str(raw.title) ?? (kind === 'photo' ? '' : undefined);
+  // A pin can point at one thing: a task, or a line of a file. A list of things is a checklist's.
+  const asked = readFrom(raw.from);
+  const from = asked?.kind === 'task' || asked?.kind === 'file' ? asked : undefined;
+  const kind = oneOf(['note', 'todo', 'photo'] as const, raw.kind) ?? (from ? 'todo' : image && !str(raw.text) ? 'photo' : typeof raw.done === 'boolean' ? 'todo' : image ? 'photo' : 'note');
+  const text = str(raw.text) ?? str(raw.title) ?? (from?.kind === 'file' ? from.item : from?.kind === 'task' ? from.task : undefined) ?? (kind === 'photo' ? '' : undefined);
   if (text === undefined || (kind === 'photo' && !image)) return [];
   const due = str(raw.due);
   return [
@@ -53,6 +84,7 @@ function pin(raw: unknown, index: number): Pin[] {
       image,
       file: str(raw.file),
       conversation: str(raw.conversation),
+      ...(from && kind === 'todo' ? { from } : {}),
     },
   ];
 }
@@ -65,11 +97,12 @@ export default defineWidget<BoardBody>({
   label: 'Board',
   verb: 'Read',
   top: (span) => (span === 2 ? 0.75 : 0.6),
-  about: 'A cork board of post-its, todos and photos. An urgent pin, or one due within two days, makes the board need attention by itself.',
+  about:
+    'A cork board of post-its, todos and photos. The words are the level’s; a todo can point at the real thing with `from`, a task or a line of a file, and then its tick is read from there and written there. An urgent pin, or one due within two days, makes the board need attention by itself.',
   fields: {
     title: 'Written on a strip along the top.',
-    pins: 'A bare string is a post-it. Or `{ kind, text, detail, colour, urgent, due, done, image, file, conversation }`: `kind` is `note`, `todo` or `photo`.',
-    results: 'A CSV path: a todo ticked in the panel adds `done` or `not done`.',
+    pins: 'A bare string is a post-it. Or `{ kind, text, detail, colour, urgent, due, image, file, conversation, from }`: `kind` is `note`, `todo` or `photo`. A todo’s `from` is `{ "task": "AD91" }` (ticked when the task is closed; a tick closes it, after asking) or `{ "file": "/todo.md", "item": "Renew the passport" }` (that `- [ ]` line; a tick is written in the file). Without `from`, a todo takes `done` from the level.',
+    results: 'A CSV path: a todo without `from`, ticked in the panel, adds `done` or `not done`.',
     size: '`large` (default, 4 m, 10 pins on the wall) or `small` (6 pins).',
   },
   example: {
@@ -77,6 +110,7 @@ export default defineWidget<BoardBody>({
     title: "Don't miss",
     pins: [
       { kind: 'todo', text: 'Renew the passport', due: '2027-01-15', urgent: true, detail: 'The form is filled in. **Two photos** still to take.' },
+      { kind: 'todo', text: 'Oil the shed door', from: { file: '/lists/shed-jobs.md', item: 'Oil the door hinges' }, colour: 'green' },
       { text: 'Recital on Saturday', colour: 'pink' },
       { kind: 'photo', image: '/pictures/lake-at-dawn.svg', text: 'Last summer' },
       'A bare string is a post-it too',
@@ -86,8 +120,26 @@ export default defineWidget<BoardBody>({
     if (!Array.isArray(o.pins)) return null;
     return { title: str(o.title), pins: o.pins.flatMap((p, i) => pin(p, i)), results: str(o.results) };
   },
-  attention(w) {
-    const hot = w.pins.find((p) => hotPin(p));
+  attention(w, mine) {
+    const hot = pinsNow(w.pins, mine).find((p) => hotPin(p));
     return hot ? hot.text || 'An urgent pin' : null;
+  },
+  hydrate: {
+    // Each pin that points at something reads it: one small read a pin.
+    calls: (w) => w.pins.flatMap((p) => (p.from ? ticksCalls(p.from).slice(0, 1) : [])),
+    apply(w, results, ctx) {
+      let n = 0;
+      const pins = w.pins.map((p): Pin => {
+        if (!p.from) return p;
+        const { items, problem } = ticksOf(p.from.kind === 'file' ? { ...p.from, item: pinItem(p) } : p.from, [results[n++]]);
+        if (!items[0]) {
+          ctx.warn(`A pin on "${w.label}" (“${p.text}”): ${problem ?? 'what it points at was not found.'}`);
+          return { ...p, done: false, problem: problem ?? 'What this pin points at was not found.' };
+        }
+        return { ...p, done: items[0].done };
+      });
+      return [{ ...w, pins }];
+    },
+    watch: (w) => [...new Set(w.pins.flatMap((p) => watchOf(p.from)))],
   },
 });

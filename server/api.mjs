@@ -29,6 +29,8 @@
 //   DELETE /api/games/:id
 //   GET    /api/games/:id/state
 //   PUT    /api/games/:id/state { room, roomName, x, z, yaw, pitch, pixels }
+//   GET    /api/games/:id/memory            what the game remembers for its player: { memory: { key: value } }
+//   PUT    /api/games/:id/memory { key, value }        remember one thing; a null value forgets it
 //   POST   /api/games/:id/ops/query|describe|mutate    forwarded to Cabane
 //   GET    /api/games/:id/image?path=                  an image's bytes
 
@@ -37,8 +39,12 @@ import { DERIVED_KEY, NOBODY, hashPassword, open, randomId, seal, sha256, tokenK
 export const DEFAULT_CABANE_URL = 'https://app.cabane.ai';
 export const DEFAULT_LEVEL = '/game/world.json';
 
-/** The writes the game makes: a line of results appended to a file. */
-const WRITES = new Set(['files.edit', 'files.write']);
+/**
+ * The writes the game makes, and no others: a file edited in place (a line of
+ * results added, a `- [ ]` line ticked, a day's page added to), a file created
+ * when it isn't there yet, and a task closed by a tick.
+ */
+const WRITES = new Set(['files.edit', 'files.write', 'tasks.close']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GAME_ID = /^[A-Za-z0-9_-]{22}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -47,6 +53,10 @@ const MAX_BODY = 256 * 1024;
 const MAX_SMALL_BODY = 8 * 1024;
 const MAX_IMAGE = 30 * 1024 * 1024;
 const MAX_GAMES = 20;
+/** What a game may remember: so many keys, each a short name and a small JSON value. */
+const MAX_MEMORY_KEYS = 1000;
+const MAX_MEMORY_KEY = 200;
+const MAX_MEMORY_VALUE = 2000;
 
 const DAY = 86_400_000;
 const SESSION_MS = 30 * DAY;
@@ -445,6 +455,35 @@ export function createApi({ cabaneUrl = DEFAULT_CABANE_URL, store = null, tokenS
       if (method === 'PUT') {
         const state = cleanState(await readJson(request, 2048));
         return (await store.putState(user.id, gameId, JSON.stringify(state), now())) ? json(200, { state }) : json(404, { error: 'not_found' });
+      }
+    }
+
+    if (parts.length === 4 && parts[3] === 'memory') {
+      if (!(await store.getGame(user.id, gameId))) return json(404, { error: 'not_found' });
+      if (method === 'GET') {
+        const memory = {};
+        for (const row of await store.listMemory(user.id, gameId)) {
+          try {
+            memory[row.key] = JSON.parse(row.value);
+          } catch {
+            /* a broken row is forgotten */
+          }
+        }
+        return json(200, { memory });
+      }
+      if (method === 'PUT') {
+        const body = await readJson(request, MAX_SMALL_BODY);
+        const key = typeof body.key === 'string' ? body.key.trim() : '';
+        if (!key || key.length > MAX_MEMORY_KEY || /[\u0000-\u001f]/.test(key)) return json(400, { error: 'invalid_key' });
+        if (body.value === null || body.value === undefined) {
+          await store.deleteMemory(user.id, gameId, key);
+          return json(200, { key, value: null });
+        }
+        const value = JSON.stringify(body.value);
+        if (value.length > MAX_MEMORY_VALUE) return json(413, { error: 'value_too_large' });
+        if (!(await store.hasMemory(user.id, gameId, key)) && (await store.countMemory(user.id, gameId)) >= MAX_MEMORY_KEYS) return json(409, { error: 'memory_full' });
+        await store.putMemory(user.id, gameId, key, value, now());
+        return json(200, { key, value: body.value });
       }
     }
 

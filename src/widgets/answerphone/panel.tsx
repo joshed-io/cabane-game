@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
-import { HEARD, heardThisVisit, type AnswerphoneBody, type Recording } from './fields';
-import { CabaneLink, Messages, SavedNote, cabaneLink, useGameContext, useResults, useVisitRows, when, type PanelProps } from '../../ui/kit';
+import { HEARD, heardKey, heardThisVisit, type AnswerphoneBody, type Recording } from './fields';
+import { CabaneLink, Messages, cabaneLink, keepInMind, useGameContext, useVisitRows, when, type PanelProps } from '../../ui/kit';
 
 const name = (c: Recording, i: number) => c.title ?? `Conversation ${i + 1}`;
 
 export default function AnswerphonePanel({ widget }: PanelProps<AnswerphoneBody>) {
   const { source } = useGameContext();
-  const { record, flush, saved } = useResults(widget);
   const [open, setOpen] = useState<string | null>(null);
   // This visit's `heard` lines, this panel's included: what was played is no longer new, here or when the panel opens again.
   const mine = useVisitRows(widget, source);
@@ -16,8 +15,8 @@ export default function AnswerphonePanel({ widget }: PanelProps<AnswerphoneBody>
   const fresh = (c: Recording) => !!c.fresh;
 
   const play = (c: Recording) => {
-    // Playing something new is what makes it heard: one line, written when the panel closes.
-    if (fresh(c)) record(c.id, HEARD);
+    // Playing something new is what makes it heard. The game remembers that itself: nothing is written in the workspace.
+    if (fresh(c)) keepInMind(source, widget, c.id, HEARD, heardKey(c.id), new Date().toISOString());
     setOpen(c.id);
   };
 
@@ -27,10 +26,7 @@ export default function AnswerphonePanel({ widget }: PanelProps<AnswerphoneBody>
       <>
         <button
           className="back"
-          onClick={() => {
-            setOpen(null);
-            void flush();
-          }}
+          onClick={() => setOpen(null)}
         >
           ← All conversations
         </button>
@@ -58,7 +54,6 @@ export default function AnswerphonePanel({ widget }: PanelProps<AnswerphoneBody>
           </li>
         ))}
       </ul>
-      <SavedNote widget={widget} saved={saved} />
     </>
   );
 }

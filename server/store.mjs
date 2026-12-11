@@ -91,6 +91,7 @@ export function createStore(db) {
       if (!owned) return false;
       await db.batch([
         ['DELETE FROM game_state WHERE game_id = ?', [gameId]],
+        ['DELETE FROM game_memory WHERE game_id = ?', [gameId]],
         ['DELETE FROM games WHERE id = ? AND user_id = ?', [gameId, userId]],
       ]);
       return true;
@@ -108,6 +109,28 @@ export function createStore(db) {
         [state, now, gameId, userId],
       );
       return changes(r) > 0;
+    },
+
+    // ---- memory: what a game remembers for its player
+    /** Every key a game remembers, with its value as stored (JSON text). Empty when the game isn't this user's. */
+    listMemory: (userId, gameId) =>
+      db.all('SELECT m.key, m.value FROM game_memory m JOIN games g ON g.id = m.game_id WHERE m.game_id = ? AND g.user_id = ? ORDER BY m.updated_at DESC LIMIT 1000', [gameId, userId]),
+    countMemory: async (userId, gameId) =>
+      Number((await db.first('SELECT COUNT(*) AS n FROM game_memory m JOIN games g ON g.id = m.game_id WHERE m.game_id = ? AND g.user_id = ?', [gameId, userId]))?.n ?? 0),
+    hasMemory: async (userId, gameId, key) =>
+      Boolean(await db.first('SELECT 1 AS n FROM game_memory m JOIN games g ON g.id = m.game_id WHERE m.game_id = ? AND g.user_id = ? AND m.key = ?', [gameId, userId, key])),
+    /** False when the game isn't this user's. */
+    async putMemory(userId, gameId, key, value, now) {
+      const r = await db.run(
+        `INSERT INTO game_memory (game_id, key, value, updated_at)
+           SELECT id, ?, ?, ? FROM games WHERE id = ? AND user_id = ?
+         ON CONFLICT(game_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [key, value, now, gameId, userId],
+      );
+      return changes(r) > 0;
+    },
+    async deleteMemory(userId, gameId, key) {
+      await db.run('DELETE FROM game_memory WHERE key = ? AND game_id IN (SELECT id FROM games WHERE id = ? AND user_id = ?)', [key, gameId, userId]);
     },
 
     // ---- attempts

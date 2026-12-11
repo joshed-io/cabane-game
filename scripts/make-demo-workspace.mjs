@@ -158,6 +158,15 @@ const data = {
     },
     // The widget library's book: a long text in chapters.
     '/books/building-the-shelf.md': '# Building the shelf\n\nA short book about one shelf, from the first measurement to the last coat of oil.\n\n## Measuring\n\nThe hall is 92 cm between the door frame and the corner. The shelf is **90 cm**, so it clears the frame with a finger to spare.\n\nMeasure twice: once at the floor, once at head height. Old walls lean.\n\n## Choosing the wood\n\nOak lasts and costs more. Pine is light, cheap and dents. The carpenter\'s offcuts are oak, which settles it if the budget holds.\n\n## Cutting\n\nCut the sides first, then the three shelves, then the back rail. Label every piece in pencil on the face that will not show.\n\n## Joining\n\nHousing joints for the shelves, glued and clamped overnight. The back rail is screwed, so the shelf can come apart if it ever moves.\n\n## Oil\n\nThree thin coats, a day apart. Rub down between coats with the finest paper. The last coat is the one that shows.',
+    // What widgets are pointed at with `from`: a Markdown list a checklist ticks and a pin points into, a notebook's file of dated lines, and a table.
+    '/lists/shed-jobs.md': '# The shed\n\nWhat is left before the rain.\n\n## Roof\n\n- [x] Order the felt\n- [ ] Strip the old felt\n- [ ] Lay the new felt, **overlapping** by a hand\n\n## Door\n\n- [ ] Oil the door hinges\n- [ ] Plane the edge that sticks\n',
+    '/lists/day-book.md': '# Day book\n\n- **2026-01-18 21:10** The offcuts arrived, and they are oak.\n- **2026-01-19 20:45** Cut both sides without a single wrong line.\n',
+    '/lists/sunday.md': '# Sunday\n\n- [ ] The lake\n- [ ] The market\n- [ ] Stay in\n',
+    '/lists/pages-read.csv': 'day,pages\nMon,12\nTue,30\nWed,22\nThu,41\nFri,35\n',
+    // The widget library's diary: a page a day, named by its date. `{day-1}` is yesterday when the demo is opened.
+    '/daybook/{day-1}.md': 'Glued the shelves into their housings and left them clamped.\n\nThe hall smells of oak.',
+    '/daybook/{day-3}.md': 'Measured the hall twice. It is **92 cm** at the floor and 91.5 at head height: old walls lean.',
+    '/daybook/{day-8}.md': 'The carpenter rang about the offcuts. Collect them on Thursday.',
     // The widget library's photobook: words for the folder's pictures, by file name.
     '/pictures/captions.csv': 'file,title,caption,date\nlake-at-dawn.svg,The lake at dawn,"First light, before anyone was up.",2026-04-12\norchard.svg,The orchard,The trees the year the shelf went up.,2026-05-03\nred-roofs.svg,Red roofs,From the hill above the village.,2026-07-21\n',
   },
@@ -168,6 +177,13 @@ const data = {
     { id: 'conv-reading-3', title: 'Poems worth learning by heart', roomSlug: 'reading', updatedAt: iso(9), messageCount: 2, summary: null, lastMessage: { preview: 'Start with the short one.', createdAt: iso(9), author: { handle: 'sage' } } },
     { id: 'conv-study-1', title: 'Exercise of the day', roomSlug: 'study', updatedAt: iso(0), messageCount: 2, summary: { text: 'The standing conversation for the daily French exercise.' }, lastMessage: { preview: 'Today: the verbs of movement.', createdAt: iso(0), author: { handle: 'sage' } } },
     { id: 'conv-workshop-1', title: 'A shelf for the hall', roomSlug: 'workshop', updatedAt: iso(2), messageCount: 2, summary: { text: 'Measurements and a cutting list for a shelf in the hall.' }, lastMessage: { preview: 'Cut the sides first.', createdAt: iso(2), author: { handle: 'sage' } } },
+  ],
+  // A few tasks, for a widget pointed at a board (`{ "tasks": { "board": "SH" } }`) or at one task.
+  tasks: [
+    { reference: 'SH1', title: 'Collect the offcuts from the carpenter', state: 'done', tags: ['this-week'] },
+    { reference: 'SH2', title: 'Buy brackets and oil', state: 'open', tags: ['this-week'] },
+    { reference: 'SH3', title: 'Put the shelf up in the hall', state: 'open', tags: ['this-week'] },
+    { reference: 'SH4', title: 'Decide what goes on it', state: 'open' },
   ],
   asks: [
     { id: 'ask-1', state: 'open', questions: ['Should the shelf be oak or pine?'], createdAt: iso(0, 8), conversationId: 'conv-workshop-1', conversationTitle: 'A shelf for the hall', messageId: 'm51', asker: { handle: 'sage', name: 'Sage' } },

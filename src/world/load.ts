@@ -1,8 +1,9 @@
-import { readText, unwrap } from '../source/api';
+import { batchWhole, unwrap } from '../source/api';
 import type { OpCall, Source } from '../source/types';
 import { defOf } from '../widgets/registry';
-import { isObj, type Obj } from '../widgets/kit';
-import { INDOOR_ONLY, WORLD_VERSION, dedupe, normalizeDecor, normalizeRoom, normalizeWidget, slugify, widgetList, type Room, type Widget, type World } from './schema';
+import { readFrom, rowsCalls, rowsOf, watchOf } from '../widgets/from';
+import { isObj, num, type Obj } from '../widgets/kit';
+import { INDOOR_ONLY, WORLD_VERSION, dedupe, normalizeDecor, normalizeRoom, normalizeWidget, slugify, widgetList, type Widget, type World } from './schema';
 import { readOutside, yardPlace, type Outside, type YardDecor, type YardPlace } from './outside';
 import { resolveStyle } from './style';
 
@@ -51,39 +52,74 @@ function idFromPath(path: string): string {
   return slugify(file === 'game' && parts.length ? parts[parts.length - 1]! : file);
 }
 
-/** Each widget that reads what it points at does so here, all in one request, and is replaced by what it becomes. */
-async function hydrate(source: Source, lists: Widget[][], warnings: string[]): Promise<Widget[][]> {
+/**
+ * A list field written as `{ "from": … }` instead of a list is read in here,
+ * before the widget is: `"points": { "from": { "file": "/weights.csv" } }`
+ * becomes the rows of that file, and the widget reads them as if the level had
+ * written them. Every such field in the level is read in one request.
+ */
+async function readLists(source: Source, lists: unknown[][], warnings: string[], watch: Set<string>): Promise<unknown[][]> {
+  type Job = { list: number; index: number; field: string; from: NonNullable<ReturnType<typeof readFrom>>; limit?: number; at: number; n: number };
   const calls: OpCall[] = [];
-  const jobs = new Map<string, { from: number; n: number }>();
-  for (const widgets of lists) {
-    for (const w of widgets) {
-      const made = defOf(w.type)?.hydrate?.calls(w as never) ?? [];
-      if (!made.length && !defOf(w.type)?.hydrate) continue;
-      jobs.set(w.id, { from: calls.length, n: made.length });
-      calls.push(...made);
-    }
-  }
-  if (!jobs.size) return lists;
-  const results = calls.length ? await source.batch(calls) : [];
-  // A file read for a widget comes back whole: a long results file's newest lines are at its end.
-  await Promise.all(
-    results.map(async (r, i) => {
-      const read = calls[i]!;
-      const first = r.ok ? (r.result as { content?: string | null; more?: unknown }) : null;
-      if (read.op !== 'files.read' || !first?.more || typeof read.args?.path !== 'string') return;
-      try {
-        results[i] = { ok: true, result: { ...first, content: await readText(source, read.args.path), more: null } };
-      } catch {
-        // What the first page held is better than nothing.
+  const jobs: Job[] = [];
+  lists.forEach((widgets, list) =>
+    widgets.forEach((w, index) => {
+      if (!isObj(w)) return;
+      for (const [field, v] of Object.entries(w)) {
+        if (field === 'from' || !isObj(v) || v.from === undefined) continue;
+        const from = readFrom(v.from);
+        if (!from) {
+          warnings.push(`"${String(w.label ?? w.title ?? w.id ?? w.type)}" has \`${field}\` from something the game can't read (${String(JSON.stringify(v.from)).slice(0, 80)}).`);
+          continue;
+        }
+        const made = rowsCalls(from);
+        jobs.push({ list, index, field, from, limit: num(v.limit), at: calls.length, n: made.length });
+        calls.push(...made);
+        for (const p of watchOf(from)) watch.add(p);
       }
     }),
   );
+  if (!jobs.length) return lists;
+  const results = await batchWhole(source, calls);
+  const out = lists.map((widgets) => [...widgets]);
+  for (const job of jobs) {
+    const w = out[job.list]![job.index] as Obj;
+    const { rows, problem } = rowsOf(job.from, results.slice(job.at, job.at + job.n));
+    if (problem) warnings.push(`"${String(w.label ?? w.title ?? w.id ?? w.type)}": ${problem}`);
+    out[job.list]![job.index] = { ...w, [job.field]: job.limit && job.limit > 0 ? rows.slice(0, Math.round(job.limit)) : rows };
+  }
+  return out;
+}
+
+/** Each widget that reads what it points at does so here, all in one request, and is replaced by what it becomes. */
+async function hydrate(source: Source, lists: Widget[][], warnings: string[], watch: Set<string>): Promise<Widget[][]> {
+  const calls: OpCall[] = [];
+  const jobs = new Map<string, { from: number; n: number }>();
+  let remembers = false;
+  for (const widgets of lists) {
+    for (const w of widgets) {
+      const h = defOf(w.type)?.hydrate;
+      if (!h) continue;
+      const made = h.calls(w as never);
+      jobs.set(w.id, { from: calls.length, n: made.length });
+      calls.push(...made);
+      for (const p of h.watch?.(w as never) ?? []) watch.add(p);
+      remembers ||= h.remembers === true;
+    }
+  }
+  if (!jobs.size) return lists;
+  // A file read for a widget comes back whole: a long results file's newest lines are at its end.
+  const [results, memory] = await Promise.all([
+    batchWhole(source, calls),
+    // What the game remembers is asked for only when a widget here uses it. Without it, the widget goes by the workspace alone.
+    remembers && source.recall ? source.recall().catch(() => ({})) : Promise.resolve({}),
+  ]);
   const warn = (m: string) => warnings.push(m);
   return lists.map((widgets) =>
     widgets.flatMap((w) => {
       const job = jobs.get(w.id);
       const h = defOf(w.type)?.hydrate;
-      return job && h ? h.apply(w as never, results.slice(job.from, job.from + job.n), { warn }) : [w];
+      return job && h ? h.apply(w as never, results.slice(job.from, job.from + job.n), { warn, memory }) : [w];
     }),
   );
 }
@@ -129,7 +165,9 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
   const paths = [...new Set(entries.flatMap((x) => (x.kind === 'file' ? [x.path] : [])))];
   const texts = await readMany(source, paths);
 
-  const rooms: Room[] = [];
+  // Each room as the level wrote it, before anything is read into it.
+  type Draft = { def: Obj; fallback: { id: string; name?: string } };
+  const drafts: Draft[] = [];
   let standard = false;
   for (const x of entries) {
     let def: Obj;
@@ -141,7 +179,7 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
         warnings.push(`The level names the Cabane room "${x.legacy}" (\`"cabaneRoom"\`), which the game no longer reads: write \`{ "file": "${x.path}" }\`${text === null ? ', or the room inline' : ''}.`);
         // With no room file, what the entry says is the room, named after the slug.
         if (text === null) {
-          rooms.push(normalizeRoom(x.extra, { id: x.legacy, name: x.legacy }, warnings));
+          drafts.push({ def: x.extra, fallback: { id: x.legacy, name: x.legacy } });
           standard ||= x.extra.standard !== undefined;
           continue;
         }
@@ -154,22 +192,26 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
       fallbackId = idFromPath(x.path);
     } else {
       def = x.def;
-      fallbackId = slugify(String(x.def.name ?? `room-${rooms.length + 1}`));
+      fallbackId = slugify(String(x.def.name ?? `room-${drafts.length + 1}`));
     }
     standard ||= def.standard !== undefined;
-    rooms.push(normalizeRoom(def, { id: fallbackId }, warnings));
+    drafts.push({ def, fallback: { id: fallbackId } });
   }
   if (standard) warnings.push('A room says `"standard"`, which the game no longer reads: a room holds only what the level puts in it.');
 
   // The hall holds what the level says: a list of widgets, or `{ style, widgets }`.
   const hallDef = levelObj && isObj(levelObj.hall) ? levelObj.hall : null;
-  const hallRaw: unknown[] = levelObj && Array.isArray(levelObj.hall) ? levelObj.hall : hallDef ? widgetList(hallDef) : [];
+  const hallWritten: unknown[] = levelObj && Array.isArray(levelObj.hall) ? levelObj.hall : hallDef ? widgetList(hallDef) : [];
   const hallStyle = resolveStyle(hallDef?.style ?? levelObj?.hallStyle, 'cabin');
-  const deduped = dedupe(rooms);
 
   // Outside, when the level has it: its widgets are read like a room's, and keep the place each asked for.
   const out = readOutside(levelObj?.outside, hallStyle, warnings);
-  const outRaw = out ? widgetList(out.def) : [];
+
+  // Files a widget shows, beside the level's own: a change to one is a change to the world.
+  const watch = new Set<string>();
+  // Lists written as `{ "from": … }` are read in first, so every widget is read as if the level had written its list.
+  const [hallRaw = [], outRaw = [], ...roomRaw] = await readLists(source, [hallWritten, out ? widgetList(out.def) : [], ...drafts.map((d) => widgetList(d.def))], warnings, watch);
+  const deduped = dedupe(drafts.map((d, i) => normalizeRoom({ ...d.def, things: undefined, widgets: roomRaw[i] }, d.fallback, warnings)));
   const outWidgets = outRaw.map((t, i) => normalizeWidget(t, 'outside', i));
   const places: Record<string, YardPlace> = {};
   outRaw.forEach((t, i) => {
@@ -187,7 +229,7 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     else decor.push({ decor: { type: made.type, colour: made.colour }, place: yardPlace(isObj(d) ? d.place : undefined) });
   }
 
-  const [hall = [], outside = [], ...lists] = await hydrate(source, [hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), outWidgets, ...deduped.map((r) => r.widgets)], warnings);
+  const [hall = [], outside = [], ...lists] = await hydrate(source, [hallRaw.map((t, i) => normalizeWidget(t, 'hall', i)), outWidgets, ...deduped.map((r) => r.widgets)], warnings, watch);
   const hydrated = deduped.map((room, i) => ({ ...room, widgets: lists[i]! }));
   const yard: Outside | undefined = out ? { style: out.style, sky: out.sky, widgets: outside, places, decor } : undefined;
   for (const room of [{ name: 'the hall', widgets: hall }, ...(yard ? [{ name: 'the yard', widgets: outside }] : []), ...hydrated]) {
@@ -203,7 +245,7 @@ export async function loadWorld(source: Source, options: LoadOptions = {}): Prom
     hall,
     hallStyle,
     // Every file a change to which would change this world, including the ones that don't exist yet.
-    sources: [opts.worldPath, ...paths.filter((p) => p !== opts.worldPath)],
+    sources: [...new Set([opts.worldPath, ...paths, ...watch])],
     warnings,
     levelFound: levelText !== null,
     level: levelState,

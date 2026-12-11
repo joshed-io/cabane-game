@@ -41,7 +41,11 @@ export type WidgetBase = {
 /** A widget as the game uses it: the common fields, and its type's own. */
 export type Widget<B extends object = Obj> = WidgetBase & B;
 
-export type HydrateContext = { warn: (message: string) => void };
+export type HydrateContext = {
+  warn: (message: string) => void;
+  /** What the game remembers for this player, by key. Empty unless the widget's `hydrate` says `remembers`. */
+  memory?: Record<string, unknown>;
+};
 
 export type WidgetDef<B extends object = Obj> = {
   /** The name a level writes in `type`. Also the folder's name. */
@@ -87,6 +91,10 @@ export type WidgetDef<B extends object = Obj> = {
     calls: (w: Widget<B>) => OpCall[];
     /** What it becomes: itself with something counted, or several widgets (a gallery becomes its paintings). */
     apply: (w: Widget<B>, results: OpResult[], ctx: HydrateContext) => Widget[];
+    /** Files whose change changes what it shows: the running game watches them, and reads the world again within seconds. */
+    watch?: (w: Widget<B>) => string[];
+    /** True when `apply` uses `ctx.memory`: the loader then asks the game's server for it. */
+    remembers?: boolean;
   };
 };
 
@@ -96,7 +104,9 @@ export const defineWidget = <B extends object>(def: WidgetDef<B>): WidgetDef<B> 
 
 export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
-export const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+/** A number, or a string that is one (`"12.5"`, as a table's cell is). */
+export const num = (v: unknown): number | undefined =>
+  typeof v === 'number' ? (Number.isFinite(v) ? v : undefined) : typeof v === 'string' && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : undefined;
 /** A `#rrggbb` colour, lower-cased. */
 export const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : undefined);
 export const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => ((list as readonly string[]).includes(String(v)) ? (v as T) : undefined);

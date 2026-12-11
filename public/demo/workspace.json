@@ -578,6 +578,13 @@
       ]
     },
     "/books/building-the-shelf.md": "# Building the shelf\n\nA short book about one shelf, from the first measurement to the last coat of oil.\n\n## Measuring\n\nThe hall is 92 cm between the door frame and the corner. The shelf is **90 cm**, so it clears the frame with a finger to spare.\n\nMeasure twice: once at the floor, once at head height. Old walls lean.\n\n## Choosing the wood\n\nOak lasts and costs more. Pine is light, cheap and dents. The carpenter's offcuts are oak, which settles it if the budget holds.\n\n## Cutting\n\nCut the sides first, then the three shelves, then the back rail. Label every piece in pencil on the face that will not show.\n\n## Joining\n\nHousing joints for the shelves, glued and clamped overnight. The back rail is screwed, so the shelf can come apart if it ever moves.\n\n## Oil\n\nThree thin coats, a day apart. Rub down between coats with the finest paper. The last coat is the one that shows.",
+    "/lists/shed-jobs.md": "# The shed\n\nWhat is left before the rain.\n\n## Roof\n\n- [x] Order the felt\n- [ ] Strip the old felt\n- [ ] Lay the new felt, **overlapping** by a hand\n\n## Door\n\n- [ ] Oil the door hinges\n- [ ] Plane the edge that sticks\n",
+    "/lists/day-book.md": "# Day book\n\n- **2026-01-18 21:10** The offcuts arrived, and they are oak.\n- **2026-01-19 20:45** Cut both sides without a single wrong line.\n",
+    "/lists/sunday.md": "# Sunday\n\n- [ ] The lake\n- [ ] The market\n- [ ] Stay in\n",
+    "/lists/pages-read.csv": "day,pages\nMon,12\nTue,30\nWed,22\nThu,41\nFri,35\n",
+    "/daybook/{day-1}.md": "Glued the shelves into their housings and left them clamped.\n\nThe hall smells of oak.",
+    "/daybook/{day-3}.md": "Measured the hall twice. It is **92 cm** at the floor and 91.5 at head height: old walls lean.",
+    "/daybook/{day-8}.md": "The carpenter rang about the offcuts. Collect them on Thursday.",
     "/pictures/captions.csv": "file,title,caption,date\nlake-at-dawn.svg,The lake at dawn,\"First light, before anyone was up.\",2026-04-12\norchard.svg,The orchard,The trees the year the shelf went up.,2026-05-03\nred-roofs.svg,Red roofs,From the hill above the village.,2026-07-21\n"
   },
   "images": {
@@ -673,6 +680,37 @@
           "handle": "sage"
         }
       }
+    }
+  ],
+  "tasks": [
+    {
+      "reference": "SH1",
+      "title": "Collect the offcuts from the carpenter",
+      "state": "done",
+      "tags": [
+        "this-week"
+      ]
+    },
+    {
+      "reference": "SH2",
+      "title": "Buy brackets and oil",
+      "state": "open",
+      "tags": [
+        "this-week"
+      ]
+    },
+    {
+      "reference": "SH3",
+      "title": "Put the shelf up in the hall",
+      "state": "open",
+      "tags": [
+        "this-week"
+      ]
+    },
+    {
+      "reference": "SH4",
+      "title": "Decide what goes on it",
+      "state": "open"
     }
   ],
   "asks": [

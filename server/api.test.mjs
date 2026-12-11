@@ -246,6 +246,11 @@ describe('games and their tokens', () => {
     expect(calls).toHaveLength(0);
     const allowed = await send('POST', `/api/games/${game.id}/ops/mutate`, { op: 'files.edit', args: {} }, cookie);
     expect((await allowed.json()).ok).toBe(true);
+    // Three writes, and no others: a file edited, a file made, a task closed by a tick.
+    for (const op of ['files.write', 'tasks.close']) expect((await (await send('POST', `/api/games/${game.id}/ops/mutate`, { op, args: {} }, cookie)).json()).ok).toBe(true);
+    for (const op of ['tasks.delete', 'tasks.update', 'tasks.create', 'files.move', 'conversations.post']) {
+      expect((await (await send('POST', `/api/games/${game.id}/ops/mutate`, { op, args: {} }, cookie)).json()).error.code).toBe('not_a_game_write');
+    }
   });
 
   it('passes an image’s bytes through, asking with the game’s token and fetching the signed address with none', async () => {
@@ -406,6 +411,32 @@ describe('ownership', () => {
     const cookie = await signUp();
     expect((await ask(`/api/games/${randomId()}/state`, { headers: { cookie } })).status).toBe(404);
     expect((await ask('/api/games/not-an-id/state', { headers: { cookie } })).status).toBe(404);
+  });
+});
+
+describe('memory', () => {
+  it('remembers small things for a game, forgets them, and keeps them to their owner', async () => {
+    const { send, signUp, newGame } = await setup();
+    const cookie = await signUp('sam@example.com');
+    const { game } = await newGame(cookie);
+    expect(await (await send('GET', `/api/games/${game.id}/memory`, undefined, cookie)).json()).toEqual({ memory: {} });
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'heard:c1', value: '2026-12-11T10:00:00.000Z' }, cookie)).status).toBe(200);
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'seen', value: { n: 2 } }, cookie)).status).toBe(200);
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'heard:c1', value: '2026-12-11T11:00:00.000Z' }, cookie)).status).toBe(200);
+    expect(await (await send('GET', `/api/games/${game.id}/memory`, undefined, cookie)).json()).toEqual({ memory: { 'heard:c1': '2026-12-11T11:00:00.000Z', seen: { n: 2 } } });
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'seen', value: null }, cookie)).status).toBe(200);
+    expect(await (await send('GET', `/api/games/${game.id}/memory`, undefined, cookie)).json()).toEqual({ memory: { 'heard:c1': '2026-12-11T11:00:00.000Z' } });
+    // A key or a value out of bounds is refused.
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: '', value: 1 }, cookie)).status).toBe(400);
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'k'.repeat(201), value: 1 }, cookie)).status).toBe(400);
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'big', value: 'x'.repeat(3000) }, cookie)).status).toBe(413);
+    // Another person can neither read nor write it, and it goes with the game.
+    const eve = await signUp('eve@example.com', '10.0.0.2');
+    expect((await send('GET', `/api/games/${game.id}/memory`, undefined, eve)).status).toBe(404);
+    expect((await send('PUT', `/api/games/${game.id}/memory`, { key: 'heard:c1', value: 'x' }, eve)).status).toBe(404);
+    expect((await send('GET', `/api/games/${game.id}/memory`, undefined, '')).status).toBe(401);
+    expect((await send('DELETE', `/api/games/${game.id}`, {}, cookie)).status).toBe(200);
+    expect((await send('GET', `/api/games/${game.id}/memory`, undefined, cookie)).status).toBe(404);
   });
 });
 

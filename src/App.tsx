@@ -9,6 +9,7 @@ import { DemoSource } from './source/demo';
 import type { Source } from './source/types';
 import { defaultSettings, forgetOldToken, loadSettings, saveSettings, type Settings } from './settings';
 import { showroomLevel } from './widgets/showroom';
+import { settle } from './widgets/visit';
 import { stressLevel } from './widgets/stress';
 import { DEFAULTS, fingerprint, levelStamp, loadWorld } from './world/load';
 import type { World } from './world/schema';
@@ -223,6 +224,8 @@ export function App() {
         if (!edited && Date.now() - readAt < REFRESH_MS) return;
         readAt = Date.now();
         const world = await loadWorld(source, { worldPath: levelPath });
+        // What this visit changed before this read began is in what was read: it stops being counted on top of it.
+        settle(readAt);
         sources = world.sources;
         const next = fingerprint(world);
         if (next !== current) {

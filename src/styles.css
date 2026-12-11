@@ -242,3 +242,17 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .photobook-thumb-text { padding: 6px; font-size: 13px; line-height: 1.25; background: var(--paper); color: var(--paper-ink); text-align: left; place-items: start; }
 .photobook-number { font-size: 12px; color: var(--dim); }
 .photobook-problems { margin: 0; padding: 8px 12px 8px 28px; font-size: 14px; color: #ffb08a; background: rgba(0,0,0,.22); }
+
+/* The diary's small calendar: days with a page are filled, today is ringed. */
+.diary-month { margin: 0 0 14px; }
+.diary-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.diary-nav b { min-width: 9.5em; text-align: center; }
+.diary-month table { border-collapse: collapse; }
+.diary-month th { font-size: 12px; font-weight: normal; color: var(--dim); padding: 2px 0; width: 2.5em; }
+.diary-month td { padding: 1px; text-align: center; }
+.diary-month td button { width: 2.3em; height: 2em; padding: 0; background: transparent; border: 2px solid transparent; }
+.diary-month td button:disabled { opacity: .35; }
+.diary-month td button.has { background: rgba(0,0,0,.3); border-color: var(--edge); font-weight: bold; }
+.diary-month td button.today { border-color: var(--gold); }
+.diary-month td button.picked { background: var(--paper); color: var(--paper-ink); }
+.diary-page { padding: 4px 14px; background: rgba(0,0,0,.22); border-left: 3px solid var(--edge); margin-bottom: 12px; }

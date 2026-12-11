@@ -227,7 +227,7 @@ Optional on every widget:
 | `place`, `size` | Where it would like to be, and how large. See above. |
 | `attention` | `true`, or a few words saying why: this needs looking at. See "Attention" below. |
 
-A **bound** widget points at workspace data, read when the player uses it. A **prepared** widget carries its content in the level, written by whoever keeps it.
+A **bound** widget points at workspace data, read when the player uses it. A **prepared** widget carries its content in the level, written by whoever keeps it. A widget that changes something is pointed at the thing itself with `from`: see "Where a widget's data lives".
 
 ### To read
 
@@ -235,7 +235,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | --- | --- | --- | --- |
 | `sign` | wall, two sizes | `text`, `look` (`plaque`, `banner`, `chalk`, `neon`), `colour`, `detail` (Markdown) | Words on the wall, set as large as fit: a painted board, a cloth on a rod, a slate, or a light. A line break in `text` is a line break on the sign. `colour` is a `#rrggbb` for the board, cloth or slate, or for a neon's light. Using it opens `detail`. See "Words in the room". |
 | `note` | wall | `text` (Markdown) or `file` (a path), `title` | A sheet of paper. Prepared, or bound to a file. A note with `text` shows the start of it on the paper. |
-| `board` | wall, large by default | `title`, `pins`, `results` | A bulletin board: post-its, todos and photos on cork. See below. |
+| `board` | wall, large by default | `title`, `pins`, `results` | A bulletin board: post-its, todos and photos on cork. A todo can point at a task or a line of a file with `from`, and its tick then lives there. See below. |
 | `documents` | table | `folder` (every text file in it, newest first) and/or `files: [{ file, title }]`, `limit` (default 12) | Papers on a table; the pile grows with the count. Bound. |
 | `list` | wall | `title`, `items`: strings or `{ text, detail, done }` | A plain checklist, its first six lines written on the sheet. Prepared. |
 | `chalkboard` | wall | `conversation` (an id) | A slate showing a conversation's last 30 messages, live. |
@@ -259,7 +259,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `gauge` | wall | `label`, `value`, `max`, `unit`, `detail` (Markdown) | A dial. |
 | `chart` | wall, two sizes | `title`, `values` with optional `labels`, or `points: [{ label, value }]`; `unit`, `draw` (`line` or `bars`), `goal`, `detail` | A framed chart, with the latest figure beside its title. At least two values. |
 | `mailbox` | wall | `target` (a person's `@handle`; default: everyone's) | The exchanges waiting for an answer. Its flag is up, and it needs attention by itself, when there are any. Bound. |
-| `answerphone` | table | `conversations: [{ id, title }]` (or plain ids), `results`, `since` (a date), `me` (a person's `@handle`), `title` | An answering machine for the conversations named. Its light blinks and its display shows how many have something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last 30 messages. "New" is a last message later than the newest `heard` line for that conversation in `results` (written when one with something new is played), or later than `since` when there's none; one whose last message is by `me` isn't new. New messages are counted when the cabin loads, so up to two minutes old; one played in this visit stops counting at once, on the machine, in the panel, and for the attention marker, the lantern and the map. Bound. |
+| `answerphone` | table | `conversations: [{ id, title }]` (or plain ids), `since` (a date), `me` (a person's `@handle`), `title` | An answering machine for the conversations named. Its light blinks and its display shows how many have something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last 30 messages. "New" is a last message later than when the conversation was last played here, or later than `since` when it never was; one whose last message is by `me` isn't new. What was played is the game's own memory, kept with the player's game and never written in the workspace (a `results` CSV an earlier game wrote `heard` lines to is still read). New messages are counted when the cabin loads, so up to two minutes old; one played in this visit stops counting at once, on the machine, in the panel, and for the attention marker, the lantern and the map. Bound. |
 | `calendar` | table | `title`, `dates: [{ date, text, detail }]` (`date` as `2027-01-15`) | A desk calendar showing the nearest date to come and what it is. Opened, every date in order. A date today or tomorrow raises attention by itself. |
 | `jar` | table | `label` (on the jar), `value`, `max` (default 30), `unit`, `colour`, `detail` (Markdown) | A glass jar filled as far as the count has come: a streak, or anything counted towards a number. |
 | `clock` | wall | `label` (what it counts to), `until` (`2027-01-15`, or `01-15` for the next one every year), `warn`, `detail` (Markdown) | A countdown card: the days left, large, under a band with its label. Opened, the date, the weeks and the detail. From `warn` days before (default 2) until the day itself it needs attention by itself; `warn: 0` is the day only, `warn: false` or `"attention": false` never. Once the day has passed it counts the days since, without attention. |
@@ -275,9 +275,10 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `flashcards` | floor | `title`, `cards: [{ front, back, hint, image }]`, `results` | A lectern with a deck. |
 | `quiz` | floor | `title`, `questions: [{ prompt, options, answer, explain, image }]`, `results` | A plinth. `answer` is the index of the right option, from 0. |
 | `tray` | table | `title`, `items: [{ title, detail, file, id }]` (or plain titles), `marks` (default `yes`, `no`, `later`), `results` | An in-tray of papers waiting for a decision. Each is marked in the panel (or with `1`, `2`, `3`…), and each mark is a `date,widget,item,result` line, the item being the paper's `id` (default its title). A paper marked anything but `later` leaves the pile, the panel, and the count behind the attention marker, the lantern and the map at once. The pile follows the count, and a tray with papers in it needs attention by itself. |
-| `checklist` | wall | `title`, `items: [{ id, text, detail }]` or strings, `results`, `resets` (`daily`), `detail` | A clipboard of things to tick. Each tick or untick is a line (`item` the id, `result` `ticked` or `unticked`), and the ticks are read back from `results`, so they show on any device. `daily` counts only today's ticks, for a routine. |
-| `choice` | wall | `question`, `options` (two to five), `detail`, `results` | A card: pick one answer. The pick is a line (`item` the question, `result` the answer); the card shows the latest pick and when. Unanswered, it needs attention by itself. |
-| `journal` | table | `prompt`, `title`, `show` (default 5), `detail`, `results` | An open notebook. A line typed in the panel is added (`item` the prompt, `result` the text, quoted when it needs to be); the last few are read back, and the newest is written on the page. |
+| `checklist` | wall | `title`, `from`, or `items: [{ id, text, detail }]` (or strings) with `results` and `resets` (`daily`); `detail` | A clipboard of things to tick. With `from: { "file": … }` its items are the `- [ ]` lines of that Markdown file (of one `section` of it, if named) and a tick changes the line to `- [x]` in the file; with `from: { "tasks": { "board", "tag" } }` each open task is an item and a tick closes the task, after asking. Without `from`, the level writes the `items`, each tick or untick is a line in `results` (`item` the id, `result` `ticked` or `unticked`) and the ticks are read back from it; `daily` then counts only today's, for a routine. |
+| `choice` | wall | `question`, `options` (two to five), `detail`, `results`; or `from` | A card: pick one answer. The pick is a line in `results` (`item` the question, `result` the answer); the card shows the latest pick and when. With `from: { "file": … }` the answers are that file's `- [ ]` lines, the ticked one is the pick, and picking ticks it there and unticks the others. Unanswered, it needs attention by itself. |
+| `journal` | table | `prompt`, `title`, `show` (default 5), `detail`, `from` or `results` | An open notebook. A line typed in the panel is added to the end of the Markdown file `from` names, as `- **2026-12-11 14:02** the text`, and the file is made when it isn't there; the last few are read back, and the newest is written on the page. Without `from`, the line goes to `results` (`item` the prompt, `result` the text, quoted when it needs to be). |
+| `diary` | table | `from: { "folder", "pattern" }`, `title`, `prompt`, `starts`, `write` (`false`: read only), `colour`, `detail` | A diary lying open, for a workspace that keeps a page a day: the level says the folder and how a day's file is named in it (`{yyyy}`, `{yy}`, `{mm}`, `{m}`, `{dd}`, `{d}`; default `{yyyy}-{mm}-{dd}.md`). The book shows the date and the start of today's page. Opened, a small calendar marks the days of a month that have a page; any of them reads as a page; and what is typed on today's is added to the end of that day's file, after a blank line, or makes the file (starting with `starts`, when given) when the day has none. It never rewrites a page. |
 | `slate` | wall, two sizes | `title`, `prompt` (default the title), `text`, `results`, `show` (default 10), `detail` | A chalk slate on a frame with a ledge, chalk and a duster, saying the last line written on it in a hand, as large as fits, with "since 11 December" under it. A line typed in the panel is added (`item` the prompt, `result` the text) and is on the wall at once; Wipe adds a line with an empty `result` and leaves the slate blank. The panel lists the earlier lines, newest first. Before anything is written, and without `results`, it says `text`, or its title faintly. Lines are kept apart by the widget's `id`, so every room's slate can share one file. It never needs attention by itself. |
 | `timer` | table | `label`, `minutes` (1 to 240), `detail`, `results` | A desk timer: start, pause, stop. A finished or stopped session is a line (`item` `finished` or `stopped`, `result` the whole minutes). It keeps running with the panel closed; a session the page is closed on isn't kept. The panel shows today's sessions. |
 
@@ -316,13 +317,14 @@ This is the daily walk: follow the lanterns. If everything is flagged, nothing i
 | `colour` | `yellow`, `pink`, `green`, `blue`, `orange`, `white`. Default: they take turns. |
 | `urgent` | `true` gives it a red pin and a red edge, and the board needs attention. |
 | `due` | A date. The panel says how far off it is; from two days before, the pin turns red and the board needs attention by itself. |
-| `done` | `true` shows a todo ticked and faded. |
+| `from` | The real thing a todo stands for: `{ "task": "AD91" }`, or `{ "file": "/todo.md", "item": "Renew the passport" }` for one `- [ ]` line of a Markdown file (without `item`, the line that says the pin's `text`). Whether it's done is read from there when the cabin loads, and ticking it closes the task (after asking) or ticks the line in the file. The words on the pin stay the level's. |
+| `done` | Without `from`: `true` shows a todo ticked and faded. With `from`, the level never writes it. |
 | `image` | A photo's picture. |
 | `file`, `conversation` | Where it came from: a workspace path or a conversation id, linked from the panel. |
 
 A large board shows up to 10 pins on the wall and a small one 6; the panel shows them all. The order is the level's.
 
-With a `results` path, ticking a todo in the panel appends a line to that file, as an activity does. That is how the level's keeper learns what was done.
+A todo with `from` needs no carrying back: its tick is the task's or the line's own. A todo without one is the older form: with a `results` path, ticking it appends a line to that file, as an activity does, and the level's keeper reads it there.
 
 ### Words in the room
 
@@ -350,9 +352,46 @@ A room can be read without opening anything. What's written in the level is pain
 
 In the pixel pictures (Chunky, Retro) only large lettering can be read; small writing is there to be opened.
 
+## Where a widget's data lives
+
+The workspace holds the data, in whatever shape is natural for the workspace. The game never says where data must live. A widget has an opinion about the **shape** of what it shows (a list of things to tick, lines someone wrote, a page a day, rows), and the level says **where** that shape is found in this workspace, with one field: `from`. So the game can be put on a workspace that already exists: add a level, change nothing else.
+
+| `from` | What it is |
+| --- | --- |
+| `{ "file": "/health/morning.md" }` | A Markdown file. Its `- [ ]` lines are items that can be ticked; a `.csv` is a table of rows. |
+| `{ "file": "/health/routines.md", "section": "Morning" }` | The part of a Markdown file under one heading. |
+| `{ "file": "/todo.md", "item": "Renew the passport" }` | One line of it. |
+| `{ "folder": "/notes", "pattern": "{yyyy}/{mm}/{yyyy}-{mm}-{dd}.md" }` | A folder of dated pages, and how a day's file is named. |
+| `{ "tasks": { "board": "AD", "tag": "this-week" } }` | A board's open tasks, all of them or those with one tag. |
+| `{ "task": "AD91" }` | One task. |
+
+A widget does four things with data, and uses the ones it needs:
+
+| | What it does | Who |
+| --- | --- | --- |
+| **Read** | Gets what the level points at when the cabin loads, and again when its panel opens. A file a widget is pointed at is watched like the level itself: change it in Cabane and the room follows within 15 seconds. | Every bound widget. |
+| **Change** | Writes to the thing itself, where it lives: ticks one line of a file, adds to the end of a file or of a day's page, makes a file that isn't there, closes a task. Open the file in Cabane and the tick is there. A change names exactly the line it replaces, so something written elsewhere in the same file at the same moment is not lost; a page is only ever added to. | `checklist`, a board's todos, `choice`, `journal`, `diary`, each with `from`. |
+| **Log** | Adds a line of history to a `results` CSV, which changes nothing else: an answer, a session, a mark. See "Results". | `flashcards`, `quiz`, `timer`, `tray`, `slate`, and the widgets above when they have no `from`. |
+| **Remember** | Keeps something private to the player in the game's own database, never in the workspace: where they stood, what they have heard. | The saved place; `answerphone`. |
+
+Closing a task is the one change that is more than a mark on paper, so its panel asks first. A closed task is opened again in Cabane, not from the game.
+
+**A list from the workspace, for any widget.** Any field that takes a list can be `{ "from": … }` instead of the list, and the rows are read in when the cabin loads, before the widget is:
+
+```json
+{ "type": "chart", "title": "Weight", "unit": "kg", "points": { "from": { "file": "/health/weight.csv", "columns": { "label": "date", "value": "kg" } } } }
+{ "type": "flashcards", "title": "Today", "cards": { "from": { "file": "/french/cards.csv" }, "limit": 10 } }
+{ "type": "list", "title": "The shed", "items": { "from": { "file": "/lists/shed.md", "section": "Roof" } } }
+{ "type": "tray", "title": "To decide", "items": { "from": { "tasks": { "board": "AD", "tag": "decide" } } } }
+```
+
+A CSV's row is its columns by their header, and `columns` names a field after a header when they differ; a number written in a cell reads as a number. A Markdown list's line is `{ text, done }`; a task is `{ id, text, title, file }`; a file in a folder is `{ title, file }`, with `image` when it is a picture and `date` when its name starts with one. `limit` keeps the first so many. This is Read only: a `list` shows a file's ticks and a `checklist` changes them.
+
+When what `from` points at isn't there, the widget stays what it is, says so in its panel, and the map's notes say so to the level's author.
+
 ## Results
 
-A widget with a `results` path appends one line per answer to that file when its panel closes, creating the file if it's missing:
+A widget with a `results` path appends one line per answer to that file when its panel closes, creating the file if it's missing. This is the Log: history for whoever keeps the level, which changes nothing else.
 
 ```csv
 date,widget,item,result
@@ -361,11 +400,11 @@ date,widget,item,result
 2026-12-10T08:02:11.120Z,hall/0-board,Renew the passport,done
 ```
 
-`widget` is the room's id and the widget's `id`. `result` is `known` or `again` for a card, `right` or `wrong: <the option picked>` for a question, `done` or `not done` for a todo. Whoever prepares tomorrow's level reads this file.
+`widget` is the room's id and the widget's `id`. `result` is `known` or `again` for a card, `right` or `wrong: <the option picked>` for a question, `done` or `not done` for a todo that points at nothing. Whoever prepares tomorrow's level reads this file. A widget whose history is the thing itself reads its own lines back: a slate says its newest line, a timer shows today's sessions, a `daily` checklist counts today's ticks.
 
 ## How a change reaches a running game
 
-Every 15 seconds the game asks Cabane for the hash of each level file: the level itself and every room file it names, whether or not it exists yet. That is one small request. When a hash has changed it reads the world again and redraws, and the player stays in the room they were in. Every two minutes it reads the world again anyway, for what no level file says: new mail, a new image in a gallery's folder.
+Every 15 seconds the game asks Cabane for the hash of each level file: the level itself, every room file it names, and every file a widget is pointed at with `from` (a checklist's Markdown file, a chart's CSV, a diary's page for today), whether or not it exists yet. That is one small request. When a hash has changed it reads the world again and redraws, and the player stays in the room they were in. Every two minutes it reads the world again anyway, for what no level file says: new mail, a new image in a gallery's folder.
 
 ## Bad data
 

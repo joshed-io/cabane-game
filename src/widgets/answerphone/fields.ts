@@ -20,6 +20,7 @@ export type AnswerphoneBody = {
   since?: string;
   /** A person's handle: a conversation whose last message is theirs is not new. */
   me?: string;
+  /** Read only: `heard` lines an earlier game wrote here still count. What is heard now is the game's own memory. */
   results?: string;
   /** How many conversations have something new. Set when the world loads, never by a level. */
   count?: number;
@@ -32,8 +33,11 @@ const date = (v: unknown): string | undefined => {
 
 const handle = (v: string | null | undefined) => (v ?? '').replace(/^@/, '').toLowerCase();
 
-/** The result a line carries when a conversation is played in the panel. */
+/** What is noted when a conversation is played in the panel. */
 export const HEARD = 'heard';
+
+/** The key the game remembers a conversation's last hearing under: one per conversation, whichever answerphone played it. */
+export const heardKey = (conversationId: string): string => `heard:${conversationId}`;
 
 /**
  * The conversations with this visit's `heard` lines counted: one heard after its
@@ -60,12 +64,11 @@ export default defineWidget<AnswerphoneBody>({
   verb: 'Listen to',
   top: 0.16,
   about:
-    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. What is played here stops counting at once, on the machine and for the attention marker; new messages follow when the cabin next loads, up to two minutes later.',
+    'An answering machine for the conversations the level names. Its light blinks and it shows a count when one has something new, and it needs attention by itself. Opened, it lists them newest first and plays one as its last messages. What is played here stops counting at once, on the machine and for the attention marker, and the game remembers it for this player: it writes nothing in the workspace. New messages follow when the cabin next loads, up to two minutes later.',
   fields: {
     title: 'Its name, on the panel.',
     conversations: '`[{ id, title }]`: conversation ids, each with the name it goes by here. Plain ids work too.',
-    results:
-      'A CSV path. Playing a conversation that had something new adds a `heard` line, and only later messages count as new after that.',
+    results: 'No longer written. A CSV an earlier game added `heard` lines to is still read, so what was heard then stays heard.',
     since: 'A date, `2026-12-01`. A conversation never heard here counts as new only for messages after it. Without it, any message counts.',
     me: 'A person’s `@handle`: when the last message is theirs, it isn’t new.',
   },
@@ -73,7 +76,6 @@ export default defineWidget<AnswerphoneBody>({
     type: 'answerphone',
     title: 'Messages',
     since: '2026-01-15',
-    results: '/game/heard.csv',
     conversations: [
       { id: 'conv-study-1', title: 'Exercise of the day' },
       { id: 'conv-reading-1', title: 'The long novel' },
@@ -100,8 +102,13 @@ export default defineWidget<AnswerphoneBody>({
       ...(w.results ? [resultsCall(w.results)] : []),
     ],
     apply(w, results, ctx) {
-      // When each conversation was last heard here: the newest `heard` line for it, from any answerphone.
+      // When each conversation was last heard: what the game remembers for this player, and any `heard` line an earlier game wrote.
       const heard = new Map<string, number>();
+      for (const c of w.conversations) {
+        const kept = ctx.memory?.[heardKey(c.id)];
+        const t = typeof kept === 'string' ? Date.parse(kept) : NaN;
+        if (!Number.isNaN(t)) heard.set(c.id, t);
+      }
       if (w.results) {
         for (const l of parseResults(unwrap<{ content: string | null }>(results[w.conversations.length])?.content)) {
           const t = Date.parse(l.date);
@@ -122,5 +129,6 @@ export default defineWidget<AnswerphoneBody>({
       });
       return [{ ...w, conversations, count: conversations.filter((c) => c.fresh).length }];
     },
+    remembers: true,
   },
 });

@@ -24,6 +24,13 @@ export interface Source {
   mutate<T = unknown>(op: string, args: Record<string, unknown>): Promise<T>;
   /** The bytes of an image file, by workspace path. */
   imageBlob(path: string): Promise<Blob>;
+  /**
+   * What the game remembers for this player, by key: kept by the game itself,
+   * never in the workspace. A source without a memory leaves both out.
+   */
+  recall?(): Promise<Record<string, unknown>>;
+  /** Remembers one thing; `null` forgets it. */
+  keep?(key: string, value: unknown): Promise<void>;
 }
 
 export class SourceError extends Error {
@@ -38,3 +45,6 @@ export class SourceError extends Error {
 }
 
 export const isNotFound = (e: unknown): boolean => e instanceof SourceError && e.kind === 'not_found';
+
+/** True when a refusal is of this kind, whichever of its two names carries it. */
+export const isRefusal = (e: unknown, name: string): boolean => e instanceof SourceError && (e.kind === name || e.code === name);

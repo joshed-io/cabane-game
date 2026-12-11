@@ -44,6 +44,27 @@ export async function readText(source: Source, path: string): Promise<string | n
   return text;
 }
 
+/**
+ * Independent reads, with every file read whole: a file longer than one page
+ * comes back in pieces, and its newest lines are at its end.
+ */
+export async function batchWhole(source: Source, calls: OpCall[]): Promise<OpResult[]> {
+  const results = calls.length ? await source.batch(calls) : [];
+  await Promise.all(
+    results.map(async (r, i) => {
+      const read = calls[i]!;
+      const first = r.ok ? (r.result as { content?: string | null; more?: unknown }) : null;
+      if (read.op !== 'files.read' || !first?.more || typeof read.args?.path !== 'string') return;
+      try {
+        results[i] = { ok: true, result: { ...first, content: await readText(source, read.args.path), more: null } };
+      } catch {
+        // What the first page held is better than nothing.
+      }
+    }),
+  );
+  return results;
+}
+
 /** A JSON file. `null` when missing; throws when it isn't valid JSON. */
 export async function readJson(source: Source, path: string): Promise<unknown | null> {
   const text = await readText(source, path);
