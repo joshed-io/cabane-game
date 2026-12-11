@@ -32,6 +32,13 @@ export function widgetOf(o: THREE.Object3D | null): string | null {
   return null;
 }
 
+/**
+ * A baked mesh's pieces, in its own space: one box per `Box` it was made of
+ * (parts.tsx). The margin is kept round each piece, as it was when each box was
+ * a mesh of its own, rather than round the whole.
+ */
+export const PIECES = new WeakMap<THREE.Object3D, THREE.Box3[]>();
+
 const box = new THREE.Box3();
 const point = new THREE.Vector3();
 const at = new THREE.Vector3();
@@ -40,12 +47,33 @@ const at = new THREE.Vector3();
 function eachPiece(root: THREE.Object3D, visit: (b: THREE.Box3) => void): void {
   root.traverse((o) => {
     if (!aimable(o)) return;
+    const pieces = PIECES.get(o);
+    if (pieces) {
+      for (const p of pieces) visit(box.copy(p).applyMatrix4(o.matrixWorld));
+      return;
+    }
     const g = (o as THREE.Mesh).geometry;
     if (!g) return;
     if (!g.boundingBox) g.computeBoundingBox();
     box.copy(g.boundingBox!).applyMatrix4(o.matrixWorld);
     visit(box);
   });
+}
+
+/**
+ * What the ray hits, nearest first, among what's drawn. Unlike
+ * `intersectObject`, a hidden group isn't entered: a room nobody can see costs
+ * nothing here (rooms.tsx), and what's hidden is never aimed at anyway.
+ */
+function drawnHits(raycaster: THREE.Raycaster, root: THREE.Object3D): THREE.Intersection[] {
+  const hits: THREE.Intersection[] = [];
+  const visit = (o: THREE.Object3D) => {
+    if (!o.visible) return;
+    if (o.layers.test(raycaster.layers)) o.raycast(raycaster, hits);
+    for (const c of o.children) visit(c);
+  };
+  visit(root);
+  return hits.sort((a, b) => a.distance - b.distance);
 }
 
 /**
@@ -75,7 +103,7 @@ export function pick(raycaster: THREE.Raycaster, scene: THREE.Object3D, widgets:
   if (near.length === 0) return null;
 
   let first: THREE.Intersection | undefined;
-  for (const hit of raycaster.intersectObject(scene, true)) {
+  for (const hit of drawnHits(raycaster, scene)) {
     if (aimable(hit.object)) {
       first = hit;
       break;

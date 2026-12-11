@@ -9,6 +9,7 @@ import { DemoSource } from './source/demo';
 import type { Source } from './source/types';
 import { defaultSettings, forgetOldToken, loadSettings, saveSettings, type Settings } from './settings';
 import { showroomLevel } from './widgets/showroom';
+import { stressLevel } from './widgets/stress';
 import { DEFAULTS, fingerprint, levelStamp, loadWorld } from './world/load';
 import type { World } from './world/schema';
 
@@ -114,6 +115,13 @@ export function App() {
           return { name: 'playing', source, world: await loadWorld(source), game: null };
         }, how === 'push' ? 'push' : 'replace');
       }
+      // The stress cabin: a big made-up level, for measuring. No account.
+      if (p.at === 'stress') {
+        return walkInto(p, 'Opening the stress cabin…', async () => {
+          const source = (await DemoSource.load()).withFiles('Stress cabin', { [DEFAULTS.worldPath]: stressLevel() });
+          return { name: 'playing', source, world: await loadWorld(source), game: null };
+        }, how === 'push' ? 'push' : 'replace');
+      }
       const mine = ++seq.current;
       if (p.at === 'game' || p.at === 'settings') {
         const who = userRef.current;
@@ -156,7 +164,7 @@ export function App() {
     (async () => {
       const asked = here();
       // The demo and the library walk straight in; the server is still asked, so leaving lands on a working start screen.
-      if (asked.at === 'demo' || asked.at === 'library') void navigate(asked);
+      if (asked.at === 'demo' || asked.at === 'library' || asked.at === 'stress') void navigate(asked);
       else if (asked.at === 'game') setPhase({ name: 'loading', label: 'Opening your game…' });
       let cfg: ServerConfig | null = null;
       try {
@@ -178,7 +186,7 @@ export function App() {
       if (!alive) return;
       userRef.current = who;
       setUser(who);
-      if (asked.at !== 'demo' && asked.at !== 'library') await navigate(asked);
+      if (asked.at !== 'demo' && asked.at !== 'library' && asked.at !== 'stress') await navigate(asked);
       else if (who) void refreshGames();
     })();
     return () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
@@ -8,6 +8,8 @@ import type { Style } from '../world/style';
 import { picture, type Picture } from './images';
 import { FONT, drawnTexture, grain } from './textures';
 import { interactables, useGame } from './store';
+import { bake, type Colour } from './bake';
+import { shown } from './rooms';
 
 // The pieces a widget's look is built from: boxes, painted faces, a picture
 // from the workspace, and the box the player aims at. A look is in its widget's
@@ -38,17 +40,95 @@ export function Interactable({ p, children }: { p: Placement; box?: { size: [num
   }, [p.widget.id]);
   return (
     <group ref={ref} position={[p.x, p.y, p.z]} rotation={[0, p.rotY, 0]} userData={{ widgetId: p.widget.id }}>
-      {children}
+      <Bake>{children}</Bake>
     </group>
   );
 }
 
-export function Box({ size, at, color, rot }: { size: [number, number, number]; at: [number, number, number]; color: string; rot?: [number, number, number] }) {
+export type { Colour };
+
+/**
+ * A plain box: the piece most looks are built from. Inside a `Bake`, which every
+ * widget's `Interactable` is, the box isn't drawn by itself: it's baked into the
+ * one mesh its `Bake` draws, so a widget's boxes are a single draw however many
+ * there are. A box therefore never moves by itself: to animate a piece, draw it
+ * with a `<mesh>` of its own, as the answerphone's light is.
+ *
+ * `unlit` draws it in its own colour whatever the light, as a lamp's shade or a
+ * lit lantern is; it casts no shadow.
+ */
+export function Box({ size, at, color, rot, unlit = false }: { size: [number, number, number]; at: [number, number, number]; color: Colour; rot?: [number, number, number]; unlit?: boolean }) {
+  const bake = useContext(BakeCtx);
+  // Every render may have moved it or changed its colour, or a group above it: the bake is made again after the commit.
+  useLayoutEffect(() => bake?.dirty());
+  useEffect(() => () => bake?.dirty(), [bake]);
+  if (bake) {
+    return (
+      <mesh position={at} rotation={rot} visible={false} matrixAutoUpdate={false} raycast={NO_RAYCAST} userData={{ bake: unlit ? 'unlit' : 'lit', colour: color }}>
+        <boxGeometry args={size} />
+      </mesh>
+    );
+  }
   return (
-    <mesh position={at} rotation={rot} castShadow receiveShadow>
+    <mesh position={at} rotation={rot} castShadow={!unlit} receiveShadow={!unlit}>
       <boxGeometry args={size} />
-      <meshLambertMaterial color={color} />
+      {unlit ? <meshBasicMaterial color={color} toneMapped={false} /> : <meshLambertMaterial color={color} />}
     </mesh>
+  );
+}
+
+const NO_RAYCAST = () => {};
+const NO_AIM = { aim: false } as const;
+/** Marks a bake's own meshes. One object for all of them: R3F sets `userData` again whenever it's a new one. */
+const BAKED = { baked: true } as const;
+
+type BakeScope = { dirty: () => void };
+const BakeCtx = createContext<BakeScope | null>(null);
+
+/**
+ * Draws every `Box` inside it as one mesh, or two when some are `unlit`: a
+ * widget, a room's tables and decor, the hall's door signs. Each box stays in the
+ * scene, hidden and never visited for its matrix, as the record of where it is;
+ * the bake reads them after any of them renders and builds one geometry with a
+ * colour per vertex, as the yard's fences are (mesher.ts).
+ *
+ * The baked mesh keeps each box as a piece (`userData.pieces`), so the centre
+ * square aims at a widget's boxes and not the space between them (aim.ts).
+ */
+export function Bake({ children }: { children: ReactNode }) {
+  const root = useRef<THREE.Group>(null);
+  const lit = useRef<THREE.Mesh>(null);
+  const unlit = useRef<THREE.Mesh>(null);
+  const scope = useMemo<BakeScope>(() => {
+    let queued = false;
+    return {
+      dirty() {
+        if (queued) return;
+        queued = true;
+        queueMicrotask(() => {
+          queued = false;
+          if (root.current && lit.current && unlit.current) bake(root.current, lit.current, unlit.current);
+        });
+      },
+    };
+  }, []);
+  useEffect(
+    () => () => {
+      lit.current?.geometry.dispose();
+      unlit.current?.geometry.dispose();
+    },
+    [],
+  );
+  return (
+    <group ref={root}>
+      <BakeCtx.Provider value={scope}>{children}</BakeCtx.Provider>
+      <mesh ref={lit} visible={false} castShadow receiveShadow userData={BAKED}>
+        <meshLambertMaterial vertexColors />
+      </mesh>
+      <mesh ref={unlit} visible={false} userData={BAKED}>
+        <meshBasicMaterial vertexColors toneMapped={false} />
+      </mesh>
+    </group>
   );
 }
 
@@ -69,20 +149,62 @@ export function useTexture(make: () => THREE.Texture, deps: unknown[]): THREE.Te
   return tex;
 }
 
-/** A small shape that turns and bobs above something that needs attention. */
+type MarkerRec = { anchor: THREE.Object3D; color: string };
+const markers = new Set<MarkerRec>();
+
+/**
+ * A small shape that turns and bobs above something that needs attention. It
+ * marks the spot; `Markers` draws every marker in the cabin as one instanced
+ * mesh, and only those that can be seen.
+ */
 export function Marker({ y, color }: { y: number; color: string }) {
-  const ref = useRef<THREE.Mesh>(null);
+  const ref = useRef<THREE.Group>(null);
+  useEffect(() => {
+    const rec = { anchor: ref.current!, color };
+    markers.add(rec);
+    return () => {
+      markers.delete(rec);
+    };
+  }, [color]);
+  return <group ref={ref} position={[0, y, 0]} />;
+}
+
+const at = new THREE.Vector3();
+const spin = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
+const ONE = new THREE.Vector3(1, 1, 1);
+const placed = new THREE.Matrix4();
+const tint = new THREE.Color();
+
+/** Every `Marker` that's shown, in one draw. Mounted once, by the scene. */
+export function Markers() {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const [room, setRoom] = useState(32);
   useFrame(({ clock }) => {
     const m = ref.current;
     if (!m) return;
-    m.rotation.y = clock.elapsedTime * 1.6;
-    m.position.y = y + Math.sin(clock.elapsedTime * 2.2) * 0.06;
+    const t = clock.elapsedTime;
+    let n = 0;
+    for (const rec of markers) {
+      if (n >= room) break;
+      if (!shown(rec.anchor)) continue;
+      rec.anchor.getWorldPosition(at);
+      at.y += Math.sin(t * 2.2) * 0.06;
+      placed.compose(at, spin.setFromAxisAngle(UP, t * 1.6), ONE);
+      m.setMatrixAt(n, placed);
+      m.setColorAt(n, tint.set(rec.color));
+      n++;
+    }
+    m.count = n;
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    if (markers.size > room) setRoom(room * 2);
   });
   return (
-    <mesh ref={ref} position={[0, y, 0]} userData={{ aim: false }}>
+    <instancedMesh key={room} ref={ref} args={[undefined, undefined, room]} frustumCulled={false} raycast={NO_RAYCAST} userData={NO_AIM}>
       <octahedronGeometry args={[0.11, 0]} />
-      <meshBasicMaterial color={color} />
-    </mesh>
+      <meshBasicMaterial />
+    </instancedMesh>
   );
 }
 

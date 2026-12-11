@@ -10,6 +10,7 @@ const PLACES: Place[] = [
   { at: 'settings', id: 'g1' },
   { at: 'demo' },
   { at: 'library' },
+  { at: 'stress' },
   { at: 'game', id: 'g1' },
 ];
 const search = (href: string) => new URL(href).search;
@@ -20,7 +21,7 @@ describe('the address', () => {
   });
 
   it('writes each place plainly', () => {
-    expect(PLACES.map((p) => search(writePlace(BASE, p)))).toEqual(['', '?signup', '?new', '?settings=g1', '?demo', '?library', '?game=g1']);
+    expect(PLACES.map((p) => search(writePlace(BASE, p)))).toEqual(['', '?signup', '?new', '?settings=g1', '?demo', '?library', '?stress', '?game=g1']);
   });
 
   it('entering one place clears every other', () => {

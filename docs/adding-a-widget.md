@@ -103,6 +103,15 @@ export default function Clock({ p, style }: LookProps<ClockBody>) {
 - A new mesh that should cast and take shadows in Smooth needs `castShadow receiveShadow`; `Box` has them.
 - **Don't draw the attention marker.** The game draws it above any widget that needs attention, at the height `top` says.
 
+### What a look costs
+
+A cabin can hold hundreds of widgets, and the CPU's share of each frame is the number of separate meshes it draws. So:
+
+- **Use `Box` for every plain-coloured piece.** Inside `Interactable`, a widget's boxes are baked into one mesh (`Bake` in `parts.tsx`, `bake.ts`): ten boxes cost the same as one. A box glowing in its own colour is `<Box unlit color={[2, 1.4, 0.4]} />`, which is baked too. A box can be under groups the look turns or moves, and its colour and size can follow the widget's data: the bake is made again when the look renders with something changed.
+- **A box never moves by itself.** Anything animated (a blinking light, a hand that turns) is a `<mesh>` of its own, and its `useFrame` returns at once when the piece isn't shown: `if (!shown(ref.current)) return;` (`shown` is in `rooms.tsx`). A widget in a room nobody is in or looking into is hidden, and so is a widget the doorway hides.
+- **Each `Face` is a draw.** Paint what you can on one texture rather than three faces side by side. A `<mesh>` with a material of its own (glass, a cylinder) is a draw too; that's fine for one or two pieces, not for a row of them.
+- **Check it on the stress cabin** (`?stress`, 30 rooms and 300 widgets of every type, `src/widgets/stress.ts`), which picks up a new widget by itself: with the game running, `node scripts/draw-calls.mjs --budget` fails when a frame anywhere asks for more than 100 draw calls or walks more than 800 objects. The `ship` workflow runs it on every push.
+
 ## panel.tsx
 
 ```tsx
@@ -155,6 +164,7 @@ A widget that needs something the demo doesn't have adds it in `scripts/make-dem
 pnpm test        # every folder has its three files, its type is its folder's name, its example reads as itself
 pnpm build       # the typecheck
 pnpm dev         # then "Widget library" on the start screen: the new widget has a room of its own
+node scripts/draw-calls.mjs --budget   # with the built game running (pnpm build && pnpm start): the stress cabin stays within its budget
 ```
 
 Then a row in the tables of [world-format.md](world-format.md) and the cabane-level skill, which is where a level's author looks.

@@ -4,6 +4,7 @@ import type * as THREE from 'three';
 import { heardThisVisit, type AnswerphoneBody } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, grain } from '../../game/textures';
+import { shown } from '../../game/rooms';
 import { useVisitRows } from '../../ui/kit';
 
 /** The light: red and bright above white in Smooth, so it blooms. */
@@ -13,7 +14,8 @@ const LIT: [number, number, number] = [3, 0.5, 0.35];
 function Light({ on, glow }: { on: boolean; glow?: boolean }) {
   const ref = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
-    if (ref.current) ref.current.visible = on && clock.elapsedTime % 1.1 < 0.6;
+    // Only while its room is drawn: hidden, the blink is nobody's.
+    if (ref.current?.parent && shown(ref.current.parent)) ref.current.visible = on && clock.elapsedTime % 1.1 < 0.6;
   });
   return (
     <>

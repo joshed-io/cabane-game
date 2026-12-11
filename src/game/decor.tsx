@@ -44,10 +44,7 @@ function Lamp({ p, glow }: Props) {
     <>
       <Box size={[0.3, 0.04, 0.3]} at={[0, 0.02, 0]} color="#2a2520" />
       <Box size={[0.035, 1.45, 0.035]} at={[0, 0.76, 0]} color="#2a2520" />
-      <mesh position={[0, 1.6, 0]}>
-        <boxGeometry args={[0.34, 0.3, 0.34]} />
-        {glow ? <meshBasicMaterial color={[1.9, 1.45, 0.8]} toneMapped={false} /> : <meshBasicMaterial color={shadeColour} />}
-      </mesh>
+      <Box unlit size={[0.34, 0.3, 0.34]} at={[0, 1.6, 0]} color={glow ? [1.9, 1.45, 0.8] : shadeColour} />
     </>
   );
 }

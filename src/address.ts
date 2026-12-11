@@ -23,14 +23,16 @@ export type Place =
   | { at: 'settings'; id: string }
   | { at: 'demo' }
   | { at: 'library' }
+  /** The stress cabin: a big made-up level for measuring what a frame costs (src/widgets/stress.ts). */
+  | { at: 'stress' }
   /** Walking a game of one's own. Where in it comes from the saved spot. */
   | { at: 'game'; id: string };
 
 /** Every key that names a place. Writing a place deletes all of them first. */
-export const KEYS = ['game', 'settings', 'new', 'signup', 'signin', 'library', 'demo'] as const;
+export const KEYS = ['game', 'settings', 'new', 'signup', 'signin', 'library', 'demo', 'stress'] as const;
 
 /** Places a person walks into: entering one from the start screen is a history entry. */
-export const walked = (p: Place): boolean => p.at === 'demo' || p.at === 'library' || p.at === 'game';
+export const walked = (p: Place): boolean => p.at === 'demo' || p.at === 'library' || p.at === 'stress' || p.at === 'game';
 
 /**
  * The place an address names. When an older address holds several (before this
@@ -46,6 +48,7 @@ export function readPlace(search: string | URLSearchParams): Place {
   if (settings) return { at: 'settings', id: settings };
   if (q.has('new')) return { at: 'new' };
   if (q.has('library')) return { at: 'library' };
+  if (q.has('stress')) return { at: 'stress' };
   if (q.has('demo')) return { at: 'demo' };
   if (q.has('signup')) return { at: 'signup' };
   return { at: 'start' };

@@ -10,7 +10,8 @@ import type { Mesher } from './mesher';
 import { DAYLIGHT, SKY_BANDS, paintDome, paintHills, phaseAt, sunDirection, type Phase } from './sky';
 import { player } from './store';
 import { canvasTexture, hash, outsideTextures } from './textures';
-import { Marker, useTexture } from './parts';
+import { Bake, Box, Marker, useTexture } from './parts';
+import { culled } from './rooms';
 import { ATTENTION } from './widgets';
 
 // Outside: the yard, the house seen from it, the sky over it, and the light,
@@ -113,16 +114,16 @@ export function Outdoors({ layout, children }: { layout: Layout; children: React
   useFrame(() => {
     if (g.current) g.current.visible = seesOut(layout);
   });
-  return <group ref={g}>{children}</group>;
-}
-
-/** What's in the rooms: not drawn from the yard, which sees none of it. */
-export function Inside({ layout, children }: { layout: Layout; children: ReactNode }) {
-  const g = useRef<THREE.Group>(null);
-  useFrame(() => {
-    if (g.current) g.current.visible = !layout.yard || zoneAt(layout, player.x, player.z) !== layout.yard.zone;
-  });
-  return <group ref={g}>{children}</group>;
+  return (
+    <group
+      ref={(o) => {
+        g.current = o;
+        culled(o);
+      }}
+    >
+      {children}
+    </group>
+  );
 }
 
 /** Never in the way of the centre square, and never tested for it: the ground, the fence, the trees, the sky. */
@@ -185,19 +186,11 @@ export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase:
   const windows = yard.windows.map((w) => ({ ...w, lit: layout.plans[w.zone - 1]!.room.widgets.some(flagged) }));
   const lanternLit = layout.placements.some((p) => p.zone !== yard.zone && flagged(p.widget));
   return (
-    <>
+    <Bake>
       {windows.map((w) => (
         <group key={w.zone} position={[w.x, 0, w.z]} rotation={[0, w.rotY, 0]}>
-          <mesh position={[0, 1.75, 0.03]}>
-            <planeGeometry args={[1.2, 1.4]} />
-            {w.lit ? (
-              glow ? <meshBasicMaterial color={[2.0, 1.5, 0.6]} toneMapped={false} /> : <meshBasicMaterial color="#ffd36e" />
-            ) : warm ? (
-              <meshBasicMaterial color={phase === 'night' ? '#9c7442' : '#6e5a48'} />
-            ) : (
-              <meshLambertMaterial color="#3b4a58" />
-            )}
-          </mesh>
+          {/* A pane as thin as paper: every window is one bake with the others. */}
+          <Box unlit={w.lit || warm} size={[1.2, 1.4, 0.002]} at={[0, 1.75, 0.03]} color={w.lit ? (glow ? [2.0, 1.5, 0.6] : '#ffd36e') : warm ? (phase === 'night' ? '#9c7442' : '#6e5a48') : '#3b4a58'} />
           {w.lit && (
             <group position={[0, 0, 0.7]}>
               <Marker y={2.85} color={ATTENTION} />
@@ -205,11 +198,8 @@ export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase:
           )}
         </group>
       ))}
-      <mesh position={[lantern.x, lantern.y, lantern.z]}>
-        <boxGeometry args={[0.18, 0.26, 0.18]} />
-        {lanternLit && glow ? <meshBasicMaterial color={[2.0, 1.35, 0.3]} toneMapped={false} /> : <meshBasicMaterial color={lanternLit ? '#ffd24a' : '#3d3329'} />}
-      </mesh>
-    </>
+      <Box unlit size={[0.18, 0.26, 0.18]} at={[lantern.x, lantern.y, lantern.z]} color={lanternLit && glow ? [2.0, 1.35, 0.3] : lanternLit ? '#ffd24a' : '#3d3329'} />
+    </Bake>
   );
 }
 

@@ -596,40 +596,66 @@ export function inkOn(hex: string, dark = '#2b2118', light = '#f6ecd4'): string 
   return lum > 0.55 ? dark : light;
 }
 
-export function textTexture(text: string, opts: { w?: number; h?: number; bg?: string; fg?: string; size?: number; border?: string; lines?: number } = {}): THREE.CanvasTexture {
+type TextOpts = { w?: number; h?: number; bg?: string; fg?: string; size?: number; border?: string; lines?: number };
+
+/** Words on a ground, in a box `w` by `h` at the canvas's origin: what `textTexture` paints, and each cell of `textAtlas`. */
+function paintText(ctx: Ctx, text: string, opts: TextOpts): void {
   const { w = 256, h = 64, bg = '#2b2118', fg = '#f1e3c4', size = 30, border, lines: maxLines = 1 } = opts;
-  return canvasTexture(
-    w,
-    h,
-    hash(text),
-    (ctx) => {
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-      if (border) {
-        ctx.strokeStyle = border;
-        ctx.lineWidth = 4;
-        ctx.strokeRect(4, 4, w - 8, h - 8);
-      }
-      ctx.fillStyle = fg;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      let px = size;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  if (border) {
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+  }
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  let px = size;
+  ctx.font = `bold ${px}px ${FONT}`;
+  // One line shrinks to fit; several lines wrap.
+  if (maxLines === 1) {
+    while (px > 10 && ctx.measureText(text).width > w - 24) {
+      px -= 2;
       ctx.font = `bold ${px}px ${FONT}`;
-      // One line shrinks to fit; several lines wrap.
-      if (maxLines === 1) {
-        while (px > 10 && ctx.measureText(text).width > w - 24) {
-          px -= 2;
-          ctx.font = `bold ${px}px ${FONT}`;
-        }
-        ctx.fillText(text, w / 2, h / 2 + 1);
-      } else {
-        const lines = wrapText(ctx, text, w - 24, maxLines);
-        const lh = px * 1.15;
-        lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * lh));
-      }
-    },
-    false,
-  );
+    }
+    ctx.fillText(text, w / 2, h / 2 + 1);
+  } else {
+    const lines = wrapText(ctx, text, w - 24, maxLines);
+    const lh = px * 1.15;
+    lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * lh));
+  }
+}
+
+export function textTexture(text: string, opts: TextOpts = {}): THREE.CanvasTexture {
+  return canvasTexture(opts.w ?? 256, opts.h ?? 64, hash(text), (ctx) => paintText(ctx, text, opts), false);
+}
+
+/**
+ * Several `textTexture`s on one canvas, `cols` across, each in a cell `w` by
+ * `h`, so things lettered alike (the door signs) are one texture and one draw.
+ * Returns the texture and, for each entry, its cell as uv bounds.
+ */
+export function textAtlas(entries: Array<{ text: string } & TextOpts>, w: number, h: number, cols = 4): { tex: THREE.CanvasTexture; cells: Array<[number, number, number, number]> } {
+  const rows = Math.max(1, Math.ceil(entries.length / cols));
+  const tex = canvasTexture(w * cols, h * rows, hash(entries.map((e) => e.text).join('|')), (ctx) => {
+    entries.forEach((e, i) => {
+      ctx.save();
+      ctx.translate((i % cols) * w, Math.floor(i / cols) * h);
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.clip();
+      paintText(ctx, e.text, { ...e, w, h });
+      ctx.restore();
+    });
+  }, false);
+  const cells = entries.map((_, i): [number, number, number, number] => {
+    const c = i % cols;
+    const r = Math.floor(i / cols);
+    // v runs up from the bottom of the canvas.
+    return [c / cols, 1 - (r + 1) / rows, (c + 1) / cols, 1 - r / rows];
+  });
+  return { tex, cells };
 }
 
 /** A free drawing on a canvas, for a widget's face. */

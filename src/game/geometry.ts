@@ -3,11 +3,14 @@ import type { Style } from '../world/style';
 
 // The floor plan as triangles. For every floor cell: a floor, a ceiling, and a
 // wall on each side where the neighbour is solid or lower. Surfaces are grouped
-// by style and kind, so all the walls that look alike are one mesh.
+// by zone, style and kind: a room's walls are one mesh, drawn only when the room
+// can be seen (rooms.tsx), and the hall's another.
 
 export type SurfaceKind = 'wall' | 'floor' | 'ceiling';
 
 export type Surface = {
+  /** The zone whose cells these are: 0 the hall, n the room `plans[n - 1]`. */
+  zone: number;
   style: Style;
   kind: SurfaceKind;
   positions: number[];
@@ -38,10 +41,11 @@ function pushQuad(s: Surface, corners: [V, V, V, V], uv: [number, number][], n: 
 export function buildSurfaces(layout: Layout): Surface[] {
   const { cols, rows, floor, zone, door } = layout;
   const surfaces = new Map<string, Surface>();
+  let at = 0;
   const surface = (style: Style, kind: SurfaceKind): Surface => {
-    const key = `${style.key}/${kind}`;
+    const key = `${at}/${style.key}/${kind}`;
     let s = surfaces.get(key);
-    if (!s) surfaces.set(key, (s = { style, kind, positions: [], normals: [], uvs: [], indices: [] }));
+    if (!s) surfaces.set(key, (s = { zone: at, style, kind, positions: [], normals: [], uvs: [], indices: [] }));
     return s;
   };
   const styleOf = (z: number): Style => layout.styles[Math.max(0, z)]!;
@@ -57,6 +61,7 @@ export function buildSurfaces(layout: Layout): Surface[] {
     for (let cx = 0; cx < cols; cx++) {
       const i = cz * cols + cx;
       if (!floor[i] || outside?.[i]) continue;
+      at = Math.max(0, zone[i]!);
       const style = styleOf(zone[i]!);
       const h = heightAt(cx, cz);
       const x0 = cx * CELL;

@@ -2,37 +2,48 @@ import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
-import { CELL, PORCH_H, WALL_H, cellCentre, isYard, type Layout } from '../world/layout';
+import { CELL, PORCH_H, WALL_H, cellCentre, type Layout } from '../world/layout';
 import { useVisitRowsOf } from '../ui/kit';
 import { attentionOf } from '../world/schema';
 import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
-import { Daylight, FOG, Inside, Lights, Outdoors, Sky, Yard, usePhase } from './outside';
+import { Daylight, FOG, Lights, Outdoors, Sky, Yard, usePhase } from './outside';
+import { Bake, Box, Markers } from './parts';
+import { Item, Rooms, shadowsStale } from './rooms';
 import { DAYLIGHT, type Phase } from './sky';
 import { player } from './store';
 import { styleTextures } from './textures';
 import { TableView } from './table';
-import { DoorSign, WidgetView } from './widgets';
+import { DoorSigns, WidgetView } from './widgets';
 
 // Loaded only when asked for: the pixel looks never need it.
 const Effects = lazy(() => import('./Effects'));
 
 export { FOG };
 
-function Surfaces({ layout }: { layout: Layout }) {
-  const meshes = useMemo(
-    () =>
-      buildSurfaces(layout).map((s) => {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(s.positions, 3));
-        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(s.normals, 3));
-        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(s.uvs, 2));
-        geometry.setIndex(s.indices);
-        return { key: `${s.style.key}/${s.kind}`, geometry, map: styleTextures(s.style)[s.kind] };
-      }),
-    [layout],
-  );
-  useEffect(() => () => meshes.forEach((m) => m.geometry.dispose()), [meshes]);
+type SurfaceMesh = { key: string; geometry: THREE.BufferGeometry; map: THREE.Texture };
+
+/** Walls, floors and ceilings, one mesh per zone, style and kind, by zone. Built once for the layout; `Surfaces` draws one zone's. */
+function useSurfaces(layout: Layout): Map<number, SurfaceMesh[]> {
+  const all = useMemo(() => {
+    const byZone = new Map<number, SurfaceMesh[]>();
+    for (const s of buildSurfaces(layout)) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(s.positions, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(s.normals, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(s.uvs, 2));
+      geometry.setIndex(s.indices);
+      const list = byZone.get(s.zone) ?? [];
+      list.push({ key: `${s.style.key}/${s.kind}`, geometry, map: styleTextures(s.style)[s.kind] });
+      byZone.set(s.zone, list);
+    }
+    return byZone;
+  }, [layout]);
+  useEffect(() => () => all.forEach((list) => list.forEach((m) => m.geometry.dispose())), [all]);
+  return all;
+}
+
+function Surfaces({ meshes = [] }: { meshes?: SurfaceMesh[] }) {
   return (
     <>
       {meshes.map((m) => (
@@ -95,13 +106,20 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
   // and then for whatever arrived late.
   const drawnFor = useRef<string[]>([]);
   const frame = useRef(0);
+  const lastDrawn = useRef(0);
   useEffect(() => {
     drawnFor.current = [];
   }, [lamps]);
   useFrame(() => {
     const d2 = (i: number) => (lamps[i]!.x - player.x) ** 2 + (lamps[i]!.z - player.z) ** 2;
     order.sort((a, b) => d2(a) - d2(b));
-    const stale = ++frame.current % 90 === 0;
+    // Every 90 frames anyway, and sooner (at most every 15) when something came into view that cast no shadow while hidden (rooms.tsx).
+    const n0 = ++frame.current;
+    const stale = n0 - lastDrawn.current >= 90 || (shadowsStale.pending && n0 - lastDrawn.current >= 15);
+    if (stale) {
+      lastDrawn.current = n0;
+      shadowsStale.pending = false;
+    }
     for (let n = 0; n < LIT; n++) {
       const light = lights.current[n];
       if (!light) continue;
@@ -130,31 +148,21 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
 
   return (
     <>
-      {lamps.map((l) => (
-        <group key={l.key} position={[l.x, 0, l.z]}>
-          {l.kind === 'post' ? (
-            <mesh position={[0, POST_H / 2, 0]} castShadow>
-              <boxGeometry args={[0.09, POST_H, 0.09]} />
-              <meshLambertMaterial color="#26221e" />
-            </mesh>
-          ) : (
-            <mesh position={[0, (l.kind === 'porch' ? PORCH_H + 0.1 : WALL_H) - 0.2, 0]}>
-              <boxGeometry args={[0.03, 0.4, 0.03]} />
-              <meshBasicMaterial color="#1c1612" />
-            </mesh>
-          )}
-          <mesh position={[0, (l.kind === 'post' ? POST_H + 0.2 : l.kind === 'porch' ? PORCH_H + 0.1 : WALL_H) - 0.48, 0]}>
-            <boxGeometry args={l.kind === 'post' ? [0.24, 0.3, 0.24] : [0.26, 0.2, 0.26]} />
-            {depth && (!l.kind || l.kind === 'ceiling' || phase !== 'day') ? <meshBasicMaterial color={GLOW} toneMapped={false} /> : <meshBasicMaterial color={l.kind && l.kind !== 'ceiling' && phase === 'day' ? '#d8cfb8' : '#ffe2a8'} />}
-          </mesh>
-          {l.kind === 'post' && (
-            <mesh position={[0, POST_H + 0.06, 0]}>
-              <boxGeometry args={[0.34, 0.05, 0.34]} />
-              <meshLambertMaterial color="#26221e" />
-            </mesh>
-          )}
-        </group>
-      ))}
+      {/* Every lamp's post, rod and shade, in the whole cabin, is one bake: two draws. */}
+      <Bake>
+        {lamps.map((l) => {
+          const post = l.kind === 'post';
+          const top = post ? POST_H + 0.2 : l.kind === 'porch' ? PORCH_H + 0.1 : WALL_H;
+          const lit = depth && (!l.kind || l.kind === 'ceiling' || phase !== 'day');
+          return (
+            <group key={l.key} position={[l.x, 0, l.z]}>
+              {post ? <Box size={[0.09, POST_H, 0.09]} at={[0, POST_H / 2, 0]} color="#26221e" /> : <Box unlit size={[0.03, 0.4, 0.03]} at={[0, top - 0.2, 0]} color="#1c1612" />}
+              <Box unlit size={post ? [0.24, 0.3, 0.24] : [0.26, 0.2, 0.26]} at={[0, top - 0.48, 0]} color={lit ? GLOW : l.kind && l.kind !== 'ceiling' && phase === 'day' ? '#d8cfb8' : '#ffe2a8'} />
+              {post && <Box size={[0.34, 0.05, 0.34]} at={[0, POST_H + 0.06, 0]} color="#26221e" />}
+            </group>
+          );
+        })}
+      </Bake>
       {Array.from({ length: LIT }, (_, n) => (
         <pointLight
           key={n}
@@ -179,6 +187,38 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
 }
 
 /**
+ * What's in one zone: each widget, culled by itself (`Item`), and the zone's
+ * tables and decor, baked together into a mesh or two.
+ */
+function Things({ layout, zone, source, depth, phase, surfaces }: { layout: Layout; zone: number; source: Source; depth: boolean; phase: Phase; surfaces: Map<number, SurfaceMesh[]> }) {
+  const style = layout.styles[zone]!;
+  return (
+    <>
+      <Surfaces meshes={surfaces.get(zone)} />
+      {layout.placements
+        .filter((p) => p.zone === zone)
+        .map((p) => (
+          <Item key={p.widget.id} x={p.x} z={p.z} r={p.span === 2 ? 2.4 : 1.4}>
+            <WidgetView p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
+          </Item>
+        ))}
+      <Bake>
+        {layout.tables
+          .filter((t) => t.zone === zone)
+          .map((t) => (
+            <TableView key={t.key} t={t} style={style} />
+          ))}
+        {layout.props
+          .filter((p) => p.zone === zone)
+          .map((p) => (
+            <DecorView key={p.key} p={p} style={style} glow={depth} phase={phase} />
+          ))}
+      </Bake>
+    </>
+  );
+}
+
+/**
  * `depth` adds what makes a room read as a space: shadows from the nearest
  * lamps, shading where surfaces meet, and a glow around each lamp.
  */
@@ -186,6 +226,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
   const { phase, now } = usePhase(layout.yard?.sky);
   // What was done in this visit puts a lantern out at once, not when the cabin next loads.
   const rowsOf = useVisitRowsOf(source);
+  const surfaces = useSurfaces(layout);
   return (
     <>
       {layout.yard ? (
@@ -206,43 +247,18 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
         </>
       )}
       <Lamps layout={layout} depth={depth} phase={phase} />
-      <Surfaces layout={layout} />
-      {layout.plans.map((plan) => (
-        <DoorSign key={plan.room.id} name={plan.room.name} pose={plan.sign} style={plan.room.style} lit={plan.room.widgets.some((w) => attentionOf(w, rowsOf(w)) !== null)} glow={depth} />
-      ))}
-      {(['hall', 'rooms', 'yard'] as const).map((part) => {
-        // The hall's things are always drawn. A room's are not from the yard, which sees none of them; the yard's only where it can be seen.
-        const here = (zone: number) => (part === 'hall' ? zone === 0 : part === 'yard' ? isYard(layout, zone) : zone > 0 && !isYard(layout, zone));
-        const things = (
-          <>
-            {layout.placements
-              .filter((p) => here(p.zone))
-              .map((p) => (
-                <WidgetView key={p.widget.id} p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
-              ))}
-            {layout.tables
-              .filter((t) => here(t.zone))
-              .map((t) => (
-                <TableView key={t.key} t={t} style={layout.styles[t.zone]!} />
-              ))}
-            {layout.props
-              .filter((p) => here(p.zone))
-              .map((p) => (
-                <DecorView key={p.key} p={p} style={layout.styles[p.zone]!} glow={depth} phase={phase} />
-              ))}
-          </>
-        );
-        if (part === 'hall' || !layout.yard) return <group key={part}>{things}</group>;
-        return part === 'yard' ? (
-          <Outdoors key={part} layout={layout}>
-            {things}
-          </Outdoors>
-        ) : (
-          <Inside key={part} layout={layout}>
-            {things}
-          </Inside>
-        );
-      })}
+      <Markers />
+      <DoorSigns plans={layout.plans} lit={(plan) => plan.room.widgets.some((w) => attentionOf(w, rowsOf(w)) !== null)} glow={depth} />
+      {/* The hall's things are always drawn; the yard's only where it can be seen; a room's only when the player is in it or sees in through its door (rooms.tsx). */}
+      <group>
+        <Things layout={layout} zone={0} source={source} depth={depth} phase={phase} surfaces={surfaces} />
+      </group>
+      {layout.yard && (
+        <Outdoors layout={layout}>
+          <Things layout={layout} zone={layout.yard.zone} source={source} depth={depth} phase={phase} surfaces={surfaces} />
+        </Outdoors>
+      )}
+      <Rooms layout={layout}>{(zone) => <Things layout={layout} zone={zone} source={source} depth={depth} phase={phase} surfaces={surfaces} />}</Rooms>
       {depth && (
         <Suspense fallback={null}>
           <Effects />

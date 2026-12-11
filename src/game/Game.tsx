@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import type * as THREE from 'three';
 import type { Source } from '../source/types';
 import { buildLayout, type Layout } from '../world/layout';
 import { normalizeWidget, type Widget, type World } from '../world/schema';
@@ -8,6 +9,7 @@ import { Hud, MapOverlay, Modal } from './Overlay';
 import { Player, poseFacing, type StartAt } from './Player';
 import { Scene } from './Scene';
 import { aimPoint } from './aim';
+import { culling } from './rooms';
 import { game, interactables, player } from './store';
 import { setTextureDetail } from './textures';
 
@@ -134,9 +136,46 @@ function FrameGuard({ onSlow }: { onSlow: () => void }) {
   return null;
 }
 
+/** The scene, for `__wc.stats()`: what a frame has to walk. Set by `Probe`, inside the canvas. */
+const probed: { scene: THREE.Scene | null } = { scene: null };
+
+function Probe() {
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    probed.scene = scene;
+    return () => {
+      probed.scene = null;
+    };
+  }, [scene]);
+  return null;
+}
+
+/** What the scene holds: every object, the ones a frame's drawing walks (shown, with every parent shown), and the meshes among those. */
+function sceneStats(): { objects: number; walked: number; meshes: number } {
+  const out = { objects: 0, walked: 0, meshes: 0 };
+  const scene = probed.scene;
+  if (!scene) return out;
+  scene.traverse(() => out.objects++);
+  const walk = (o: THREE.Object3D) => {
+    if (!o.visible) return;
+    out.walked++;
+    if ((o as THREE.Mesh).isMesh) out.meshes++;
+    for (const c of o.children) walk(c);
+  };
+  walk(scene);
+  return out;
+}
+
 /** Handles for a test, or a curious person in the console: go somewhere, open something. */
 function installDebug(layout: Layout): () => void {
   const api = {
+    stats: sceneStats,
+    /** Turns the culling of rooms off and on again (rooms.tsx): the picture should be the same either way. */
+    cull: (on: boolean) => {
+      culling.on = on;
+    },
+    /** The scene itself, for a closer look from the console. */
+    scene: () => probed.scene,
     rooms: () => layout.plans.map((p) => p.room.id),
     widgets: () => layout.placements.map((p) => p.widget.id),
     props: () => layout.props.map((p) => p.key),
@@ -206,6 +245,7 @@ export function Game({ source, world, pixels, steady = false, start, onExit }: {
           <Scene layout={layout} source={source} depth={smooth} />
           <Player layout={layout} start={start} />
           <Pace />
+          <Probe />
           {!PIXELS[pixels] && !steady && <FrameGuard onSlow={() => setEase((e) => Math.min(e + 1, EASE.length - 1))} />}
         </Canvas>
         <Hud onExit={onExit} />

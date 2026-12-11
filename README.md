@@ -49,6 +49,7 @@ A person has an account (an email and a password; anyone can make one). An accou
 | `?settings=<id>` | The start screen with that game's settings open. |
 | `?demo` | The demo cabin. |
 | `?library` | The widget library. |
+| `?stress` | The stress cabin: 30 rooms and 300 widgets of every type, made up for measuring what a frame costs. |
 | `?game=<id>` | Walking that game; the saved spot puts the player back where they stood. |
 
 Walking into the demo, the library or a game from the start screen is a history entry, so the browser's Back returns to the start screen and Forward walks in again; moving about inside never adds one. A game link opened signed out asks to sign in and then opens the game; a game that isn't the signed-in account's is refused in words, and nothing else opens in its place. An older address holding several places (`?library=&game=<id>`) opens the game. Panels and the map have no address: a reload in a game puts the player back in it, with nothing open. All of this is `src/address.ts`, the one place a new screen registers.
@@ -130,6 +131,7 @@ pnpm typecheck
 pnpm check-level level.json                  # what the game makes of a level file
 node scripts/shots.mjs http://127.0.0.1:8787 shots 'demo&pixels=retro'
 node scripts/reload-check.mjs                # after pnpm build
+node scripts/draw-calls.mjs [--budget]       # with the built game running: what a frame costs, place by place
 ```
 
 `pnpm check-level <file.json>` reads a level or a room file from disk and says what the game would make of it: each room's kind, size and style, where every widget landed, and every note the map would show. It needs no Cabane.
@@ -137,6 +139,18 @@ node scripts/reload-check.mjs                # after pnpm build
 `scripts/shots.mjs` walks a running game in a headless browser: goes into every room, faces and opens one widget of each type, plays each activity to its end, and saves a screenshot of every step. It needs Playwright, which is not a dependency: set `PLAYWRIGHT_MODULE` to its entry file if it isn't installed here. It walks in Retro unless the query says otherwise: without a graphics card, Smooth's lighting is drawn at a few frames a second.
 
 `scripts/reload-check.mjs` checks what the demo can't. It starts a stand-in Cabane and the game's own server in front of it with a fresh database, signs up, makes a game, walks in, edits the level on disk, and waits for the running game to redraw with the player still in their room. It also checks that an image reaches a wall through `files.download` with no token sent to storage, that leaving and pressing Continue puts the player back where they stood, and that the browser holds no token and can't read its session.
+
+`scripts/draw-calls.mjs` measures what a frame asks of the computer, in the hall, the yard and every room of the stress cabin (`?stress`, `src/widgets/stress.ts`): draw calls, the objects a frame walks, and the script's time per frame. `--budget` counts without timing and fails when a frame anywhere asks for more than 100 draw calls or walks more than 800 objects; the `ship` workflow runs it beside every push, without holding a deploy back. `--library`, `--demo` or an address measure something else.
+
+### What keeps a big cabin cheap
+
+The CPU's share of drawing is the number of separate meshes, so a cabin is drawn in few of them however much it holds:
+
+- **Baked boxes.** Every plain-coloured `Box` in a widget, a room's tables and decor, the hall's door signs, the lamps and the house's windows is baked with the others of its group into one mesh with a colour per vertex (`Bake` in `src/game/parts.tsx`, `src/game/bake.ts`). The centre square still aims at each box, not the space between them.
+- **Rooms that can't be seen aren't visited** (`src/game/rooms.tsx`). Each room is a group, shown only when the player is in it or sees into it through its door; seen through a door, each thing in it is shown only when it's in line with the doorway (and the player's own doorway, from another room). A hidden group isn't drawn, shadowed, aimed through, or walked for its matrices. Walls and floors are a mesh per room and style, so they hide with their room.
+- **One draw for many alike.** The door signs' names share a lettered texture (`textAtlas`), and every attention marker is one instanced mesh (`Markers`).
+
+On the stress cabin this took the hall from 1,629 draw calls a frame to 72, and the worst view in a room from 2,301 to 55.
 
 ## Not there yet
 
