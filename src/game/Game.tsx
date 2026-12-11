@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { Source } from '../source/types';
 import { buildLayout, type Layout } from '../world/layout';
 import { normalizeWidget, type Widget, type World } from '../world/schema';
@@ -48,6 +48,50 @@ function useDpr(mode: PixelMode, ease: number): number {
   return lines ? Math.min(window.devicePixelRatio || 1, lines / Math.max(1, h)) : Math.min(window.devicePixelRatio || 1, EASE[ease]!);
 }
 
+/** Pictures a second while nothing moves: enough for a marker to turn and a light to blink. */
+const IDLE_FPS = 15;
+/** How long after the view last moved it's still drawn at the screen's full rate. */
+const LINGER_MS = 400;
+/** True while the view is drawn at the idle rate, which says nothing about how fast the machine is. */
+const pace = { idle: true };
+
+/**
+ * Draws only as often as there's something to see. The canvas draws on demand:
+ * while the player moves or looks around, every frame asks for the next, at the
+ * screen's rate. Standing still, a timer asks for IDLE_FPS pictures a second,
+ * so a graphics card isn't kept busy by a room where nothing happens. Any key
+ * or look wakes it at once, and so does anything else that moves the player,
+ * at the next idle picture.
+ */
+function Pace() {
+  const invalidate = useThree((s) => s.invalidate);
+  const last = useRef({ x: NaN, z: NaN, yaw: NaN, pitch: NaN, at: -Infinity });
+  useEffect(() => {
+    const wake = () => invalidate();
+    const look = () => document.pointerLockElement && invalidate();
+    const timer = window.setInterval(() => document.hidden || invalidate(), 1000 / IDLE_FPS);
+    window.addEventListener('keydown', wake);
+    window.addEventListener('resize', wake);
+    document.addEventListener('mousemove', look);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('keydown', wake);
+      window.removeEventListener('resize', wake);
+      document.removeEventListener('mousemove', look);
+      pace.idle = true;
+    };
+  }, [invalidate]);
+  // After the player's own frame (priority order is mount order: this mounts after Player), so a step taken this frame counts.
+  useFrame(() => {
+    const l = last.current;
+    const now = performance.now();
+    if (l.x !== player.x || l.z !== player.z || l.yaw !== player.yaw || l.pitch !== player.pitch) Object.assign(l, player, { at: now });
+    pace.idle = now - l.at > LINGER_MS;
+    if (!pace.idle) invalidate();
+  });
+  return null;
+}
+
 /**
  * Watches how fast the view is drawn. Two slow stretches in a row (under 27
  * frames a second) ask for a lower resolution: a walk that keeps up matters
@@ -64,6 +108,12 @@ function FrameGuard({ onSlow }: { onSlow: () => void }) {
   useFrame((_, delta) => {
     const w = win.current;
     if (delta <= 0 || document.hidden) return;
+    // Standing still, the view is drawn slowly on purpose: only a walk is measured.
+    if (pace.idle) {
+      w.t = 0;
+      w.n = 0;
+      return;
+    }
     // The first seconds are spent making pictures and compiling, and say nothing.
     if (w.warm < 3) {
       w.warm += delta;
@@ -152,9 +202,10 @@ export function Game({ source, world, pixels, steady = false, start, onExit }: {
     <Ctx.Provider value={ctx}>
       <div className="game" data-pixels={pixels}>
         {/* In smooth, the effects pass does the anti-aliasing, so the canvas itself needs none. */}
-        <Canvas flat dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
+        <Canvas flat frameloop="demand" dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
           <Scene layout={layout} source={source} depth={smooth} />
           <Player layout={layout} start={start} />
+          <Pace />
           {!PIXELS[pixels] && !steady && <FrameGuard onSlow={() => setEase((e) => Math.min(e + 1, EASE.length - 1))} />}
         </Canvas>
         <Hud onExit={onExit} />
