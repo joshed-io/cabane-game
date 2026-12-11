@@ -278,6 +278,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `checklist` | wall | `title`, `items: [{ id, text, detail }]` or strings, `results`, `resets` (`daily`), `detail` | A clipboard of things to tick. Each tick or untick is a line (`item` the id, `result` `ticked` or `unticked`), and the ticks are read back from `results`, so they show on any device. `daily` counts only today's ticks, for a routine. |
 | `choice` | wall | `question`, `options` (two to five), `detail`, `results` | A card: pick one answer. The pick is a line (`item` the question, `result` the answer); the card shows the latest pick and when. Unanswered, it needs attention by itself. |
 | `journal` | table | `prompt`, `title`, `show` (default 5), `detail`, `results` | An open notebook. A line typed in the panel is added (`item` the prompt, `result` the text, quoted when it needs to be); the last few are read back, and the newest is written on the page. |
+| `slate` | wall, two sizes | `title`, `prompt` (default the title), `text`, `results`, `show` (default 10), `detail` | A chalk slate on a frame with a ledge, chalk and a duster, saying the last line written on it in a hand, as large as fits, with "since 11 December" under it. A line typed in the panel is added (`item` the prompt, `result` the text) and is on the wall at once; Wipe adds a line with an empty `result` and leaves the slate blank. The panel lists the earlier lines, newest first. Before anything is written, and without `results`, it says `text`, or its title faintly. Lines are kept apart by the widget's `id`, so every room's slate can share one file. It never needs attention by itself. |
 | `timer` | table | `label`, `minutes` (1 to 240), `detail`, `results` | A desk timer: start, pause, stop. A finished or stopped session is a line (`item` `finished` or `stopped`, `result` the whole minutes). It keeps running with the panel closed; a session the page is closed on isn't kept. The panel shows today's sessions. |
 
 Anything else is a crate on the floor. Using it shows what the file said, so a level can be written ahead of the game.
@@ -330,6 +331,7 @@ A room can be read without opening anything. What's written in the level is pain
 | | What shows in the room | How much |
 | --- | --- | --- |
 | `sign` | All of `text`, as large as fits. | One face (1.7 m) reads from across a room at up to about 6 words; `"size": "large"` (3.6 m) at up to about 12. More words are set smaller, down to a floor, and then cut. |
+| `slate` | The last line written on it, as large as fits, its title above and since when below. | As a `sign` of the same size; the panel shows the line whole. |
 | `board` | Each pin's `text`. | About 20 words a post-it. |
 | `note` | Its title and the start of `text`, Markdown marks removed. | About 60 words; the panel has the rest. A note bound to a `file` shows ruled lines until it's opened. |
 | `list` | Its title and items. | Six lines, each cut to the sheet's width. |
