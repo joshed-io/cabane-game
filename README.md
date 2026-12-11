@@ -16,7 +16,7 @@ It needs Node 22.13 or later (for `node:sqlite`). Open the address, create an ac
 
 **Picture** sets how the cabin is drawn: each game keeps its own, in its settings on the start screen, and the start screen's own Picture is for the demo and a new game. **Smooth**, the default, draws at the screen's full resolution with every surface painted finely, shadows from the nearest lamps, shading where surfaces meet and a glow around the lamps. **Sharp** is full resolution with the blocky pictures and none of the lighting, and is the lighter of the two. **Retro** and **Chunky** draw few lines and scale them up for a pixel look. `&pixels=smooth|sharp|retro|chunky` in the address does the same for one visit.
 
-At full resolution the game watches its own frame rate: if the view stays under about 27 frames a second, it lowers the resolution a step at a time. `&steady` in the address turns that off.
+At full resolution the game watches its own frame rate: if the view stays under about 27 frames a second, it lowers the resolution a step at a time. `&steady` in the address turns that off. Standing still, the view is drawn 15 times a second instead of at the screen's rate (`IDLE_FPS` in `Game.tsx`), so an empty room doesn't keep the graphics card busy; moving or looking brings the full rate back at once.
 
 `pnpm dev` runs the same server with Vite's dev server in front of it, at http://127.0.0.1:5173.
 
