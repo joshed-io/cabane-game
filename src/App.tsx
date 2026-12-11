@@ -95,7 +95,8 @@ export function App() {
   const navigate = useCallback(
     async (p: Place, how: 'push' | 'replace' | 'leave' = 'replace') => {
       // Leaving a game keeps where it was left. The player is still standing there now.
-      if (playingGame.current) {
+      const left = playingGame.current;
+      if (left) {
         saveRef.current();
         playingGame.current = false;
         void refreshGames();
@@ -137,6 +138,8 @@ export function App() {
         }, how === 'push' ? 'push' : 'replace');
       }
       const back = how === 'leave' ? 'leave' : 'replace';
+      // The start screen lists the games, so signed in it reads them: after signing in, and on a reload.
+      if (userRef.current && !left) void refreshGames();
       // Making an account is for the signed out; signed in, that link is the start screen.
       if (p.at === 'signup' && userRef.current) return show({ at: 'start' }, back);
       // A new game needs an account: signed out, the form opens once signed in.

@@ -217,6 +217,15 @@ try {
   check(await inGame(), 'and signing in opens the game');
   await page.getByRole('button', { name: 'Leave' }).click();
   await onStart();
+  // The start screen reads the games itself: on a reload, and after signing in there.
+  await page.reload();
+  check(await onStart(), 'a reload on the start screen lists the games');
+  await page.context().clearCookies();
+  await page.goto(base);
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  check(await onStart(), 'signing in on the start screen lists the games');
 
   // A game whose level isn't there, made from the start screen: said before saving, saved anyway, and said again in the cabin.
   await page.getByRole('button', { name: 'New game' }).click();
