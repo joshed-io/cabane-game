@@ -40,7 +40,8 @@ function parse(text: string | null, path: string, warnings: string[]): unknown |
 async function readMany(source: Source, paths: string[]): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
   if (!paths.length) return out;
-  const results = await source.batch(paths.map((path): OpCall => ({ op: 'files.read', args: { path, maxBytes: 23 * 1024 } })));
+  // Whole, however long: half a level is not valid JSON, and the cabin would be an empty hall.
+  const results = await batchWhole(source, paths.map((path): OpCall => ({ op: 'files.read', args: { path, maxBytes: 23 * 1024 } })));
   paths.forEach((p, i) => out.set(p, unwrap<{ content: string | null }>(results[i])?.content ?? null));
   return out;
 }

@@ -214,6 +214,34 @@ describe('the level-only world', () => {
     expect(world.sources).toEqual(['/game/world.json', '/rooms/french/game.json']);
   });
 
+  it('reads a level longer than one page whole, by following `more`', async () => {
+    const text = JSON.stringify({ hall: [], rooms: [{ id: 'den', name: 'Den', widgets: [{ type: 'note', text: 'hi' }] }] }, null, 2);
+    const lines = text.split('\n');
+    const cut = 5;
+    const base = standIn({});
+    const source: Source = {
+      ...base,
+      async batch(ops: OpCall[]): Promise<OpResult[]> {
+        return ops.map(({ op, args = {} }): OpResult => {
+          if (op !== 'files.read' || args.path !== '/game/world.json') return { ok: false, error: { kind: 'not_found', code: 'not_found', message: String(args.path) } };
+          const from = Number(args.startLine ?? 1);
+          const first = from === 1;
+          return {
+            ok: true,
+            result: {
+              content: (first ? lines.slice(0, cut) : lines.slice(cut)).join('\n') + (first ? '\n' : ''),
+              sha256: 'x',
+              more: first ? { op: 'files.read', args: { path: '/game/world.json', startLine: cut + 1 } } : null,
+            },
+          };
+        });
+      },
+    };
+    const world = await loadWorld(source);
+    expect(world.level.state).toBe('found');
+    expect(world.rooms.map((r) => r.id)).toEqual(['den']);
+  });
+
   it('still loads a level with `cabaneRooms`, `cabaneRoom` and `standard`, and says each is no longer read', async () => {
     const source = standIn({
       '/game/world.json': { rooms: [{ cabaneRoom: 'french', kind: 'study' }, { cabaneRoom: 'empty', name: 'Empty', standard: false }, { cabaneRooms: '*' }] },
