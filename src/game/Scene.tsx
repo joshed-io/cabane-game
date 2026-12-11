@@ -9,7 +9,7 @@ import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
 import { Daylight, FOG, Lights, Outdoors, Sky, Yard, usePhase } from './outside';
 import { Bake, Box, Markers } from './parts';
-import { Item, Rooms, shadowsStale } from './rooms';
+import { Inside, Item, Rooms, shadowsStale } from './rooms';
 import { DAYLIGHT, type Phase } from './sky';
 import { player } from './store';
 import { styleTextures } from './textures';
@@ -202,18 +202,20 @@ function Things({ layout, zone, source, depth, phase, surfaces }: { layout: Layo
             <WidgetView p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
           </Item>
         ))}
-      <Bake>
-        {layout.tables
-          .filter((t) => t.zone === zone)
-          .map((t) => (
-            <TableView key={t.key} t={t} style={style} />
-          ))}
-        {layout.props
-          .filter((p) => p.zone === zone)
-          .map((p) => (
-            <DecorView key={p.key} p={p} style={style} glow={depth} phase={phase} />
-          ))}
-      </Bake>
+      <Inside>
+        <Bake>
+          {layout.tables
+            .filter((t) => t.zone === zone)
+            .map((t) => (
+              <TableView key={t.key} t={t} style={style} />
+            ))}
+          {layout.props
+            .filter((p) => p.zone === zone)
+            .map((p) => (
+              <DecorView key={p.key} p={p} style={style} glow={depth} phase={phase} />
+            ))}
+        </Bake>
+      </Inside>
     </>
   );
 }

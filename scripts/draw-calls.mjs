@@ -1,11 +1,14 @@
 // Measures what one frame costs, place by place: in the hall, in each room, and
-// outside when there is a yard. For each place:
+// outside when there is a yard. The hall is where most can be seen at once, so it
+// is measured all along: where a walk starts, and at eight stops from one end to
+// the other, on either side, looking twelve ways, some of them a little down.
+// A room is measured from its entry, looking eight ways. For each place:
 //
 //   calls    draw calls in the frame drawn on arriving, facing in
-//   max      the most draw calls in any of eight directions from there
+//   max      the most draw calls in any direction measured there
 //   objects  every object in the scene
-//   walked   the objects a frame's drawing walks: shown, with every parent shown
-//   meshes   the meshes among those
+//   walked   the most objects a frame's drawing walks: shown, with every parent shown
+//   meshes   the meshes among those, in the same frame
 //   ms       script time per frame while turning (median), from performance.now()
 //            around the frame's callback: what three.js and every useFrame cost
 //            the CPU. Without a graphics card, only this side means anything.
@@ -19,7 +22,8 @@
 // The default is the stress cabin (`?stress`, src/widgets/stress.ts): 30 rooms,
 // 300 widgets. `--budget` exits 1 when any place goes over BUDGET below, which is
 // the check that keeps a big cabin cheap; it counts and doesn't time, and takes
-// about a minute. `--quick` measures the hall, the yard and every fifth room.
+// about a minute and a half. `--quick` measures the hall's start, three of its
+// stops, the yard and every fifth room.
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const base = process.env.GAME_URL ?? 'http://127.0.0.1:8787';
@@ -85,24 +89,45 @@ try {
 
   const rooms = await page.evaluate(() => window.__wc.rooms());
   const hasYard = await page.evaluate(() => window.__wc.yard() !== null);
-  const places = ['hall', ...(hasYard ? ['outside'] : []), ...rooms.filter((_, i) => !flag('--quick') || i % 5 === 0)];
+  const hall = await page.evaluate(() => window.__wc.hall());
+
+  // Each place: where to stand first (by going there, or a spot), and the directions to look from it.
+  const around = (n, pitched) => Array.from({ length: n }, (_, k) => ({ turn: (k * 2 * Math.PI) / n, pitch: pitched && k % 2 ? -0.2 : 0 }));
+  const STOPS = 8;
+  const stops = Array.from({ length: STOPS }, (_, i) => ({
+    place: `hall ${i + 1}/${STOPS}`,
+    at: { x: hall.x0 + ((i + 0.5) / STOPS) * (hall.x1 - hall.x0), z: hall.z0 + (hall.z1 - hall.z0) * (i % 2 ? 0.7 : 0.3), yaw: 0 },
+    looks: around(12, true),
+  })).filter((_, i) => !flag('--quick') || i % 3 === 1);
+  const places = [
+    { place: 'hall', go: 'hall', looks: around(12, true) },
+    ...stops,
+    ...(hasYard ? [{ place: 'outside', go: 'outside', looks: around(8) }] : []),
+    ...rooms.filter((_, i) => !flag('--quick') || i % 5 === 0).map((r) => ({ place: r, go: r, looks: around(8) })),
+  ];
 
   const rows = [];
-  for (const room of places) {
-    await page.evaluate((r) => window.__wc.goto(r), room);
-    await page.waitForTimeout(timed ? 1500 : 400);
+  for (const spec of places) {
+    const { place } = spec;
+    if (spec.go) await page.evaluate((r) => window.__wc.goto(r), spec.go);
+    else await page.evaluate(([x, z, yaw]) => window.__wc.stand(x, z, yaw, 0), [spec.at.x, spec.at.z, spec.at.yaw]);
+    await page.waitForTimeout(timed ? 1500 : 300);
     await settle();
-    const calls = await page.evaluate(() => window.__frame);
     const start = await page.evaluate(() => window.__wc.state().player);
-    let max = calls;
-    for (let k = 1; k < 8; k++) {
-      await page.evaluate(([x, z, yaw]) => window.__wc.stand(x, z, yaw, 0), [start.x, start.z, start.yaw + (k * Math.PI) / 4]);
+    let calls = NaN;
+    let max = 0;
+    let worst = { objects: 0, walked: 0, meshes: 0 };
+    for (const { turn, pitch } of spec.looks) {
+      await page.evaluate(([x, z, yaw, p]) => window.__wc.stand(x, z, yaw, p), [start.x, start.z, start.yaw + turn, pitch]);
       await settle();
-      max = Math.max(max, await page.evaluate(() => window.__frame));
+      const n = await page.evaluate(() => window.__frame);
+      if (Number.isNaN(calls)) calls = n;
+      max = Math.max(max, n);
+      const stats = await page.evaluate(() => window.__wc.stats());
+      if (stats.walked > worst.walked) worst = stats;
     }
     await page.evaluate(([x, z, yaw]) => window.__wc.stand(x, z, yaw, 0), [start.x, start.z, start.yaw]);
     await settle();
-    const stats = await page.evaluate(() => window.__wc.stats());
     // Turning slowly for 60 frames: every frame is drawn, and timed.
     const ms = !timed ? NaN : await page.evaluate(
       ([x, z, yaw]) =>
@@ -121,11 +146,10 @@ try {
         }),
       [start.x, start.z, start.yaw],
     );
-    const row = { place: room, calls, max, ...stats, ms: Math.round(ms * 100) / 100 };
-    rows.push(row);
-    if (flag('--budget') && (max > BUDGET.calls || stats.walked > BUDGET.walked)) {
+    rows.push({ place, calls, max, ...worst, ms: Math.round(ms * 100) / 100 });
+    if (flag('--budget') && (max > BUDGET.calls || worst.walked > BUDGET.walked)) {
       failed = true;
-      console.error(`Over budget in ${room}: ${max} draw calls (budget ${BUDGET.calls}), ${stats.walked} objects walked (budget ${BUDGET.walked}).`);
+      console.error(`Over budget in ${place}: ${max} draw calls (budget ${BUDGET.calls}), ${worst.walked} objects walked (budget ${BUDGET.walked}).`);
     }
   }
   const widgets = await page.evaluate(() => window.__wc.widgets().length);

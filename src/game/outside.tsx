@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { CELL, cellCentre, outdoorness, zoneAt, type Layout } from '../world/layout';
+import { CELL, DOOR_H, cellCentre, outdoorness, zoneAt, type Layout } from '../world/layout';
 import type { SkyName } from '../world/outside';
 import { attentionOf, type Widget } from '../world/schema';
 import type { ResultRow } from '../widgets/kit';
@@ -203,10 +203,20 @@ export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase:
   );
 }
 
+/** How far past the front door's opening its mask reaches, in metres: it lies in the house's wall, so the lap is never seen. */
+const DOOR_LAP = 0.3;
+
 /**
  * The sky: a dome painted by phase, hills round the horizon, and the sun or the
  * moon. It follows the camera, so it's always as far away. It's drawn only
  * outside, or from the hall near enough the front door to see out of it.
+ *
+ * The fog doesn't cover it, so it's kept to where it can really be seen: from
+ * the hall, only through the front door, and from the yard, everywhere but
+ * through it. The front door's opening is marked in the stencil first, and the
+ * sky is drawn inside the mark or outside it. Anything else a far, fogged room
+ * leaves uncovered (a room the fog hides, a hairline seam in a wall seen edge-on)
+ * then shows the background, which is the fog's own colour.
  */
 export function Sky({ layout, phase, now, glow }: { layout: Layout; phase: Phase; now: Date; glow: boolean }) {
   const yard = layout.yard!;
@@ -217,29 +227,46 @@ export function Sky({ layout, phase, now, glow }: { layout: Layout; phase: Phase
   const dome = useTexture(() => canvasTexture(1024, 512, seed, (ctx, r, w, h) => paintDome(ctx, r, w, h, phase), true, 0.5), [phase, seed]);
   const hills = useTexture(() => canvasTexture(512, 48, seed + 7, (ctx, r, w, h) => paintHills(ctx, r, w, h, phase), true), [phase, seed]);
   const dir = useMemo(() => sunDirection(phase, yard.sky, now), [phase, yard.sky, now]);
+  const mask = useRef<THREE.Mesh>(null);
+  const skyMaterials = useRef<THREE.Material[]>([]);
   useFrame(() => {
     const g = group.current;
     if (!g) return;
     g.visible = seesOut(layout);
+    if (mask.current) mask.current.visible = g.visible;
     g.position.set(camera.position.x, 0, camera.position.z);
     disc.current?.lookAt(camera.position);
+    const out = zoneAt(layout, player.x, player.z) === yard.zone;
+    for (const m of skyMaterials.current) m.stencilFunc = out ? THREE.NotEqualStencilFunc : THREE.EqualStencilFunc;
   });
+  const sky = (m: THREE.Material | null) => {
+    if (m && !skyMaterials.current.includes(m)) skyMaterials.current.push(m);
+  };
+  const door = { x: yard.door.cx * CELL, z: cellCentre(yard.door.cz) };
   const night = phase === 'night';
   const sunColour: [number, number, number] | string = glow ? (night ? [1.3, 1.35, 1.5] : phase === 'dusk' ? [2.2, 1.3, 0.6] : [2.2, 2.0, 1.6]) : night ? '#e8ecf5' : phase === 'dusk' ? '#ffc08a' : '#fff6dc';
+  const STENCIL = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp } as const;
   return (
-    <group ref={group}>
-      <mesh renderOrder={-10} {...NO_AIM}>
-        <sphereGeometry args={[DOME_R, 32, 16]} />
-        <meshBasicMaterial map={dome} side={THREE.BackSide} fog={false} depthWrite={false} />
+    <>
+      {/* The front door's opening, marked in the stencil before anything else is drawn; nothing of it is seen. */}
+      <mesh ref={mask} position={[door.x, (DOOR_H + DOOR_LAP) / 2, door.z]} rotation={[0, Math.PI / 2, 0]} renderOrder={-20} frustumCulled={false} {...NO_AIM}>
+        <planeGeometry args={[CELL + 2 * DOOR_LAP, DOOR_H + DOOR_LAP]} />
+        <meshBasicMaterial side={THREE.DoubleSide} colorWrite={false} depthWrite={false} depthTest={false} fog={false} stencilWrite stencilRef={1} stencilFunc={THREE.AlwaysStencilFunc} stencilZPass={THREE.ReplaceStencilOp} />
       </mesh>
-      <mesh position={[0, 5.5, 0]} {...NO_AIM}>
-        <cylinderGeometry args={[HILLS_R, HILLS_R, 15, 64, 1, true]} />
-        <meshBasicMaterial map={hills} side={THREE.BackSide} fog={false} alphaTest={0.5} />
-      </mesh>
-      <mesh ref={disc} position={[dir[0] * 83, dir[1] * 83, dir[2] * 83]} renderOrder={-8} {...NO_AIM}>
-        <circleGeometry args={[night ? 2.2 : phase === 'dusk' ? 4.2 : 3.2, 24]} />
-        <meshBasicMaterial color={sunColour} fog={false} toneMapped={false} depthWrite={false} />
-      </mesh>
-    </group>
+      <group ref={group}>
+        <mesh renderOrder={-10} {...NO_AIM}>
+          <sphereGeometry args={[DOME_R, 32, 16]} />
+          <meshBasicMaterial ref={sky} map={dome} side={THREE.BackSide} fog={false} depthWrite={false} {...STENCIL} />
+        </mesh>
+        <mesh position={[0, 5.5, 0]} {...NO_AIM}>
+          <cylinderGeometry args={[HILLS_R, HILLS_R, 15, 64, 1, true]} />
+          <meshBasicMaterial ref={sky} map={hills} side={THREE.BackSide} fog={false} alphaTest={0.5} {...STENCIL} />
+        </mesh>
+        <mesh ref={disc} position={[dir[0] * 83, dir[1] * 83, dir[2] * 83]} renderOrder={-8} {...NO_AIM}>
+          <circleGeometry args={[night ? 2.2 : phase === 'dusk' ? 4.2 : 3.2, 24]} />
+          <meshBasicMaterial ref={sky} color={sunColour} fog={false} toneMapped={false} depthWrite={false} {...STENCIL} />
+        </mesh>
+      </group>
+    </>
   );
 }

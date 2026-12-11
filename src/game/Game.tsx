@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Raycaster, Vector2 } from 'three';
 import type * as THREE from 'three';
 import type { Source } from '../source/types';
-import { buildLayout, type Layout } from '../world/layout';
+import { CELL, buildLayout, zoneAt, type Layout } from '../world/layout';
 import { normalizeWidget, type Widget, type World } from '../world/schema';
 import { Ctx } from './context';
 import { Hud, MapOverlay, Modal } from './Overlay';
@@ -137,16 +138,19 @@ function FrameGuard({ onSlow }: { onSlow: () => void }) {
 }
 
 /** The scene, for `__wc.stats()`: what a frame has to walk. Set by `Probe`, inside the canvas. */
-const probed: { scene: THREE.Scene | null } = { scene: null };
+const probed: { scene: THREE.Scene | null; camera: THREE.Camera | null } = { scene: null, camera: null };
 
 function Probe() {
   const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
   useEffect(() => {
     probed.scene = scene;
+    probed.camera = camera;
     return () => {
       probed.scene = null;
+      probed.camera = null;
     };
-  }, [scene]);
+  }, [scene, camera]);
   return null;
 }
 
@@ -176,6 +180,24 @@ function installDebug(layout: Layout): () => void {
     },
     /** The scene itself, for a closer look from the console. */
     scene: () => probed.scene,
+    /** What a line through the view hits, nearest first, among what's shown: `u` and `v` from -1 to 1 across and up the view. */
+    at(u: number, v: number): Array<{ name: string; distance: number; zone: number; point: number[] }> {
+      const { scene, camera } = probed;
+      if (!scene || !camera) return [];
+      const ray = new Raycaster();
+      ray.setFromCamera(new Vector2(u, v), camera);
+      const hits: THREE.Intersection[] = [];
+      const visit = (o: THREE.Object3D) => {
+        if (!o.visible) return;
+        o.raycast(ray, hits);
+        o.children.forEach(visit);
+      };
+      visit(scene);
+      return hits
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 6)
+        .map((h) => ({ name: `${h.object.type}${h.object.userData.widgetId ? ` ${h.object.userData.widgetId}` : ''}${h.object.parent?.type ? ` in ${h.object.parent.type}` : ''}`, distance: Math.round(h.distance * 100) / 100, zone: zoneAt(layout, h.point.x, h.point.z), point: h.point.toArray().map((n) => Math.round(n * 100) / 100) }));
+    },
     rooms: () => layout.plans.map((p) => p.room.id),
     widgets: () => layout.placements.map((p) => p.widget.id),
     props: () => layout.props.map((p) => p.key),
@@ -199,6 +221,8 @@ function installDebug(layout: Layout): () => void {
     stand(x: number, z: number, yaw = player.yaw, pitch = 0): void {
       Object.assign(player, { x, z, yaw, pitch });
     },
+    /** The hall's floor, in metres: from `x0` to `x1` along it, from `z0` to `z1` across. */
+    hall: () => ({ x0: layout.hall.cx0 * CELL, x1: (layout.hall.cx0 + layout.hall.len) * CELL, z0: layout.hall.cz0 * CELL, z1: (layout.hall.cz0 + layout.hall.rows) * CELL }),
     /** Where the yard's front door, gate and entry are, when there is a yard. */
     yard: () => (layout.yard ? { door: layout.yard.door, gate: layout.yard.gate, entry: layout.yard.entry, cols: layout.cols, rows: layout.rows } : null),
     close: () => game.set({ open: null, mapOpen: false }),
@@ -241,7 +265,7 @@ export function Game({ source, world, pixels, steady = false, start, onExit }: {
     <Ctx.Provider value={ctx}>
       <div className="game" data-pixels={pixels}>
         {/* In smooth, the effects pass does the anti-aliasing, so the canvas itself needs none. */}
-        <Canvas flat frameloop="demand" dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
+        <Canvas flat frameloop="demand" dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, stencil: true, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
           <Scene layout={layout} source={source} depth={smooth} />
           <Player layout={layout} start={start} />
           <Pace />
