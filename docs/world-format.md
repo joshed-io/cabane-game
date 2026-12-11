@@ -97,7 +97,7 @@ When a widget can't go where it asked, it goes where there's room, and the map's
 
 ### Tables
 
-Some widgets sit on a table: `documents`, `answerphone`, `book`, `frame`, `calendar`, `tray` and `jar`. A level lists them like any other widget, and the game puts tables in the room for them: in the level's order, those that asked for the same `place` together, three to a table. A table takes a floor cell, faces the door, and the room grows for tables as it does for walls. The hall has no floor for one.
+Some widgets sit on a table: `documents`, `answerphone`, `book`, `photobook`, `frame`, `calendar`, `tray` and `jar`. A level lists them like any other widget, and the game puts tables in the room for them: in the level's order, those that asked for the same `place` together, three to a table. A table takes a floor cell, faces the door, and the room grows for tables as it does for walls. The hall has no floor for one.
 
 ### Style
 
@@ -249,6 +249,7 @@ A **bound** widget points at workspace data, read when the player uses it. A **p
 | `painting` | wall, two sizes | `image` (a workspace path or an `https://` address), `title`, `caption` | One framed picture. |
 | `gallery` | wall | `folder` (every image in it) and/or `images: [{ image, title, caption }]`, `limit` (default 24) | One painting per image. Bound: add a file to the folder and a painting appears. |
 | `frame` | table | `image` (a workspace path or an `https://` address), `caption` (Markdown) | A photo standing on the table. Opened, the picture large with its caption. |
+| `photobook` | table | `title`, `colour` (`#rrggbb`), `cover` (an image), `folder` (every image in it, by name) and/or `pages: [{ image, title, caption, date }]` or `[{ text }]` (Markdown, a written page), written pages first; `captions` (a CSV, `file,title,caption,date`, words for the folder's photos by file name), `limit` (default all) | An album lying closed on the table, its title on the cover, thicker the more pages it holds. Opened, one page at a time, the photo as large as it fits, uncropped, with its title, date and caption; arrows or buttons turn the pages, and Contents shows every page as a thumbnail. Bound: a photo added to the folder is in the book on the next reload. Only the page shown and its neighbours are fetched, and thumbnails only as they scroll into view. A missing folder or captions file, or captions for a photo that isn't there, is said on the map and in the book. |
 | `poster` | wall, two sizes | `image` (a workspace path or an `https://` address), `title`, `line`, `words` (`under` or `over`), `detail` (Markdown) | A paper poster taped to the wall: the picture, its `title` set large and `line` smaller beneath, on the paper under it or on a dark band across its foot (`over`). Unlike a painting, its words are on the wall. Default one face; `large` takes two. |
 
 ### To check at a glance

@@ -158,6 +158,8 @@ const data = {
     },
     // The widget library's book: a long text in chapters.
     '/books/building-the-shelf.md': '# Building the shelf\n\nA short book about one shelf, from the first measurement to the last coat of oil.\n\n## Measuring\n\nThe hall is 92 cm between the door frame and the corner. The shelf is **90 cm**, so it clears the frame with a finger to spare.\n\nMeasure twice: once at the floor, once at head height. Old walls lean.\n\n## Choosing the wood\n\nOak lasts and costs more. Pine is light, cheap and dents. The carpenter\'s offcuts are oak, which settles it if the budget holds.\n\n## Cutting\n\nCut the sides first, then the three shelves, then the back rail. Label every piece in pencil on the face that will not show.\n\n## Joining\n\nHousing joints for the shelves, glued and clamped overnight. The back rail is screwed, so the shelf can come apart if it ever moves.\n\n## Oil\n\nThree thin coats, a day apart. Rub down between coats with the finest paper. The last coat is the one that shows.',
+    // The widget library's photobook: words for the folder's pictures, by file name.
+    '/pictures/captions.csv': 'file,title,caption,date\nlake-at-dawn.svg,The lake at dawn,"First light, before anyone was up.",2026-04-12\norchard.svg,The orchard,The trees the year the shelf went up.,2026-05-03\nred-roofs.svg,Red roofs,From the hill above the village.,2026-07-21\n',
   },
   images,
   conversations: [
