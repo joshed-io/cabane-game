@@ -40,15 +40,26 @@ function welcome(world: World): Widget {
 /** The steps down from the screen's own resolution, taken one at a time while the view can't keep up. */
 const EASE = [2, 1.5, 1, 0.75] as const;
 
+/**
+ * The most pixels the view is drawn with, in Sharp and Smooth: about a 2560×1440
+ * screen. A bigger window or full screen draws this many and scales them up, so
+ * going full screen costs the graphics card no more than a large window.
+ */
+export const MAX_PIXELS = 2560 * 1440;
+
 function useDpr(mode: PixelMode, ease: number): number {
-  const [h, setH] = useState(() => window.innerHeight);
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
-    const on = () => setH(window.innerHeight);
+    const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+  const { w, h } = size;
+  const screen = window.devicePixelRatio || 1;
   const lines = PIXELS[mode];
-  return lines ? Math.min(window.devicePixelRatio || 1, lines / Math.max(1, h)) : Math.min(window.devicePixelRatio || 1, EASE[ease]!);
+  if (lines) return Math.min(screen, lines / Math.max(1, h));
+  const budget = Math.sqrt(MAX_PIXELS / Math.max(1, w * h));
+  return Math.min(screen, EASE[ease]!, budget);
 }
 
 /** Pictures a second while nothing moves: enough for a marker to turn and a light to blink. */
