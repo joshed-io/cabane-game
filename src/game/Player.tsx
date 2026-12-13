@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { EYE_H, carryOver, slide, zoneAt, type Layout, type Placement } from '../world/layout';
 import { REACH, pick } from './aim';
 import { game, interactables, paused, player } from './store';
+import { toggleFullscreen } from './fullscreen';
 
 // The player: a camera at eye height that walks the floor plan.
 //
@@ -127,6 +128,11 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       }
       if (e.code === 'KeyM') {
         game.set({ mapOpen: true });
+        return;
+      }
+      if (e.code === 'KeyF') {
+        // Fullscreen on and off; Esc also leaves it.
+        if (!e.repeat && !typing(e)) toggleFullscreen();
         return;
       }
       if (e.code === 'KeyQ') {

@@ -8,6 +8,7 @@ import { useGameContext } from './context';
 import { poseFacing } from './Player';
 import { aimPoint } from './aim';
 import { game, interactables, player, useGame } from './store';
+import { canFullscreen, toggleFullscreen, useFullscreen } from './fullscreen';
 
 // Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
 // widget opens, and the map.
@@ -41,6 +42,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const zone = useGame((s) => s.zone);
   const locked = useGame((s) => s.locked);
   const busy = useGame((s) => s.open !== null || s.mapOpen);
+  const full = useFullscreen();
   return (
     <div className="hud" aria-hidden={busy}>
       <div className="hud-top">
@@ -51,6 +53,11 @@ export function Hud({ onExit }: { onExit: () => void }) {
           <button onClick={() => game.set({ mapOpen: true })} title="Map (M)">
             Map <kbd>M</kbd>
           </button>
+          {canFullscreen() && (
+            <button onClick={(e) => { e.currentTarget.blur(); toggleFullscreen(); }} title={full ? 'Leave full screen (F or Esc)' : 'Full screen (F)'}>
+              {full ? 'Exit full screen' : 'Full screen'} <kbd>F</kbd>
+            </button>
+          )}
           <button onClick={onExit} title="Leave this cabin">
             Leave
           </button>
