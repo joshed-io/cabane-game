@@ -166,10 +166,10 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     const up = (e: KeyboardEvent) => keys.current.delete(e.code);
     const blur = () => keys.current.clear();
     // Chromium can report the cursor's jump from a panel button back to
-    // the locked centre as mouse movement. Preserve the aim on recapture.
+    // the locked centre as mouse movement. Compare event times, since a slow frame can delay delivery.
     let lockedAt = -Infinity;
     const move = (e: MouseEvent) => {
-      if (document.pointerLockElement !== canvas || paused() || performance.now() - lockedAt < 60) return;
+      if (document.pointerLockElement !== canvas || !game.get().locked || paused() || e.timeStamp - lockedAt < 60) return;
       player.yaw -= e.movementX * LOOK;
       player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * LOOK));
     };
@@ -179,8 +179,8 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       if (document.pointerLockElement === canvas) use();
       else hold();
     };
-    const lock = () => {
-      lockedAt = performance.now();
+    const lock = (event: Event) => {
+      lockedAt = event.timeStamp;
       game.set({ locked: document.pointerLockElement === canvas });
     };
 
