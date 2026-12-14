@@ -1,3 +1,4 @@
+import { Confirm, Copy, Field } from './ui/controls';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { call, operation, me, signOut, explain, type User } from './account/api';
 import { SignIn, PICTURES } from './account/Start';
@@ -11,26 +12,6 @@ const id = params.get('world') || params.get('settings') || params.get('tokens')
 const base = '/api/worlds';
 type Row = { id: string; name: string };
 type Key = Row & { last_use: number | null };
-
-function Copy({ label, value }: { label: string; value: string }) {
-  const [msg, set] = useState('');
-  return (
-    <div>
-      <p>{label}</p>
-      <pre>{value}</pre>
-      <button
-        onClick={() =>
-          navigator.clipboard.writeText(value).then(
-            () => set('Copied'),
-            () => set('Select and copy the text above'),
-          )
-        }
-      >
-        {msg || 'Copy ' + label}
-      </button>
-    </div>
-  );
-}
 
 function Tokens({ world }: { world: Row }) {
   const path = base + '/' + world.id + '/tokens';
@@ -62,8 +43,11 @@ function Tokens({ world }: { world: Row }) {
       {issued ? (
         <section>
           <strong>Save this now. It appears only once.</strong>
-          <Copy label="token" value={issued.token} />
-          <button onClick={() => show(undefined)}>Hide token</button>
+          <Copy label="token" value={issued.token}>
+            <button className="quiet" onClick={() => show(undefined)}>
+              Hide token
+            </button>
+          </Copy>
         </section>
       ) : (
         <NameForm
@@ -78,20 +62,20 @@ function Tokens({ world }: { world: Row }) {
         <section key={k.id}>
           <b>{k.name}</b>
           <p>{k.last_use ? 'Last used ' + new Date(k.last_use).toLocaleString() : 'Never used'}</p>
-          <button
-            onClick={async () => {
-              if (confirm('Revoke ' + k.name + ' immediately?'))
-                try {
-                  await call('DELETE', path + '/' + k.id, {});
-                  if (issued?.id === k.id) show(undefined);
-                  await refresh();
-                } catch (e) {
-                  fail(explain(e));
-                }
+          <Confirm
+            action="Revoke"
+            onConfirm={async () => {
+              try {
+                await call('DELETE', path + '/' + k.id, {});
+                if (issued?.id === k.id) show(undefined);
+                await refresh();
+              } catch (e) {
+                fail(explain(e));
+              }
             }}
           >
-            Revoke
-          </button>
+            Revoke {k.name} immediately? Its connection will lose access.
+          </Confirm>
         </section>
       ))}
       {error && <p role="alert">{error}</p>}
@@ -119,12 +103,10 @@ function NameForm({ label, run }: { label: string; run: (s: string) => Promise<v
         }
       }}
     >
-      <label>
-        Name
-        <input name="name" required />
-      </label>
-      <button disabled={busy}>{label}</button>
-      {error && <p role="alert">{error}</p>}
+      <Field label="Name" name="name" required error={error} />
+      <button className="primary" disabled={busy}>
+        {label}
+      </button>
     </form>
   );
 }
@@ -158,8 +140,8 @@ function Doorbell({ world }: { world: Row }) {
     <>
       <h3>Doorbell</h3>
       <p>
-        Send your receiver the world ID and latest event number when you edit this world. At most once every five minutes. Agent
-        edits stay silent.
+        Send your receiver the world ID and latest event number when you edit this world. At most once every five minutes. Agent edits
+        stay silent.
       </p>
       {saved && (
         <form
@@ -311,7 +293,7 @@ export function App() {
             <p>
               {user?.email}{' '}
               <button
-                className="link"
+                className="quiet"
                 onClick={() =>
                   signOut().then(
                     () => location.replace('/'),

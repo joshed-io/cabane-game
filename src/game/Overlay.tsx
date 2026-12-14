@@ -162,6 +162,7 @@ export function MapOverlay() {
     const c = canvas.current;
     if (!open || !c) return;
     const ctx = c.getContext('2d')!;
+    const font = getComputedStyle(c).fontFamily;
     let frame = 0;
     const draw = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -215,7 +216,7 @@ export function MapOverlay() {
       }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `bold ${Math.max(10, Math.min(14, S * 0.6))}px "Courier New", monospace`;
+      ctx.font = `bold ${Math.max(10, Math.min(14, S * 0.6))}px ${font}`;
       for (const plan of layout.plans) {
         const x = (plan.x0 + plan.w / 2) * S;
         const y = (plan.z0 + plan.d / 2) * S;

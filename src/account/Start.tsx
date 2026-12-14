@@ -1,3 +1,4 @@
+import { Field } from '../ui/controls';
 import { useState } from 'react';
 import { signIn, explain, type User } from './api';
 import type { PixelMode } from '../game/Game';
@@ -49,27 +50,26 @@ export function SignIn({
         void go();
       }}
     >
-      <label>
-        Email
-        <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <label>
-        Password{signup ? ', 10 characters or more' : ''}
-        <input
-          type="password"
-          autoComplete={signup ? 'new-password' : 'current-password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
+      <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Field
+        label="Password"
+        type="password"
+        autoComplete={signup ? 'new-password' : 'current-password'}
+        hint={signup ? '10 characters or more' : undefined}
+        error={short ? 'At least 10 characters.' : undefined}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
       {signup && (
-        <label>
-          The same password again
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-        </label>
+        <Field
+          label="The same password again"
+          type="password"
+          autoComplete="new-password"
+          value={again}
+          error={mismatch ? 'The two passwords differ.' : undefined}
+          onChange={(e) => setAgain(e.target.value)}
+        />
       )}
-      {short && <p className="muted">At least 10 characters.</p>}
-      {mismatch && <p className="error">The two passwords differ.</p>}
       {signup && <p className="muted">No email is sent, and there is no password reset yet: keep the password somewhere safe.</p>}
       <div className="row">
         <button className="primary" type="submit" disabled={!ready || busy}>
@@ -77,7 +77,7 @@ export function SignIn({
         </button>
         <button
           type="button"
-          className="link"
+          className="quiet"
           onClick={() => {
             setMode(signup ? 'signin' : 'signup');
             setProblem(undefined);

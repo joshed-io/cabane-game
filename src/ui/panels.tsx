@@ -12,8 +12,12 @@ function Timer({ id }: { id: string }) {
   return (
     <>
       <h2>{session ? clock(left(session)) : '5:00'}</h2>
-      <button onClick={() => (session?.since ? timer.pause(id) : timer.start(owner))}>{session?.since ? 'Pause' : 'Start'}</button>
-      <button onClick={() => timer.stop(owner)}>Reset</button>
+      <div className="row">
+        <button className="primary" onClick={() => (session?.since ? timer.pause(id) : timer.start(owner))}>
+          {session?.since ? 'Pause' : 'Start'}
+        </button>
+        <button onClick={() => timer.stop(owner)}>Reset</button>
+      </div>
     </>
   );
 }
@@ -139,7 +143,7 @@ export function Panel({ widget: w }: { widget: Widget }) {
           }}
         >
           <textarea aria-label="Text" disabled={busy} maxLength={32000} value={text} onChange={(e) => set(e.target.value)} />
-          <button disabled={busy || draft === undefined || (!text.trim() && shape !== 'words')}>
+          <button className="primary" disabled={busy || draft === undefined || (!text.trim() && shape !== 'words')}>
             {shape === 'question'
               ? 'Answer'
               : shape === 'words'

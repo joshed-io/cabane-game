@@ -1,3 +1,4 @@
+import { Confirm } from '../ui/controls';
 import { useEffect, useRef, useState } from 'react';
 import { kinds } from '../../shared/kinds.mjs';
 import { explain } from '../account/api';
@@ -53,7 +54,7 @@ export function Catalogue() {
 
 export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
   const { layout, source } = useGameContext();
-  const [mode, set] = useState<'look' | 'delete'>();
+  const [mode, set] = useState<'look'>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   async function save(kind?: string) {
@@ -72,48 +73,34 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
   }
   return (
     <div className="arrange">
-      {mode === 'delete' ? (
+      <div className="row">
+        <button disabled={busy} onClick={() => take(w.kind, w)}>
+          Move
+        </button>
+        <button disabled={busy} onClick={() => set(mode ? undefined : 'look')}>
+          Change look
+        </button>
+        <Confirm action="Delete" cancel="Keep it" disabled={busy} onConfirm={() => save()}>
+          Delete <b>{w.label}</b> and everything on it? This cannot be undone.
+        </Confirm>
+      </div>
+      {mode === 'look' && (
         <>
-          <p>
-            Delete <b>{w.label}</b> and everything on it? This cannot be undone.
-          </p>
-          <button disabled={busy} onClick={() => set(undefined)}>
-            Keep it
-          </button>
-          <button className="remove" disabled={busy} onClick={() => save()}>
-            Confirm delete
-          </button>
-        </>
-      ) : (
-        <>
-          <button disabled={busy} onClick={() => take(w.kind, w)}>
-            Move
-          </button>
-          <button disabled={busy} onClick={() => set(mode ? undefined : 'look')}>
-            Change look
-          </button>
-          <button disabled={busy} onClick={() => set('delete')}>
-            Delete…
-          </button>
-          {mode === 'look' && (
-            <>
-              <p>Keep the content and position. Only looks that fit here are available.</p>
-              <div className="pieces">
-                {names
-                  .filter((n) => kinds[n]!.shape === w.shape)
-                  .map((n) => (
-                    <button
-                      key={n}
-                      disabled={busy || n === w.kind || !fits(layout.frames[zone]!, n, w.place, w.id)}
-                      onClick={() => save(n)}
-                    >
-                      {n}
-                      {n === w.kind ? ' ✓' : ''}
-                    </button>
-                  ))}
-              </div>
-            </>
-          )}
+          <p>Keep the content and position. Only looks that fit here are available.</p>
+          <div className="pieces">
+            {names
+              .filter((n) => kinds[n]!.shape === w.shape)
+              .map((n) => (
+                <button
+                  key={n}
+                  disabled={busy || n === w.kind || !fits(layout.frames[zone]!, n, w.place, w.id)}
+                  onClick={() => save(n)}
+                >
+                  {n}
+                  {n === w.kind ? ' ✓' : ''}
+                </button>
+              ))}
+          </div>
         </>
       )}
       {error && <p role="alert">{error}</p>}
