@@ -24,3 +24,7 @@ The native showModal call makes the background inert and focuses Close. Tab and 
 In full screen the dialog requests Keyboard Lock for Escape only, releasing it on unmount. If unavailable or denied, the browser may also exit full screen or consume Escape. Use the displayed shortcut or Close in that case. The browser retains its emergency exit.
 
 After building, run `node scripts/reload-check.mjs` and, with `pnpm start` running, `node scripts/dialog-check.mjs`. Automated Escape does not exercise the physical browser exit gesture. Check that separately on a desktop.
+
+## Account pages
+
+Keep account navigation in the shared header and give each route a PageTitle. The account column scrolls inside main. Measure main and its blocks at 360, 768, 1280 and 1440 px, including a freshly issued token. Use dummy values for pictures. Use Field errors on submit and keep saved settings visible. Show a new secret once above the other content it relates to, with Copy and Hide together. Clear it on pagehide so history navigation cannot show it again. Successful clipboard feedback clears after 2.5 seconds.

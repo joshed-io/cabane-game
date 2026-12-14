@@ -27,6 +27,9 @@ try {
     if (r.url().includes('/Walk-')) walk = true;
   });
   await page.goto(origin + '/?signup');
+  await page.getByText('Create the account').click();
+  await page.getByText('Enter a valid email address.').waitFor();
+  assert.equal(await page.locator('[aria-invalid=true]').count(), 3);
   const password = randomUUID();
   await page.locator('input[type=email]').fill('test@example.invalid');
   for (const field of await page.locator('input[type=password]').all()) await field.fill(password);
@@ -35,9 +38,15 @@ try {
   await page.locator('input[name=name]').fill('garden');
   await page.getByText('Issue token').click();
   await page.getByText('Copy token', { exact: true }).waitFor();
-  const token = await page.locator('pre').last().textContent();
+  const token = await page.locator('.secret pre').textContent();
   const world = new URL(page.url()).searchParams.get('tokens');
   await page.goto(origin + '/?settings=' + world);
+  await page.getByLabel('Daylight').selectOption('day');
+  await page.getByText('Save settings').click();
+  await page.getByText('Settings saved').waitFor();
+  await page.reload();
+  await page.getByLabel('Daylight').waitFor();
+  assert.equal(await page.getByLabel('Daylight').inputValue(), 'day');
   const input = page.getByLabel('Public HTTPS address');
   await input.fill('https://receiver.example/hook');
   await page.getByText('Enable doorbell').click();
@@ -47,6 +56,7 @@ try {
   assert.equal(await input.inputValue(), 'https://receiver.example/hook');
   assert.equal(await page.locator('pre').count(), 0);
   await page.getByText('Disable doorbell').click();
+  await page.getByText('Confirm disable doorbell').click();
   await page.getByText('Enable doorbell').waitFor();
   assert.equal(await input.inputValue(), '');
   console.log('Doorbell enabled, key hidden on reload, disabled');

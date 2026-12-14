@@ -1,8 +1,8 @@
 import { Confirm, Copy, Field } from './ui/controls';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { call, operation, me, signOut, explain, type User } from './account/api';
-import { SignIn, PICTURES } from './account/Start';
-import { loadSettings, saveSettings } from './settings';
+import { SignIn, Picture } from './account/Start';
+import { loadSettings } from './settings';
 import type { Snapshot } from './world/schema';
 
 const Walk = lazy(() => import('./Walk'));
@@ -15,11 +15,17 @@ type Key = Row & { last_use: number | null };
 
 function Tokens({ world }: { world: Row }) {
   const path = base + '/' + world.id + '/tokens';
-  const [keys, set] = useState<Key[]>([]);
+  const [keys, set] = useState<Key[]>();
   const [issued, show] = useState<{ id: string; token: string }>();
   const [error, fail] = useState('');
+  useEffect(() => {
+    const hide = () => show(undefined);
+    window.addEventListener('pagehide', hide);
+    return () => window.removeEventListener('pagehide', hide);
+  }, []);
   const url = location.origin + '/mcp';
   async function refresh() {
+    fail('');
     set((await call<{ tokens: Key[] }>('GET', path)).tokens);
   }
   useEffect(() => {
@@ -27,22 +33,12 @@ function Tokens({ world }: { world: Row }) {
   }, []);
   return (
     <>
-      <a href={'?settings=' + world.id}>← {world.name}</a>
-      <h2>Access tokens</h2>
-      <p>Each token can read and change this entire world. Give each connection its own name.</p>
-      <Copy label="MCP address" value={url} />
-      <Copy
-        label="connection snippet"
-        value={JSON.stringify(
-          { mcpServers: { cabanon: { type: 'http', url, headers: { Authorization: 'Bearer <token>' } } } },
-          null,
-          2,
-        )}
-      />
-      <p>Replace &lt;token&gt; in your client's private configuration.</p>
+      <p className="muted">
+        Each token can read and change everything in <a href={'?settings=' + world.id}>{world.name}</a>. Use one per connection.
+      </p>
       {issued ? (
-        <section>
-          <strong>Save this now. It appears only once.</strong>
+        <section className="secret" role="status">
+          <strong>Copy this token now. You won’t see it again.</strong>
           <Copy label="token" value={issued.token}>
             <button className="quiet" onClick={() => show(undefined)}>
               Hide token
@@ -54,47 +50,75 @@ function Tokens({ world }: { world: Row }) {
           label="Issue token"
           run={async (name) => {
             show(await call('POST', path, { name }));
-            await refresh();
+            await refresh().catch((e) => fail(explain(e)));
           }}
         />
       )}
-      {keys.map((k) => (
-        <section key={k.id}>
-          <b>{k.name}</b>
-          <p>{k.last_use ? 'Last used ' + new Date(k.last_use).toLocaleString() : 'Never used'}</p>
-          <Confirm
-            action="Revoke"
-            onConfirm={async () => {
-              try {
-                await call('DELETE', path + '/' + k.id, {});
-                if (issued?.id === k.id) show(undefined);
-                await refresh();
-              } catch (e) {
-                fail(explain(e));
-              }
-            }}
-          >
-            Revoke {k.name} immediately? Its connection will lose access.
-          </Confirm>
-        </section>
-      ))}
-      {error && <p role="alert">{error}</p>}
+      <section className="entries">
+        <h2>Active tokens</h2>
+        {!error &&
+          (!keys ? (
+            <p role="status">Loading tokens…</p>
+          ) : (
+            !keys.length && <p className="muted">No tokens yet. Issue one above to connect an agent.</p>
+          ))}
+        {keys?.map((k) => (
+          <div className="spread" key={k.id}>
+            <div>
+              <b>{k.name}</b>
+              <p className="muted">{k.last_use ? 'Last used ' + new Date(k.last_use).toLocaleString() : 'Never used'}</p>
+            </div>
+            <Confirm
+              action="Revoke"
+              onConfirm={async () => {
+                try {
+                  await call('DELETE', path + '/' + k.id, {});
+                  if (issued?.id === k.id) show(undefined);
+                  await refresh();
+                } catch (e) {
+                  fail(explain(e));
+                }
+              }}
+            >
+              Revoke {k.name} immediately? Its connection will lose access.
+            </Confirm>
+          </div>
+        ))}
+        {error && <p role="alert">{error}</p>}
+      </section>
+      <section>
+        <h2>Connect a client</h2>
+        <Copy label="MCP address" value={url} />
+        <Copy
+          label="connection snippet"
+          value={JSON.stringify(
+            { mcpServers: { cabanon: { type: 'http', url, headers: { Authorization: 'Bearer <token>' } } } },
+            null,
+            2,
+          )}
+        />
+        <p>Replace &lt;token&gt; in your client's private configuration.</p>
+      </section>
     </>
   );
 }
-function NameForm({ label, run }: { label: string; run: (s: string) => Promise<void> }) {
+function NameForm({ label, run, primary = true }: { primary?: boolean; label: string; run: (s: string) => Promise<void> }) {
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
   return (
     <form
-      className="stack"
+      className="name-form"
+      noValidate
+      onChange={() => fail('')}
       onSubmit={async (e) => {
         e.preventDefault();
         const form = e.currentTarget;
+        const name = String(new FormData(form).get('name')).trim();
+        if (!name) return fail('Enter a name.');
         wait(true);
         fail('');
         try {
-          await run(String(new FormData(form).get('name')).trim());
+          await run(name);
           form.reset();
         } catch (e) {
           fail(explain(e));
@@ -103,9 +127,18 @@ function NameForm({ label, run }: { label: string; run: (s: string) => Promise<v
         }
       }}
     >
-      <Field label="Name" name="name" required error={error} />
-      <button className="primary" disabled={busy}>
-        {label}
+      <Field
+        label={label === 'Issue token' ? 'Token name' : 'New world name'}
+        name="name"
+        required
+        maxLength={label === 'Issue token' ? 60 : 160}
+        hint={
+          label === 'Issue token' ? 'Use letters, numbers, underscores or hyphens. The name “player” is reserved.' : undefined
+        }
+        error={error}
+      />
+      <button className={primary ? 'primary' : ''} disabled={busy}>
+        {busy ? 'Working…' : label}
       </button>
     </form>
   );
@@ -135,49 +168,68 @@ function Doorbell({ world }: { world: Row }) {
   }
   useEffect(() => {
     void change('GET');
+    const hide = () => setSaved((current) => current && { url: current.url });
+    window.addEventListener('pagehide', hide);
+    return () => window.removeEventListener('pagehide', hide);
   }, []);
   return (
     <>
-      <h3>Doorbell</h3>
-      <p>
-        Send your receiver the world ID and latest event number when you edit this world. At most once every five minutes. Agent edits
-        stay silent.
+      <h2>Doorbell</h2>
+      <p className="muted">
+        Send the world ID and latest event number to your receiver when you edit this world, at most once every five minutes.
+        Agent edits stay silent.
       </p>
+      {!saved && !error && <p role="status">Checking doorbell…</p>}
       {saved && (
         <form
           className="stack"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (!/^https:\/\//i.test(url.trim())) return fail('Enter a public address starting with https://.');
             void change('PUT');
           }}
         >
-          <label>
-            Public HTTPS address
-            <input
-              type="url"
-              required
-              autoComplete="off"
-              maxLength={2048}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              disabled={busy}
-            />
-          </label>
-          <button disabled={busy}>{saved.url ? 'Save and replace signing key' : 'Enable doorbell'}</button>
+          <Field
+            label="Public HTTPS address"
+            type="url"
+            required
+            autoComplete="off"
+            maxLength={2048}
+            value={url}
+            error={error}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              fail('');
+            }}
+            disabled={busy}
+          />
           {saved.url && (
-            <button type="button" disabled={busy} onClick={() => change('DELETE')}>
-              Disable doorbell
-            </button>
+            <small>
+              Saving replaces the signing key immediately. Update your receiver with the new key or it will reject deliveries.
+            </small>
           )}
+          <div className="row">
+            <button disabled={busy}>{saved.url ? 'Save and replace signing key' : 'Enable doorbell'}</button>
+            {saved.url && (
+              <Confirm action="Disable doorbell" disabled={busy} onConfirm={() => change('DELETE')}>
+                Stop sending edits to this receiver and discard its signing key?
+              </Confirm>
+            )}
+          </div>
         </form>
       )}
       {saved?.secret && (
-        <>
-          <p>Save this key privately in your receiver now. It appears only once.</p>
-          <Copy label="signing key" value={saved.secret} />
-        </>
+        <div className="secret" role="status">
+          <strong>Doorbell enabled. Save this signing key in your receiver now. It appears only once.</strong>
+          <Copy label="signing key" value={saved.secret}>
+            <button className="quiet" onClick={() => setSaved({ url: saved.url })}>
+              Hide key
+            </button>
+          </Copy>
+        </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {!saved && error && <p role="alert">{error}</p>}
     </>
   );
 }
@@ -185,67 +237,86 @@ function Doorbell({ world }: { world: Row }) {
 function Settings({ world }: { world: Row }) {
   const [data, set] = useState<Snapshot>();
   const [error, fail] = useState('');
+  const [nameError, invalid] = useState('');
+  const [busy, wait] = useState(false);
+  const [saved, report] = useState(false);
   useEffect(() => {
     operation<Snapshot>(world.id, 'get_world').then(set, (e) => fail(explain(e)));
-  }, []);
+  }, [world.id]);
+  if (!data) return error ? <p role="alert">{error}</p> : <p role="status">Loading settings…</p>;
   return (
     <>
-      <a href="/">← Worlds</a>
-      <h2>{world.name}</h2>
       <div className="row">
         <a href={'?tokens=' + world.id}>Manage tokens</a>
         <a href={'?world=' + world.id}>Enter world</a>
       </div>
-      {data && (
-        <form
-          className="stack"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const fields = new FormData(e.currentTarget);
-            try {
-              await call('PATCH', base + '/' + world.id + '/settings', {
-                ...Object.fromEntries(fields),
-                yard: fields.has('yard'),
-              });
-              location.assign('/');
-            } catch (e) {
-              fail(explain(e));
-            }
-          }}
-        >
-          <label>
-            Name
-            <input required name="name" defaultValue={data.name} />
-          </label>
-          <label>
-            Picture
-            <select name="pixels" defaultValue={data.settings.pixels || loadSettings().pixels}>
-              {PICTURES.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
+      <form
+        className="stack"
+        noValidate
+        onChange={() => {
+          report(false);
+          invalid('');
+          fail('');
+        }}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          if (!String(fields.get('name')).trim()) return invalid('Enter a world name.');
+          wait(true);
+          report(false);
+          fail('');
+          try {
+            await call('PATCH', base + '/' + world.id + '/settings', {
+              ...Object.fromEntries(fields),
+              yard: fields.has('yard'),
+            });
+            report(true);
+          } catch (e) {
+            fail(explain(e));
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        <fieldset className="stack" disabled={busy}>
+          <Field label="World name" required name="name" maxLength={160} defaultValue={data.name} error={nameError} />
+          <Picture initial={data.settings.pixels || loadSettings().pixels} />
           <label>
             Daylight
             <select name="time" defaultValue={data.settings.time}>
-              {['auto', 'day', 'dusk', 'night'].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
+              <option value="auto">Automatic</option>
+              <option value="day">Day</option>
+              <option value="dusk">Dusk</option>
+              <option value="night">Night</option>
             </select>
           </label>
-          <label>
+          <label className="row">
             <input type="checkbox" name="yard" defaultChecked={data.settings.yard} /> Show the yard
           </label>
-          <button>Save settings</button>
-        </form>
-      )}
-      <Doorbell world={world} />
-      {error && <p role="alert">{error}</p>}
+          <div className="row">
+            <button className="primary">{busy ? 'Saving…' : 'Save settings'}</button>
+            <span role="status">{saved && 'Settings saved'}</span>
+          </div>
+          {error && <p role="alert">{error}</p>}
+        </fieldset>
+      </form>
+      <section className="stack">
+        <Doorbell world={world} />
+      </section>
     </>
   );
 }
+
+function PageTitle({ title }: { title: string }) {
+  useEffect(() => {
+    document.title = title + ' · Cabanon';
+    return () => {
+      document.title = 'Cabanon';
+    };
+  }, [title]);
+  return null;
+}
+
 export function App() {
   const [user, set] = useState<User | null>();
   const [worlds, list] = useState<Row[]>();
@@ -266,32 +337,32 @@ export function App() {
         <Walk sample={sample} id={w?.id} />
       </Suspense>
     );
+  const signup = params.has('signup');
+  const title =
+    user === null
+      ? signup
+        ? 'Create an account'
+        : 'Sign in'
+      : !worlds
+        ? error
+          ? 'Couldn’t open Cabanon'
+          : 'Opening…'
+        : !w
+          ? 'Your worlds'
+          : params.has('tokens')
+            ? 'Access tokens'
+            : 'World settings';
   return (
     <main className="start">
-      <div className="start-card">
-        <h1>Cabanon</h1>
-        {error && <p role="alert">{error}</p>}
-        {user === null ? (
-          <>
-            <p className="tagline">A quiet place to think, write and walk around.</p>
-            <SignIn
-              mode={params.has('signup') ? 'signup' : 'signin'}
-              onMode={(m) => location.assign(m === 'signup' ? '?signup' : '/')}
-              onSignedIn={() => location.replace(id ? location.href : '/')}
-            />
-          </>
-        ) : !worlds ? (
-          !error && <p>Opening…</p>
-        ) : w ? (
-          params.has('tokens') ? (
-            <Tokens world={w} />
+      <div className={user === null ? 'account auth' : 'account'}>
+        <PageTitle title={title} />
+        <header className="spread">
+          <strong>Cabanon</strong>
+          {user === null && signup && <a href="/">← Sign in</a>}
+          {w ? (
+            <a href="/">← Worlds</a>
           ) : (
-            <Settings world={w} />
-          )
-        ) : (
-          <>
-            <p>
-              {user?.email}{' '}
+            user && (
               <button
                 className="quiet"
                 onClick={() =>
@@ -303,20 +374,49 @@ export function App() {
               >
                 Sign out
               </button>
-            </p>
+            )
+          )}
+        </header>
+        <h1>{title}</h1>
+        {error && <p role="alert">{error}</p>}
+        {user === null ? (
+          <>
+            <p className="muted">A quiet place to think, write and walk around.</p>
+            <SignIn signup={signup} onSignedIn={() => location.replace(id ? location.href : '/')} />
+          </>
+        ) : !worlds ? (
+          error ? (
+            <a href={location.href}>Try again</a>
+          ) : (
+            <p role="status">Checking your account…</p>
+          )
+        ) : w ? (
+          params.has('tokens') ? (
+            <Tokens world={w} />
+          ) : (
+            <Settings world={w} />
+          )
+        ) : (
+          <>
+            <p className="muted">{user?.email}</p>
             {id && <p role="alert">This world isn't available on this account.</p>}
-            <h2>Your worlds</h2>
-            {worlds.map((r) => (
-              <section key={r.id}>
-                <h3>{r.name}</h3>
-                <div className="row">
-                  <a href={'?world=' + r.id}>Enter world</a>
-                  <a href={'?settings=' + r.id}>Settings</a>
-                  <a href={'?tokens=' + r.id}>Tokens</a>
+            {!worlds.length && <p>Create your first world to start exploring.</p>}
+            <div className="entries">
+              {worlds.map((r) => (
+                <div className="spread" key={r.id}>
+                  <h2>{r.name}</h2>
+                  <div className="row">
+                    <a className="primary" href={'?world=' + r.id}>
+                      Enter world
+                    </a>
+                    <a href={'?settings=' + r.id}>Settings</a>
+                    <a href={'?tokens=' + r.id}>Tokens</a>
+                  </div>
                 </div>
-              </section>
-            ))}
+              ))}
+            </div>
             <NameForm
+              primary={!worlds.length}
               label="Create world"
               run={async (name) => {
                 const r = await call<Row>('POST', base, { name });
@@ -325,26 +425,14 @@ export function App() {
             />
           </>
         )}
-        {!w && (
-          <section>
+        {!w && (worlds || user === null) && (
+          <section className="stack">
             <h2>Explore without saving</h2>
             <div className="row">
               <a href="?demo">Walk the demo</a>
               <a href="?library">Kind library</a>
             </div>
-            <label>
-              Default picture
-              <select
-                defaultValue={loadSettings().pixels}
-                onChange={(e) => saveSettings({ pixels: PICTURES.find(([v]) => v === e.target.value)![0], pixelsChosen: true })}
-              >
-                {PICTURES.map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Picture />
           </section>
         )}
       </div>
