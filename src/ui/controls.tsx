@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string };
 
@@ -17,10 +17,17 @@ export function Field({ label, hint, error, ...props }: FieldProps) {
 
 export function Copy({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
   const [msg, set] = useState('');
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    set('');
+    return () => clearTimeout(timer.current);
+  }, [value]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
       set('Copied');
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => set(''), 2500);
     } catch {
       set('Select and copy the text above');
     }
