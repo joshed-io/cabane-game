@@ -31,6 +31,7 @@ const url = new URL('/mcp', origin);
 const client = new Client({ name: 'world-check', version: '1.0' });
 try {
   await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+  assert.equal(client.getServerVersion().name, 'cabanon');
   const { tools } = await client.listTools();
   console.log('Initialized', client.getServerVersion().name, tools.length, 'tools');
   const call = async (name, args = {}) => {
@@ -39,16 +40,33 @@ try {
     return result.structuredContent;
   };
   const room = await call('create_room', { name: 'Garden' });
-  const thing = { kind: 'sign', ref: 'gate', place: { room: room.id }, content: { text: 'Welcome' } };
+  const thing = {
+    kind: 'list',
+    ref: 'gate',
+    place: { room: room.id },
+    content: {
+      items: [
+        { id: 'a', text: 'Flowers' },
+        { id: 'b', text: 'Trees' },
+      ],
+    },
+  };
   const batch = { things: [thing] };
-  const made = await call('sync', batch);
-  assert.equal((await call('sync', batch)).seq, made.seq);
-  const [sign] = (await call('get_world', { mine: true })).things;
-  assert.equal(sign.place.room, room.id);
-  assert.equal((await call('get_thing', { id: sign.id })).content.text, 'Welcome');
-  await session(base + '/ops/set_note', { id: sign.id, note: 'More flowers' });
-  assert.equal((await call('list_requests')).requests[0].note, 'More flowers');
-  await call('resolve_request', { id: sign.id, reply: 'Ready' });
+  const made = await call('upsert_things', batch);
+  assert.equal((await call('upsert_things', batch)).seq, made.seq);
+  const list = (await call('get_world')).things.find((t) => t.ref === 'gate');
+  assert.equal(list.place.room, room.id);
+  const edit = { id: list.id, items: [{ id: 'a', done: true }] };
+  await session(base + '/ops/update_items', edit);
+  await session(base + '/ops/move_thing', { id: list.id, place: { room: room.id, surface: 'left' } });
+  await call('update_items', { id: list.id, items: [{ id: 'a', text: 'Roses' }] });
+  await call('move_thing', { id: list.id, place: { room: room.id, surface: 'right' } });
+  const updated = await call('get_thing', { id: list.id });
+  assert.deepEqual(updated.content.items, [
+    { id: 'a', text: 'Roses', done: true },
+    { id: 'b', text: 'Trees' },
+  ]);
+  assert.equal(updated.place.surface, 'right');
   const upload = await call('start_upload');
   assert.equal(new URL(upload.url).origin, origin);
   const image = Buffer.from(
@@ -63,10 +81,16 @@ try {
   await call('create_thing', { kind: 'frame', place: { room: room.id }, content: { pictures: [{ picture: upload.picture }] } });
   const events = await call('list_events', { after: made.seq });
   assert.deepEqual(
-    events.events.map((e) => e.type),
-    ['request.opened', 'request.resolved', 'thing.created'],
+    events.events.map((e) => [e.type, e.actor]),
+    [
+      ['thing.content', 'player'],
+      ['thing.moved', 'player'],
+      ['thing.content', 'garden'],
+      ['thing.moved', 'garden'],
+      ['thing.created', 'garden'],
+    ],
   );
-  console.log('Room, sync replay, player request, reply, picture round trip and cursor passed');
+  console.log('Room, upsert replay, shared edits, actors, picture round trip and cursor passed');
 } finally {
   await client.close();
   await session(base + '/tokens/' + id, {}, 'DELETE');
