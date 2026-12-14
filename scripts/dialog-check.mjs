@@ -26,13 +26,13 @@ try {
       await modal.waitFor();
       await page.waitForFunction(() => !document.pointerLockElement);
       await inside();
+      // A note opens on the dialog, not in its editor, so E closes it again straight away.
       assert(
-        await modal
-          .locator({ e: 'textarea', m: '.destinations button', b: 'input' }[shortcut])
-          .first()
-          .evaluate((el) => el === document.activeElement),
+        await (shortcut === 'e' ? modal : modal.locator({ m: '.destinations button', b: 'input' }[shortcut]).first()).evaluate(
+          (el) => el === document.activeElement,
+        ),
       );
-      if (via === shortcut || via === 'Escape') await modal.locator('.close').focus();
+      if ((via === shortcut && shortcut !== 'e') || via === 'Escape') await modal.locator('.close').focus();
       if (via === 'Escape') {
         await opener.evaluate((el) => el.focus());
         await inside();
@@ -118,7 +118,7 @@ try {
     top ??= box.y;
     assert.equal(box.y, top, kind);
     assert(await modal.locator('.panel-body').evaluate((el) => el.scrollWidth <= el.clientWidth), kind);
-    if (kind === 'clock' || ['pictures', 'number', 'series'].includes(kinds[kind].shape))
+    if (kind === 'clock' || ['pictures', 'number', 'series', 'words', 'pages', 'feed'].includes(kinds[kind].shape))
       assert(await modal.evaluate((el) => el === document.activeElement), kind);
     if (kind === 'list') {
       await focused('.item input');
