@@ -2,9 +2,47 @@
 
 A first-person place to think, read and write. Walk into a room, tick a list or write in a book. An agent can furnish the same world through [MCP](docs/mcp.md). Both use the same operations and database.
 
-[Open Cabanon](https://cabanon.joshed.workers.dev) · [Walk the demo](https://cabanon.joshed.workers.dev/?demo) · [Explore every kind](https://cabanon.joshed.workers.dev/?library)
+## Run on Node and SQLite
 
-Sign up for a starter world. Choose **Settings** for its name, daylight, yard and picture. **Tokens** shows the MCP address and a connection snippet. An issued key appears once and grants full access to one world. Store it privately and revoke it when no longer needed. Demo and library edits last until you leave.
+From a fresh checkout, use Node 22.13+ in the 22 series and pnpm 12.26.0 (the version pinned in package.json). If needed, install pnpm with `npm install -g pnpm@12.26.0`. In the repository root run
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
+```
+
+Open `http://127.0.0.1:8787`. Try `/?demo` or `/?library` without signing in. Create an account to keep your own hall, study, yard and welcome sign. SQLite creates and migrates `.data/game.db` on startup. Stop with Ctrl+C. Restart with `pnpm start` from the same checkout. Keep the entire data directory private and backed up while the server is stopped. Set `DATA_DIR` to an absolute path for persistent storage across releases.
+
+`HOST` and `PORT` override the listen address. Keep the default loopback binding for local use. For remote use terminate HTTPS at a reverse proxy, preserve the original Host and set `SECURE_COOKIES=1`. Signups are open. Restrict access at the proxy for a private installation. Protect outbound networking too if enabling webhooks in a private network.
+
+## Run on Cloudflare Workers and D1
+
+Use the same checkout and dependencies. Choose a unique Worker name in `wrangler.jsonc`. Keep the binding `DB`. For a new installation sign in to your own Cloudflare account and create an empty database once.
+
+```sh
+pnpm exec wrangler login
+pnpm exec wrangler d1 create cabanon
+```
+
+Check the single DB entry under `d1_databases`. Set `database_name` to the name you created and add `database_id` with the returned UUID if Wrangler didn't fill it in. Keep `migrations_dir` set to `migrations`. Keep these changes local. Back up existing installations before upgrading. Never point migrations at an unrelated database.
+
+```sh
+pnpm build
+pnpm test
+pnpm exec wrangler d1 migrations apply DB --remote
+pnpm exec wrangler deploy
+```
+
+Open the HTTPS address Wrangler prints and create an account. For subsequent releases repeat the build, tests, migration and deploy. For local D1 testing, use `--local` in place of `--remote` and run `pnpm preview:cloudflare` instead of deploying.
+
+For automatic deployment from a fork, create the database first, set the Actions variable `D1_NAME` to its exact name and set the Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for Workers deployment and D1 access. The workflow looks up that database in your account, fills its id in the runner, applies migrations and deploys on main. The fallback name is for the original installation only. Without the token, pushes just run checks.
+
+## Connect an agent
+
+Open **Tokens** for the intended world. Issue a named token per client and save it once in the client's secret store. Use the displayed Streamable HTTP address ending in `/mcp` and the connection snippet. Loopback works only for clients on the same host. Give the agent [SKILL.md](skills/cabanon/SKILL.md) and ask it to read the guide and describe your study before writing. Revoke unused tokens. For a repeatable SDK check see [MCP](docs/mcp.md).
+
+Optional **Settings → Doorbell** sends signed hints about player edits to your own HTTPS receiver. Read [verification and delivery](docs/mcp.md#doorbell) before enabling it.
 
 ## Controls
 
@@ -26,8 +64,7 @@ Smooth is the default picture. For a lighter walk use Retro. A panel frees the m
 
 ## Development
 
-Use Node 22 with node:sqlite and the pnpm version in package.json. Run `pnpm install` and `pnpm dev`, or `pnpm build && pnpm start` for the production bundle at `http://127.0.0.1:8787`. Local data lives in .data. Never commit it.
-
+Run `pnpm dev` for the development server. Never commit local data.
 - The account pages in src/App.tsx load src/Walk.tsx and three.js only on entry. The scene uses React Three Fiber, generated textures, baked boxes and doorway visibility. Read [the world format](docs/world-format.md) and [adding a kind](docs/adding-a-widget.md).
 - Node and the Worker share server/api.mjs and server/world. SQLite and D1 use the same numbered migrations. Migration 0005 drops the retired games, saved state and memory tables. Existing accounts keep their original password derivation and independent worlds.
 - Run `pnpm build` and `pnpm test`. With Playwright and Chromium available, run `node scripts/reload-check.mjs` after building. It starts an isolated server, checks sign-up and token issuance, edits a running world over MCP, reads back a tick and verifies the player's position and resume. It also checks player building actions through MCP. Set PLAYWRIGHT_MODULE to the path of Playwright's index.mjs if installed separately.

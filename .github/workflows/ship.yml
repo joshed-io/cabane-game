@@ -33,7 +33,12 @@ jobs:
       - run: pnpm test
       - name: Apply migrations
         if: github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != ''
-        run: pnpm exec wrangler d1 migrations apply cabane-game --remote
+        env:
+          # Preserve the original installation's D1 name. Forks set D1_NAME.
+          D1_NAME: ${{ vars.D1_NAME || 'cabane-game' }}
+        run: |
+          pnpm exec wrangler d1 list --json | node scripts/bind-d1.mjs
+          pnpm exec wrangler d1 migrations apply DB --remote
       - name: Deploy
         if: github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != ''
         run: pnpm exec wrangler deploy

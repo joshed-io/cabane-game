@@ -1,5 +1,4 @@
-// Cloudflare Workers: `pnpm deploy:cloudflare` builds the client and publishes
-// it with the Worker in worker/index.mjs. See README, "Deploy it".
+// See README for the D1 binding and deployment instructions.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cabanon",
@@ -17,8 +16,7 @@
   // Cloudflare would add per request, with its address and headers, is not.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Accounts, worlds and saved places. Tables in migrations/:
-  //   wrangler d1 migrations apply cabane-game --remote
   "d1_databases": [
-    { "binding": "DB", "database_name": "cabane-game", "database_id": "ea10ea40-0b78-4369-a46b-aa19058085c8", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "cabanon", "migrations_dir": "migrations" }
   ]
 }

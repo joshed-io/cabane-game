@@ -1,10 +1,10 @@
 # Cabanon world server
 
-The server identifies itself as `cabanon`. Each bearer token opens one world. On the hosted game use [the MCP endpoint](https://cabanon.joshed.workers.dev/mcp). Locally use `http://127.0.0.1:8787/mcp` after `pnpm build && pnpm start`. The signed-in browser opens the same worlds.
+The server identifies itself as `cabanon`. Each bearer token opens one world. Use the installation’s `/mcp` endpoint. Locally use `http://127.0.0.1:8787/mcp` after `pnpm build && pnpm start`. The signed-in browser opens the same worlds.
 
 ## Connect
 
-Use Streamable HTTP with `Authorization: Bearer <token>` on every request. Keep the token in a secret store. The player and every token can read and change the entire world through the same 16 operations. The last write wins. Only a signed-in owner can issue and revoke keys. A token never grants access to the owner's account, other worlds.
+Use Streamable HTTP with `Authorization: Bearer <token>` on every request. Keep the token in a secret store. The player and every token can read and change the entire world through the same 16 operations. The last write wins. Only a signed-in owner can issue and revoke keys. A token never grants access to the owner's account or other worlds.
 
 The dependency-free handler in `server/world/mcp.mjs` uses the JSON response option of [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) on Node and Workers. One POST per message, no server-initiated requests, sessions or SSE. Send Accept for both JSON and event streams. Current clients send protocol version and client capabilities in request metadata with matching version, method and tool name headers. Use `server/discover` for capabilities. Clients using [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), 2025-06-18 or 2025-03-26 can initialize and send notifications/initialized. Tool results include structuredContent and JSON text.
 
@@ -15,13 +15,13 @@ Run from the repo. This **creates a throwaway account** and prints its unique cl
 ```sh
 SDK_DIR=$(mktemp -d)
 npm install --prefix "$SDK_DIR" @modelcontextprotocol/sdk@1.32.2
-SDK_DIR="$SDK_DIR" node scripts/world-check.mjs https://cabanon.joshed.workers.dev
+SDK_DIR="$SDK_DIR" node scripts/world-check.mjs
 ```
 
-Omit the last argument to check a local server. On a hosted server the operator should delete just the test user by the exact email printed, even after a failure. The foreign keys cascade to its sessions and worlds. For this deployment, set `EMAIL` to that printed address and run
+Pass a site origin as the last argument to check another installation. On a hosted server the operator should delete just the test user by the exact email printed, even after a failure. The foreign keys cascade to its sessions and worlds. For D1 with a configured database id, set `EMAIL` to that printed address and run
 
 ```sh
-pnpm exec wrangler d1 execute cabane-game --remote --command "DELETE FROM users WHERE email='$EMAIL' RETURNING email"
+pnpm exec wrangler d1 execute DB --remote --command "DELETE FROM users WHERE email='$EMAIL' RETURNING email"
 ```
 
 ## Fill a world
@@ -64,3 +64,23 @@ POST tool arguments to `/ops/:name` for the same operations. Events identify ses
 The browser batches up to 16 owned thing reads with POST `/things` and an `ids` array under the same world path. It saves the last pose with PUT `/state`. PATCH `/settings` takes name, time (auto, day, dusk or night), yard (boolean) and pixels. A settings change emits `world.updated`. Saving a pose leaves the world cursor alone.
 
 When the server confirms a rolled-back transaction with HTTP 409 and `stale: true`, the browser retries twice with jitter. Ambiguous failures and other conflicts are surfaced without replay.
+
+## Doorbell
+
+Optional, off by default. In **Settings**, enter one public HTTPS receiver on port 443. Avoid credentials in the URL. Save the signing key privately in your receiver when it appears. Saving again replaces it immediately. Disable to clear both address and key. The server needs the key for signing, so protect the database and backups. Only the owner's session can GET, PUT (`{"url":"https://receiver.example/hook"}`) or DELETE the world's `/doorbell` setting. GET returns only the URL. The key is independent of MCP access.
+
+After a committed player event (including a settings change), expect a JSON POST like `{"world":"world-id","seq":42}`. The seq is the latest world cursor when the attempt was claimed. No player content is sent. Token writes, unchanged writes, saving a pose and managing the doorbell are silent. Each world gets at most one attempt in five minutes, even across address changes. No redirects, retries or delayed delivery. Requests time out after five seconds. A failed delivery leaves edits intact.
+
+Verify `X-Cabanon-Signature` before parsing. Use the displayed key as UTF-8 text and the exact raw body bytes. Example for Node with a single signature header and a bounded request body
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+function valid(rawBody, signature, key) {
+  if (!key || typeof signature !== 'string' || !/^sha256=[0-9a-f]{64}$/.test(signature)) return false;
+  const expected = createHmac('sha256', key).update(rawBody).digest();
+  return timingSafeEqual(expected, Buffer.from(signature.slice(7), 'hex'));
+}
+```
+
+Check the expected world id. Ignore already processed cursors to avoid replays. Use a separate world token to read `list_events` from the last processed cursor, including all pages. Filter for the player and handle reset as described above. Poll periodically to cover missed or suppressed notifications.

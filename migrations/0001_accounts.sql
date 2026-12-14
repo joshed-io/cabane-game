@@ -1,5 +1,5 @@
 -- Accounts and saved games. Applied on Cloudflare with
---   wrangler d1 migrations apply cabane-game --remote
+--   wrangler d1 migrations apply DB --remote
 -- and under Node by server/sqlite.mjs, from this same folder.
 
 -- One person. `password` is `pbkdf2-sha256$rounds$salt$hash` over the key the
