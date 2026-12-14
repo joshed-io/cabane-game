@@ -19,7 +19,7 @@ Use `--ink` and `--dim` on `--wood` or `--wood-2`, `--edge` for borders, `--gold
 
 Mount one Dialog while the corresponding store flag is set. Supply label for the accessible name, context and title for the heading, shortcut (E, M or B), children for the scrollable body and onClose to clear the flag. Optional type selects a paper or slate treatment. Keep the instance mounted through live content refreshes.
 
-The native showModal call makes the background inert and focuses Close. Tab and Shift+Tab wrap at the ends. Escape, the displayed shortcut, the close button and a backdrop click all dismiss. Letters in fields remain text. Closing the native dialog during unmount restores the opener when still present. Player observes pause transitions, clears movement and releases and restores a previously held pointer. Keep closing keys here and walking actions in `src/game/actions.ts`. Avoid a second Escape listener.
+The native showModal call makes the background inert. On mount, focus the first action in the body without scrolling past the reading, or the dialog for read-only content. The top edge and width stay fixed while the body scrolls. Leave Arrange collapsed after widget content. Furniture opens directly on its actions. Tab and Shift+Tab wrap at the ends. Escape, the displayed shortcut, the close button and a backdrop click all dismiss. Letters in fields remain text. Closing the native dialog during unmount restores the opener when still present. Player observes pause transitions, clears movement and releases and restores a previously held pointer. Keep closing keys here and walking actions in `src/game/actions.ts`. Avoid a second Escape listener.
 
 In full screen the dialog requests Keyboard Lock for Escape only, releasing it on unmount. If unavailable or denied, the browser may also exit full screen or consume Escape. Use the displayed shortcut or Close in that case. The browser retains its emergency exit.
 
@@ -28,3 +28,9 @@ After building, run `node scripts/reload-check.mjs` and, with `pnpm start` runni
 ## Account pages
 
 Keep account navigation in the shared header and give each route a PageTitle. The account column scrolls inside main. Measure main and its blocks at 360, 768, 1280 and 1440 px, including a freshly issued token. Use dummy values in screenshots. Use Field errors on submit and keep saved settings visible. Show a new secret once above the other content it relates to, with Copy and Hide together. Move focus to it when it appears and back to the form when it's hidden. Clear it on pagehide so history navigation cannot show it again. Successful clipboard feedback clears after 2.5 seconds.
+
+## In-game controls
+
+Keep shape-specific reading above the editor in `src/ui/panels.tsx`. Space toggles a native checkbox by item id without clearing an unfinished item. Enter activates options. Ctrl or Command with Enter requests the same form submit as the button. Plain Enter inserts a newline.
+
+The map buttons use the same destinations as the floor plan. The catalogue opens on its filter. Down moves into results, Left and Right step between pieces and Up and Down use the nearest column in the rendered rows. Up from the first row returns to the filter. Enter in the filter takes the first match. Tab still reaches every piece.

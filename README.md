@@ -52,17 +52,17 @@ Optional **Settings → Doorbell** sends signed hints about player edits to your
 | --- | --- |
 | `W` `A` `S` `D`, arrows | Move. Left and right arrows turn. `Shift` runs. |
 | Mouse | Look, after clicking the view or pressing `Q`. `Q` or `Esc` frees the mouse; `Q` again takes it back, where the browser allows it (otherwise click the view). |
-| `E`, `Enter`, click | Use what the centre square is on: it must be on the thing itself (or within 5 cm of it), with nothing in front, and within 3.6 m. `E` again closes it. |
+| `E`, `Enter`, click | Use what the centre square is on: it must be on the thing itself (or within 5 cm of it), with nothing in front, and within 3.6 m. `E` again closes it outside a text field. |
 | `F` | Full screen on and off (or the Full screen button at the top). `Esc` also leaves it. |
-| `M` | The map. Click a room to go to its door. What needs attention is listed above it: click one to stand in front of it. |
+| `M` | The map. Choose a room by button or on the floor plan. Choose a flagged piece below the plan to stand in front of it. |
 | `B` | Browse the catalogue by content shape and pick something to carry. |
 | `G` | Grab what you are aiming at. Press again to cancel. |
 | `+` / `−`, `R` | Resize by 10 percentage points or turn a floor piece clockwise by 90°. |
 | `E`, click while carrying | Place on the 10 cm grid. A red footprint means the spot is blocked. |
 
-Open a piece with **E** to move it, change its look or delete it with confirmation. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The foyer and yard plot have fixed boundaries, like the rooms.
+Open a piece with **E** to move it, change its look or delete it with confirmation. On widgets, expand **Arrange** below the content for these actions. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The foyer and yard plot have fixed boundaries, like the rooms.
 
-Inside a dialog, Tab cycles through its controls. Close with the button, a click outside, Escape or the same letter (E, M or B) outside a field. In full screen, use the letter or button to stay full screen if your browser reserves Escape.
+Inside a dialog, Tab cycles through its controls. Use Space to tick, Enter to choose and Ctrl or ⌘ with Enter to submit text. In the catalogue, type to filter, press Down to reach the pieces, then use the arrows and Enter to take one. Close with the button, a click outside, Escape or the same letter (E, M or B) outside a field. In full screen, use the letter or button to stay full screen if your browser reserves Escape.
 
 Smooth is the default picture. For a lighter walk use Retro. A panel frees the mouse. Closing it returns to walking. The game saves your location on leaving and periodically while moving.
 
