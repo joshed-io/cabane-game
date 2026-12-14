@@ -1,11 +1,12 @@
 import { randomId, sha256 } from '../crypto.mjs';
+import { ring, configure } from './doorbell.mjs';
 import { starter, scope } from './store.mjs';
 import { mcp } from './mcp.mjs';
 import { operate } from './operations.mjs';
 import { picture } from './pictures.mjs';
 import { check, parse, str } from './schema.mjs';
 
-export async function worldRoute(req, url, db, { cleanState, signedIn, json, readJson, readBody, now }) {
+export async function worldRoute(req, url, db, { send, waitUntil, cleanState, signedIn, json, readJson, readBody, now }) {
   const { pathname, origin } = url;
   const [, , , world, section, key, extra] = pathname.split('/');
   const image = section === 'pictures' && key && extra === undefined;
@@ -43,8 +44,15 @@ export async function worldRoute(req, url, db, { cleanState, signedIn, json, rea
     return json(201, { id: created.id, name });
   }
   check(world && extra === undefined, 'Unknown route', 404);
-  const scoped = scope(db, user.id, world);
+  const scoped = scope(db, user.id, world, (seq) => {
+    if (!send) return;
+    // A failed notification cannot invalidate a committed player edit.
+    const delivery = ring(scoped, seq, now, send).catch(() => {});
+    if (waitUntil) waitUntil(delivery);
+    else return delivery;
+  });
   check(await scoped.world(), 'World not found', 404);
+  if (section === 'doorbell' && !key) return configure(scoped, method, req, readJson, json);
   if (section === 'things' && !key && method === 'POST') {
     const { ids } = await readJson(req);
     check(Array.isArray(ids) && ids.length <= 16 && ids.every((id) => typeof id === 'string'), 'Use up to 16 thing ids');

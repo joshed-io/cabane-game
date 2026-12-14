@@ -90,7 +90,7 @@ function cleanState(body) {
   return state;
 }
 
-export function createApi({ store, secureCookies = true, log = console.error, now = Date.now } = {}) {
+export function createApi({ store, send, secureCookies = true, log = console.error, now = Date.now } = {}) {
   const COOKIE = secureCookies ? '__Host-session' : 'session';
   async function limit(name, who) {
     const { max, ms } = LIMITS[name];
@@ -152,12 +152,12 @@ export function createApi({ store, secureCookies = true, log = console.error, no
     return { email, password };
   }
 
-  async function route(request, url, address) {
+  async function route(request, url, address, waitUntil) {
     const method = request.method;
 
     if (!store) return json(503, { error: 'accounts_unavailable' });
     if (url.pathname === '/mcp' || /^\/api\/worlds(?:\/|$)/.test(url.pathname)) {
-      return worldRoute(request, url, store.db, { cleanState, signedIn, json, readJson, readBody, now: now() });
+      return worldRoute(request, url, store.db, { send, waitUntil, cleanState, signedIn, json, readJson, readBody, now: now() });
     }
     if (!sameSiteWrite(request, url)) return json(403, { error: 'cross_site_refused' });
 
@@ -197,10 +197,10 @@ export function createApi({ store, secureCookies = true, log = console.error, no
     return json(404, { error: 'not_found' });
   }
 
-  return async function handleApi(request, { address = 'unknown' } = {}) {
+  return async function handleApi(request, { address = 'unknown', waitUntil } = {}) {
     const url = new URL(request.url);
     try {
-      return await route(request, url, address);
+      return await route(request, url, address, waitUntil);
     } catch (e) {
       const status = Number.isInteger(e?.status) ? e.status : 500;
       if (status >= 500) log(`${request.method} ${url.pathname} -> ${status}: ${e?.message ?? e}`);

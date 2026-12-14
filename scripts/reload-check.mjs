@@ -37,6 +37,19 @@ try {
   await page.getByText('Copy token', { exact: true }).waitFor();
   const token = await page.locator('pre').last().textContent();
   const world = new URL(page.url()).searchParams.get('tokens');
+  await page.goto(origin + '/?settings=' + world);
+  const input = page.getByLabel('Public HTTPS address');
+  await input.fill('https://receiver.example/hook');
+  await page.getByText('Enable doorbell').click();
+  await page.getByText('Copy signing key').waitFor();
+  await page.reload();
+  await page.getByText('Disable doorbell').waitFor();
+  assert.equal(await input.inputValue(), 'https://receiver.example/hook');
+  assert.equal(await page.locator('pre').count(), 0);
+  await page.getByText('Disable doorbell').click();
+  await page.getByText('Enable doorbell').waitFor();
+  assert.equal(await input.inputValue(), '');
+  console.log('Doorbell enabled, key hidden on reload, disabled');
   assert(!walk);
   console.log('Signup, starter world, token issue without loading the walk');
   async function mcp(name, args = {}) {

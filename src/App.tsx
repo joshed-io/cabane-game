@@ -52,7 +52,11 @@ function Tokens({ world }: { world: Row }) {
       <Copy label="MCP address" value={url} />
       <Copy
         label="connection snippet"
-        value={JSON.stringify({ mcpServers: { cabanon: { type: 'http', url, headers: { Authorization: 'Bearer <token>' } } } }, null, 2)}
+        value={JSON.stringify(
+          { mcpServers: { cabanon: { type: 'http', url, headers: { Authorization: 'Bearer <token>' } } } },
+          null,
+          2,
+        )}
       />
       <p>Replace &lt;token&gt; in your client's private configuration.</p>
       {issued ? (
@@ -124,6 +128,78 @@ function NameForm({ label, run }: { label: string; run: (s: string) => Promise<v
     </form>
   );
 }
+function Doorbell({ world }: { world: Row }) {
+  const path = base + '/' + world.id + '/doorbell';
+  const [saved, setSaved] = useState<{ url: string; secret?: string }>();
+  const [url, setUrl] = useState('');
+  const [error, fail] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function change(method: 'GET' | 'PUT' | 'DELETE') {
+    setBusy(true);
+    fail('');
+    try {
+      const result = await call<{ url: string; secret?: string }>(
+        method,
+        path,
+        method === 'GET' ? undefined : method === 'PUT' ? { url } : {},
+      );
+      setSaved(result);
+      setUrl(result.url);
+    } catch (e) {
+      fail(explain(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void change('GET');
+  }, []);
+  return (
+    <>
+      <h3>Doorbell</h3>
+      <p>
+        Send your receiver the world ID and latest event number when you edit this world. At most once every five minutes. Agent
+        edits stay silent.
+      </p>
+      {saved && (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void change('PUT');
+          }}
+        >
+          <label>
+            Public HTTPS address
+            <input
+              type="url"
+              required
+              autoComplete="off"
+              maxLength={2048}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <button disabled={busy}>{saved.url ? 'Save and replace signing key' : 'Enable doorbell'}</button>
+          {saved.url && (
+            <button type="button" disabled={busy} onClick={() => change('DELETE')}>
+              Disable doorbell
+            </button>
+          )}
+        </form>
+      )}
+      {saved?.secret && (
+        <>
+          <p>Save this key privately in your receiver now. It appears only once.</p>
+          <Copy label="signing key" value={saved.secret} />
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 function Settings({ world }: { world: Row }) {
   const [data, set] = useState<Snapshot>();
   const [error, fail] = useState('');
@@ -145,7 +221,10 @@ function Settings({ world }: { world: Row }) {
             e.preventDefault();
             const fields = new FormData(e.currentTarget);
             try {
-              await call('PATCH', base + '/' + world.id + '/settings', { ...Object.fromEntries(fields), yard: fields.has('yard') });
+              await call('PATCH', base + '/' + world.id + '/settings', {
+                ...Object.fromEntries(fields),
+                yard: fields.has('yard'),
+              });
               location.assign('/');
             } catch (e) {
               fail(explain(e));
@@ -180,6 +259,7 @@ function Settings({ world }: { world: Row }) {
           <button>Save settings</button>
         </form>
       )}
+      <Doorbell world={world} />
       {error && <p role="alert">{error}</p>}
     </>
   );

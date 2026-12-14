@@ -211,8 +211,9 @@ it('scopes single-use uploads, image reads and content references to a world', a
   const { url, picture } = await call('start_upload');
   const other = await session('/api/worlds', { name: 'Other' });
   const b = await session('/api/worlds/' + other.id + '/tokens', { name: 'other' });
-  const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='), (c) =>
-    c.charCodeAt(0),
+  const bytes = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+    (c) => c.charCodeAt(0),
   );
   const put = (t, body) => request(url, body, { ...auth(t), 'content-type': 'image/png' }, 'PUT');
   expect((await put(b.token, bytes)).status).toBe(404);
@@ -279,4 +280,89 @@ it('identifies only confirmed rollbacks as stale after server retries run out', 
   } finally {
     db.batch = batch;
   }
+});
+
+it('rings once per world per five minutes after player commits only, even after rotation or failure', async () => {
+  const { createHmac } = await import('node:crypto');
+  const sent = [];
+  let time = Date.now();
+  const options = {
+    store: createStore(db),
+    now: () => time,
+    send(url, init) {
+      sent.push({ url, ...init });
+      throw Error('offline');
+    },
+  };
+  api = createApi(options);
+  const path = base + '/doorbell';
+  const url = 'https://receiver.example/hook';
+  const enable = () => session(path, { url }, 'PUT');
+  for (const bad of [
+    'http://example.org',
+    'https://127.1',
+    'https://[::1]',
+    'https://user@example.com',
+    'https://test.localhost',
+  ])
+    expect((await request(path, { url: bad }, { cookie }, 'PUT')).status).toBe(400);
+  const other = await request('/api/signup', { email: 'two@example.invalid', password: randomId(32) });
+  expect((await request(path, { url }, { cookie: other.headers.get('set-cookie') }, 'PUT')).status).toBe(404);
+  expect((await request(path, { url }, auth(token), 'PUT')).status).toBe(401);
+  const { secret } = await enable();
+  expect(await session(path, undefined, 'GET')).toEqual({ url });
+  const w = await call('get_world');
+  expect(JSON.stringify(w)).not.toContain(secret);
+  expect(JSON.stringify(w)).not.toContain(url);
+  const { id } = await call('create_thing', { kind: 'note', content: { text: 'private' } });
+  await play('set_content', { id, content: { text: 'private' } });
+  expect(sent).toHaveLength(0);
+  const { seq } = await play('set_content', { id, content: { text: 'new' } });
+  function verify(index, key, seq) {
+    const body = JSON.stringify({ world: w.id, seq });
+    expect(sent[index]).toMatchObject({
+      url,
+      method: 'POST',
+      body,
+      headers: { 'X-Cabanon-Signature': 'sha256=' + createHmac('sha256', key).update(body).digest('hex') },
+    });
+  }
+  verify(0, secret, seq);
+  api = createApi(options);
+  const rotated = await enable();
+  expect(rotated.secret).not.toBe(secret);
+  time += 299999;
+  await play('update_thing', { id, title: 'Before' });
+  expect(sent).toHaveLength(1);
+  time++;
+  await call('update_thing', { id, title: 'Silent' });
+  expect(sent).toHaveLength(1);
+  await session(base + '/settings', { name: 'After', time: 'day', yard: true, pixels: 'smooth' }, 'PATCH');
+  verify(1, rotated.secret, seq + 3);
+  await session(path, {}, 'DELETE');
+  time += 300000;
+  await play('delete_thing', { id });
+  expect(sent).toHaveLength(2);
+});
+
+it('allows just one simultaneous claim and ignores edits before setup', async () => {
+  const { ring } = await import('./world/doorbell.mjs');
+  const { id, seq } = await call('get_world');
+  const { owner } = await db.first('SELECT owner FROM worlds WHERE id=?', [id]);
+  const scoped = scope(db, owner, id);
+  await session(base + '/doorbell', { url: 'https://receiver.example/' }, 'PUT');
+  let count = 0;
+  const claim = (s) => ring(scoped, s, Date.now(), () => count++);
+  await claim(seq);
+  expect(count).toBe(0);
+  await play('create_thing', { kind: 'note' });
+  await Promise.all([claim(seq + 1), claim(seq + 1)]);
+  expect(count).toBe(1);
+});
+
+it('checks resolved Node destinations before connecting', async () => {
+  const { publicAddress } = await import('./send.mjs');
+  for (const ip of ['10.0.0.1', '127.0.0.1', '169.254.169.254', '::1', '::ffff:127.0.0.1', 'fc00::1', 'fe80::1'])
+    expect(publicAddress(ip)).toBe(false);
+  expect(publicAddress('1.1.1.1')).toBe(true);
 });

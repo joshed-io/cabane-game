@@ -49,7 +49,7 @@ export function starter(owner, name, now) {
 
 // Both doors authenticate an owner and world before constructing this
 // scope. Keep the ownership predicate on reads and the batch guard.
-export function scope(db, owner, id) {
+export function scope(db, owner, id, onCommit) {
   const where = 'world IN (SELECT id FROM worlds WHERE owner=? AND id=?)';
   const first = (sql, ...args) => db.first(sql.replace('@scope', where), [owner, id, ...args]);
   const run = (sql, ...args) => db.run(sql.replace('@scope', where), [owner, id, ...args]);
@@ -82,6 +82,7 @@ export function scope(db, owner, id) {
           throw Object.assign(new Error('World changed concurrently. Read again and retry'), { status: 409, stale: true });
         throw e;
       }
+      if (changes.some(({ event }) => event.actor === 'player')) await onCommit?.(seq);
     },
   };
 }

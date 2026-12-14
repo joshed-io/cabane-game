@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { send as sendDoorbell } from './send.mjs';
 import { createApi } from './api.mjs';
 import { openSqlite } from './sqlite.mjs';
 import { createStore } from './store.mjs';
@@ -24,7 +25,7 @@ const DATA = resolve(process.env.DATA_DIR ?? join(ROOT, '.data'));
 mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const store = createStore(await openSqlite(join(DATA, 'game.db')));
 const api = createApi({
-  store,
+  store, send: sendDoorbell,
   secureCookies: process.env.SECURE_COOKIES ? process.env.SECURE_COOKIES === '1' : !LOOPBACK,
 });
 
@@ -64,7 +65,7 @@ async function serveApi(req, res, url) {
     body: hasBody ? Readable.toWeb(req) : undefined,
     duplex: hasBody ? 'half' : undefined,
   });
-  const response = await api(request, { address: req.socket.remoteAddress ?? 'unknown' });
+  const response = await api(request, { waitUntil: () => {}, address: req.socket.remoteAddress ?? 'unknown' });
   res.writeHead(response.status, Object.fromEntries(response.headers));
   if (!response.body) return res.end();
   Readable.fromWeb(response.body)

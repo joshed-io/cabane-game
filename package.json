@@ -17,6 +17,7 @@
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
     "dompurify": "^3.2.0",
+    "ipaddr.js": "^2.5.0",
     "marked": "^15.0.0",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
