@@ -1,10 +1,10 @@
 # Cabanon world server
 
-The server identifies itself as `cabanon`. Each bearer token opens one world. On the hosted game use [the MCP endpoint](https://cabane-game.joshed.workers.dev/mcp). Locally use `http://127.0.0.1:8787/mcp` after `pnpm build && pnpm start`. No client screen uses these worlds yet.
+The server identifies itself as `cabanon`. Each bearer token opens one world. On the hosted game use [the MCP endpoint](https://cabanon.joshed.workers.dev/mcp). Locally use `http://127.0.0.1:8787/mcp` after `pnpm build && pnpm start`. The signed-in browser opens the same worlds.
 
 ## Connect
 
-Use Streamable HTTP with `Authorization: Bearer <token>` on every request. Keep the token in a secret store. The player and every token can read and change the entire world through the same 16 operations. The last write wins. Only a signed-in owner can issue and revoke keys. A token never grants access to the owner's account, other worlds, or workspace credentials.
+Use Streamable HTTP with `Authorization: Bearer <token>` on every request. Keep the token in a secret store. The player and every token can read and change the entire world through the same 16 operations. The last write wins. Only a signed-in owner can issue and revoke keys. A token never grants access to the owner's account, other worlds.
 
 The dependency-free handler in `server/world/mcp.mjs` uses the JSON response option of [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) on Node and Workers. One POST per message, no server-initiated requests, sessions or SSE. Send Accept for both JSON and event streams. Current clients send protocol version and client capabilities in request metadata with matching version, method and tool name headers. Use `server/discover` for capabilities. Clients using [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), 2025-06-18 or 2025-03-26 can initialize and send notifications/initialized. Tool results include structuredContent and JSON text.
 
@@ -15,7 +15,7 @@ Run from the repo. This **creates a throwaway account** and prints its unique cl
 ```sh
 SDK_DIR=$(mktemp -d)
 npm install --prefix "$SDK_DIR" @modelcontextprotocol/sdk@1.32.2
-SDK_DIR="$SDK_DIR" node scripts/world-check.mjs https://cabane-game.joshed.workers.dev
+SDK_DIR="$SDK_DIR" node scripts/world-check.mjs https://cabanon.joshed.workers.dev
 ```
 
 Omit the last argument to check a local server. On a hosted server the operator should delete just the test user by the exact email printed, even after a failure. The foreign keys cascade to its sessions and worlds. For this deployment, set `EMAIL` to that printed address and run
@@ -60,3 +60,5 @@ Existing ids keep their position and omitted fields. New ids append in input ord
 Use the existing session cookie, same origin and JSON writes. GET or POST `/api/worlds` to list worlds or create one with a name. Under `/api/worlds/:id`, GET or POST `/tokens` to list names and last use or issue one with a distinct name (letters, digits, hyphens, underscores, except player). Only issuance returns the raw token. DELETE `/tokens/:id` with JSON {} to revoke.
 
 POST tool arguments to `/ops/:name` for the same operations. Events identify session writes as `player` and bearer writes by token name. Both can change the room description through `update_room` with `note`.
+
+The browser batches up to 16 owned thing reads with POST `/things` and an `ids` array under the same world path. It saves the last pose with PUT `/state`. PATCH `/settings` takes name, time (auto, day, dusk or night), yard (boolean) and pixels. A settings change emits `world.updated`. Saving a pose leaves the world cursor alone.

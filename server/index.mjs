@@ -1,51 +1,30 @@
-// The game's server under Node: static files, and the handler that
-// server/api.mjs describes, with accounts and games kept in SQLite.
 // worker/index.mjs is the same handler on Cloudflare Workers.
 //
 // Settings (environment):
-//   CABANE_URL      the Cabane to talk to. Default https://app.cabane.ai
 //   HOST, PORT      where to listen. Default 127.0.0.1:8787
-//   DATA_DIR        where the database and the token key are kept. Default .data/
-//   TOKEN_KEY       32 random bytes, base64, that Cabane tokens are sealed with.
-//                   Without it, one is made once and kept in DATA_DIR/token.key.
 //   SECURE_COOKIES  1 to mark the session cookie Secure. It is by default on any
 //                   address but loopback, where the page is plain http.
 
-import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_CABANE_URL, createApi } from './api.mjs';
+import { createApi } from './api.mjs';
 import { openSqlite } from './sqlite.mjs';
 import { createStore } from './store.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST = join(ROOT, 'dist');
-const CABANE_URL = (process.env.CABANE_URL ?? DEFAULT_CABANE_URL).replace(/\/+$/, '');
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 8787);
 const LOOPBACK = HOST === '127.0.0.1' || HOST === 'localhost' || HOST === '::1';
 const DATA = resolve(process.env.DATA_DIR ?? join(ROOT, '.data'));
 
-/** The key tokens are sealed with: from the environment, else made once and kept beside the database. */
-function sealingKey() {
-  if (process.env.TOKEN_KEY) return process.env.TOKEN_KEY;
-  const file = join(DATA, 'token.key');
-  if (!existsSync(file)) {
-    writeFileSync(file, randomBytes(32).toString('base64'), { mode: 0o600 });
-    chmodSync(file, 0o600);
-  }
-  return readFileSync(file, 'utf8').trim();
-}
-
 mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const store = createStore(await openSqlite(join(DATA, 'game.db')));
 const api = createApi({
-  cabaneUrl: CABANE_URL,
   store,
-  tokenSecret: sealingKey(),
   secureCookies: process.env.SECURE_COOKIES ? process.env.SECURE_COOKIES === '1' : !LOOPBACK,
 });
 
@@ -95,7 +74,8 @@ async function serveApi(req, res, url) {
 
 function serveStatic(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method_not_allowed' });
-  if (!existsSync(DIST)) return send(res, 503, 'The client is not built yet. Run `pnpm build`.', { 'Content-Type': 'text/plain; charset=utf-8' });
+  if (!existsSync(DIST))
+    return send(res, 503, 'The client is not built yet. Run `pnpm build`.', { 'Content-Type': 'text/plain; charset=utf-8' });
   let rel;
   try {
     rel = normalize(decodeURIComponent(url.pathname));
@@ -139,5 +119,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Walkable Cabane on http://${HOST}:${PORT} -> ${CABANE_URL}, accounts in ${DATA}`);
+  console.log(`Cabanon on http://${HOST}:${PORT}, accounts in ${DATA}`);
 });
