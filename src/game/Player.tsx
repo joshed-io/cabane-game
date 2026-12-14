@@ -1,4 +1,4 @@
-import { buildKey, drop } from './Carry';
+import { actionKey, interact } from './actions';
 import { useGameContext } from './context';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -91,11 +91,6 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
 
   useEffect(() => {
     const canvas = gl.domElement;
-    const use = () => {
-      const { target, hand } = game.get();
-      if (hand) return void drop(source);
-      if (target && !paused()) game.set({ open: target });
-    };
     // Whatever opens a panel or the map (a key, a click, a button), the mouse is freed for it,
     // and comes back when it closes if it was held before.
     let was = paused();
@@ -122,30 +117,9 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     });
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (paused()) {
-        if (game.get().catalogue) {
-          if (!e.repeat && (e.code === 'KeyB' || e.code === 'Escape')) game.set({ catalogue: false });
-          return;
-        }
-        if (e.code === 'KeyM' && game.get().mapOpen) game.set({ mapOpen: false });
-        // E closes the panel it opened. Closing goes through the store, so the subscription above takes the mouse back.
-        else if (e.code === 'KeyE' && !e.repeat && game.get().open && !typing(e)) {
-          e.preventDefault();
-          game.set({ open: null });
-        }
-        return;
-      }
-      if (buildKey(e.code, e.repeat)) {
+      if (paused() || e.defaultPrevented) return;
+      if (actionKey(e, source)) {
         e.preventDefault();
-        return;
-      }
-      if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        if (!e.repeat) use();
-        return;
-      }
-      if (e.code === 'KeyM') {
-        game.set({ mapOpen: true });
         return;
       }
       if (e.code === 'KeyF') {
@@ -176,7 +150,7 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     const click = () => {
       // The click that closed a panel isn't also a click on what's behind it.
       if (paused() || performance.now() - closedAt < 300) return;
-      if (document.pointerLockElement === canvas) use();
+      if (document.pointerLockElement === canvas) interact(source);
       else hold();
     };
     const lock = (event: Event) => {

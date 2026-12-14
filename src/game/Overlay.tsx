@@ -1,3 +1,4 @@
+import { Dialog } from '../ui/Dialog';
 import { Arrange, CarryHint } from './BuildPanel';
 import { useEffect, useMemo, useRef } from 'react';
 import { CELL, GROUND, isYard, type Layout, type Placement } from '../world/layout';
@@ -33,7 +34,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const carrying = useGame((s) => !!s.hand);
   const full = useFullscreen();
   return (
-    <div className="hud" aria-hidden={busy}>
+    <div className="hud">
       <div className="hud-top">
         <span className="where">
           <b>{world.name}</b> › {zoneName(layout, zone)}
@@ -96,39 +97,20 @@ export function Hud({ onExit }: { onExit: () => void }) {
 export function Modal() {
   const { layout } = useGameContext();
   const widget = useGame((s) => s.open);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!widget) return;
-    box.current?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
-        e.stopPropagation();
-        game.set({ open: null });
-      }
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [widget?.id]);
   if (!widget) return null;
   const placement = layout.placements.find((p) => p.widget.id === widget.id);
   return (
-    <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && game.set({ open: null })}>
-      <div className="panel" role="dialog" aria-modal="true" aria-label={widget.label} tabIndex={-1} ref={box} data-type={widget.type}>
-        <header className="panel-head">
-          <div>
-            <span className="panel-room">{placement ? zoneName(layout, placement.zone) : ''}</span>
-            <h2>{(typeof widget.title === 'string' && widget.title) || widget.label}</h2>
-          </div>
-          <button className="close" onClick={() => game.set({ open: null })} aria-label="Close">
-            <kbd>Esc</kbd> Close
-          </button>
-        </header>
-        <div className="panel-body">
-          {placement && <Arrange key={'arrange-' + widget.id + widget.kind} widget={widget} zone={placement.zone} />}
-          <Panel key={widget.id + widget.kind} widget={widget} />
-        </div>
-      </div>
-    </div>
+    <Dialog
+      label={widget.label}
+      context={placement ? zoneName(layout, placement.zone) : ''}
+      title={(typeof widget.title === 'string' && widget.title) || widget.label}
+      shortcut="E"
+      type={widget.type}
+      onClose={() => game.set({ open: null })}
+    >
+      {placement && <Arrange key={'arrange-' + widget.id + widget.kind} widget={widget} zone={placement.zone} />}
+      <Panel key={widget.id + widget.kind} widget={widget} />
+    </Dialog>
   );
 }
 
@@ -148,15 +130,6 @@ export function MapOverlay() {
       }),
     [layout],
   );
-
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') game.set({ mapOpen: false });
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [open]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -267,57 +240,44 @@ export function MapOverlay() {
     game.set({ mapOpen: false });
   };
   return (
-    <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && game.set({ mapOpen: false })}>
-      <div className="panel map" role="dialog" aria-modal="true" aria-label="Map">
-        <header className="panel-head">
-          <div>
-            <span className="panel-room">Map</span>
-            <h2>{world.name}</h2>
-          </div>
-          <button className="close" onClick={() => game.set({ mapOpen: false })}>
-            <kbd>M</kbd> Close
-          </button>
-        </header>
-        <div className="panel-body">
-          {flagged.length > 0 && (
-            <section className="attention">
-              <h3>Needs attention</h3>
-              {[false, true].map((out) => {
-                const rows = flagged.filter(({ p }) => isYard(layout, p.zone) === out);
-                if (!rows.length) return null;
-                return (
-                  <div key={String(out)}>
-                    {out && <h3>Outside</h3>}
-                    <ul className="rows">
-                      {rows.map(({ p, why }) => (
-                        <li key={p.widget.id}>
-                          <button onClick={() => goTo(p)}>
-                            <span className="row-title">{p.widget.label}</span>
-                            <span className="row-meta">
-                              {whereIs(layout, p)}
-                              {why ? ` · ${why}` : ''}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })}
-            </section>
-          )}
-          <canvas
-            ref={canvas}
-            width={layout.cols * S * dpr}
-            height={layout.rows * S * dpr}
-            style={{ width: layout.cols * S }}
-            onClick={go}
-          />
-          <p className="muted">
-            Click a room to walk straight to its door{flagged.length ? ', or something above to stand in front of it' : ''}.
-          </p>
-        </div>
-      </div>
-    </div>
+    <Dialog className="map" label="Map" context="Map" title={world.name} shortcut="M" onClose={() => game.set({ mapOpen: false })}>
+      {flagged.length > 0 && (
+        <section className="attention">
+          <h3>Needs attention</h3>
+          {[false, true].map((out) => {
+            const rows = flagged.filter(({ p }) => isYard(layout, p.zone) === out);
+            if (!rows.length) return null;
+            return (
+              <div key={String(out)}>
+                {out && <h3>Outside</h3>}
+                <ul className="rows">
+                  {rows.map(({ p, why }) => (
+                    <li key={p.widget.id}>
+                      <button onClick={() => goTo(p)}>
+                        <span className="row-title">{p.widget.label}</span>
+                        <span className="row-meta">
+                          {whereIs(layout, p)}
+                          {why ? ` · ${why}` : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      <canvas
+        ref={canvas}
+        width={layout.cols * S * dpr}
+        height={layout.rows * S * dpr}
+        style={{ width: layout.cols * S }}
+        onClick={go}
+      />
+      <p className="muted">
+        Click a room to walk straight to its door{flagged.length ? ', or something above to stand in front of it' : ''}.
+      </p>
+    </Dialog>
   );
 }

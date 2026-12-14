@@ -1,0 +1,26 @@
+# Pages and dialogs
+
+The shared layer is plain CSS in `src/styles.css` and React in `src/ui/controls.tsx` and `src/ui/Dialog.tsx`. Keep these modules independent of the scene. The account entry loads Walk lazily.
+
+## Type and space
+
+Use inherited `--sans` for the whole interface. The map canvas reads that computed family once per drawing effect. Reserve `--mono` for preformatted values, code, URL inputs and key caps. Sizes in ascending order are `--small`, `--body`, `--lead`, `--heading` and `--title` (14, 16, 18, 22 and 30 at the default root size). Spacing runs from `--xs` through `--sm`, `--md`, `--lg` and `--xl` (4, 8, 12, 16 and 24).
+
+Use `--ink` and `--dim` on `--wood` or `--wood-2`, `--edge` for borders, `--gold` for focus and emphasis and `--bad` for errors and destructive actions. Pair `--paper` with `--paper-ink` on notes.
+
+## Controls
+
+- Use an anchor with an href for navigation. Use a button for actions. The default is outlined. Add `primary` for the main action, `quiet` for a secondary action or `danger` for destructive work. Set type to button inside forms unless submitting. Group related controls in a wrapping `div.row`.
+- `Field` accepts input props, a label, an optional hint and an error. It links the description to the input and announces changes. The error replaces the hint.
+- `Copy` takes a label and value. The pre wraps within the available width. Optional children such as Hide join the copy button in the same row. The status reports clipboard success or a manual fallback. In grid parents use a zero minimum track size.
+- `Confirm` takes an action verb, consequences as children, optional cancel text and an async onConfirm. The inline question focuses the safe choice. Only explicit confirmation runs the callback. Report failures in the caller and keep the affected object available. Revoke and Delete share this pattern.
+
+## Dialog contract
+
+Mount one Dialog while the corresponding store flag is set. Supply label for the accessible name, context and title for the heading, shortcut (E, M or B), children for the scrollable body and onClose to clear the flag. Optional type selects a paper or slate treatment. Keep the instance mounted through live content refreshes.
+
+The native showModal call makes the background inert and focuses Close. Tab and Shift+Tab wrap at the ends. Escape, the displayed shortcut, the close button and a backdrop click all dismiss. Letters in fields remain text. Closing the native dialog during unmount restores the opener when still present. Player observes pause transitions, clears movement and releases and restores a previously held pointer. Keep closing keys here and walking actions in `src/game/actions.ts`. Avoid a second Escape listener.
+
+In full screen the dialog requests Keyboard Lock for Escape only, releasing it on unmount. If unavailable or denied, the browser may also exit full screen or consume Escape. Use the displayed shortcut or Close in that case. The browser retains its emergency exit.
+
+After building, run `node scripts/reload-check.mjs` and, with `pnpm start` running, `node scripts/dialog-check.mjs`. Automated Escape does not exercise the physical browser exit gesture. Check that separately on a desktop.

@@ -62,11 +62,14 @@ Optional **Settings → Doorbell** sends signed hints about player edits to your
 
 Open a piece with **E** to move it, change its look or delete it with confirmation. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The foyer and yard plot have fixed boundaries, like the rooms.
 
+Inside a dialog, Tab cycles through its controls. Close with the button, a click outside, Escape or the same letter (E, M or B) outside a field. In full screen, use the letter or button to stay full screen if your browser reserves Escape.
+
 Smooth is the default picture. For a lighter walk use Retro. A panel frees the mouse. Closing it returns to walking. The game saves your location on leaving and periodically while moving.
 
 ## Development
 
 Run `pnpm dev` for the development server. Never commit local data.
+Read [pages and dialogs](docs/ui.md) for shared controls and keyboard behavior. With the built server running, check focus and pointer return with `node scripts/dialog-check.mjs`.
 - The account pages in src/App.tsx load src/Walk.tsx and three.js only on entry. The scene uses React Three Fiber, generated textures, baked boxes and doorway visibility. Read [the world format](docs/world-format.md) and [adding a kind](docs/adding-a-widget.md).
 - Node and the Worker share server/api.mjs and server/world. SQLite and D1 use the same numbered migrations. Migration 0005 drops the retired games, saved state and memory tables. Existing accounts keep their original password derivation and independent worlds.
 - Run `pnpm build` and `pnpm test`. With Playwright and Chromium available, run `node scripts/reload-check.mjs` after building. It starts an isolated server, checks sign-up and token issuance, edits a running world over MCP, reads back a tick and verifies the player's position and resume. It also checks player building actions through MCP. Set PLAYWRIGHT_MODULE to the path of Playwright's index.mjs if installed separately.

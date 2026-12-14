@@ -18,8 +18,7 @@ export function buildKey(code: string, repeat: boolean) {
   const { hand, saving, target } = game.get();
   if (saving) return false;
   if (!hand) {
-    if (code === 'KeyB' && !repeat) game.set({ catalogue: true });
-    else if (code === 'KeyG' && target && !repeat) take(target.kind, target);
+    if (code === 'KeyG' && target && !repeat) take(target.kind, target);
     else return false;
   } else if (code === 'KeyG' || code === 'Escape') {
     if (!repeat) game.set({ hand: null, issue: '' });

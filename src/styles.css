@@ -92,15 +92,17 @@ button.danger { border-color: var(--bad); color: var(--bad); }
   background: rgba(13,10,8,.6); padding: 4px 12px; }
 
 /* ---- panels ---- */
-.veil { position: absolute; inset: 0; display: grid; place-items: center; padding: 3vh 16px; background: rgba(8,6,4,.62); }
-.panel { width: min(780px, 100%); max-height: 94vh; display: flex; flex-direction: column; background: var(--wood); border: 3px solid var(--edge);
-  box-shadow: 0 0 0 3px #15100c, 0 0 0 6px var(--wood-2), 0 20px 70px rgba(0,0,0,.7); }
-.panel.map { width: auto; max-width: 96vw; }
-.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 14px 18px 12px; border-bottom: 3px solid var(--edge); background: var(--wood-2); }
+.panel::backdrop { background: rgba(8,6,4,.65); }
+.panel { padding: 0; width: min(780px, 94vw); max-width: 94vw; max-height: 94dvh; overflow-wrap: anywhere;
+  color: var(--ink); background: var(--wood); border: 0; border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--edge), 0 20px 70px rgba(0,0,0,.7); }
+.panel[open] { display: flex; flex-direction: column; }
+.panel.map { width: fit-content; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 14px 18px 12px; border-bottom: 1px solid var(--edge); background: var(--wood-2); }
 .panel-head h2 { margin: 0; font-size: var(--heading); color: var(--gold); }
 .panel-room { font-size: 12px; text-transform: uppercase; letter-spacing: 2px; color: var(--dim); }
 .close { font-size: 13px; white-space: nowrap; }
-.panel-body { padding: 16px 20px 20px; overflow-y: auto; display: grid; gap: var(--md); align-content: start; }
+.panel-body { padding: 16px 20px 20px; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md); align-content: start; }
 .panel-body > p, .panel-body h3 { margin: 0; }
 .panel-body pre { margin: 0; padding: 12px; background: #15100c; overflow: auto; font-size: var(--small); }
 .panel.map canvas { max-width: 100%; height: auto; cursor: pointer; border: 2px solid var(--edge); justify-self: center; }

@@ -1,5 +1,6 @@
+import { Dialog } from '../ui/Dialog';
 import { Confirm } from '../ui/controls';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { kinds } from '../../shared/kinds.mjs';
 import { explain } from '../account/api';
 import type { Widget } from '../world/schema';
@@ -14,41 +15,26 @@ const close = () => game.set({ catalogue: false });
 
 export function Catalogue() {
   const open = useGame((s) => s.catalogue);
-  const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) panel.current?.focus();
-  }, [open]);
   if (!open) return null;
   return (
-    <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="panel" role="dialog" aria-modal="true" aria-label="Catalogue" tabIndex={-1} ref={panel}>
-        <header className="panel-head">
-          <div>
-            <span className="panel-room">Build</span>
-            <h2>Catalogue</h2>
+    <Dialog label="Catalogue" context="Build" title="Catalogue" shortcut="B" onClose={close}>
+      <p>Choose a piece, then aim and press E to place it. G cancels.</p>
+      {shapes.map((shape) => (
+        <section key={shape ?? 'decor'}>
+          <h3 className="panel-room">{shape ?? 'Furniture, decor & time'}</h3>
+          <div className="pieces">
+            {names
+              .filter((n) => kinds[n]!.shape === shape)
+              .map((n) => (
+                <button key={n} onClick={() => take(n)}>
+                  {n}
+                  <small>{kinds[n]!.surfaces.includes('floor') ? 'floor' : 'wall'}</small>
+                </button>
+              ))}
           </div>
-          <button onClick={close}>Esc Close</button>
-        </header>
-        <div className="panel-body">
-          <p>Choose a piece, then aim and press E to place it. G cancels.</p>
-          {shapes.map((shape) => (
-            <section key={shape ?? 'decor'}>
-              <h3 className="panel-room">{shape ?? 'Furniture, decor & time'}</h3>
-              <div className="pieces">
-                {names
-                  .filter((n) => kinds[n]!.shape === shape)
-                  .map((n) => (
-                    <button key={n} onClick={() => take(n)}>
-                      {n}
-                      <small>{kinds[n]!.surfaces.includes('floor') ? 'floor' : 'wall'}</small>
-                    </button>
-                  ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      </div>
-    </div>
+        </section>
+      ))}
+    </Dialog>
   );
 }
 
