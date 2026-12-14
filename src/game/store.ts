@@ -1,12 +1,19 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
+import type { Hand, preview } from '../world/build';
 import type { Widget } from '../world/schema';
 
 // What the 3D scene and the 2D interface share. The player's position changes
 // every frame, so it's a plain object nobody subscribes to; the rest changes
 // rarely and re-renders whoever reads it.
 
+const idle = { catalogue: false, hand: null, saving: false, issue: '', reason: '' };
 export type GameState = {
+  catalogue: boolean;
+  hand: Hand | null;
+  saving: boolean;
+  issue: string;
+  reason: string;
   /** The widget the player is looking at, close enough to use. */
   target: Widget | null;
   /** The widget whose panel is open. */
@@ -18,7 +25,7 @@ export type GameState = {
   locked: boolean;
 };
 
-let state: GameState = { target: null, open: null, zone: 0, mapOpen: false, locked: false };
+let state: GameState = { ...idle, target: null, open: null, zone: 0, mapOpen: false, locked: false };
 const listeners = new Set<() => void>();
 
 export const game = {
@@ -35,7 +42,7 @@ export const game = {
     return () => listeners.delete(listener);
   },
   reset(): void {
-    game.set({ target: null, open: null, zone: 0, mapOpen: false, locked: false });
+    game.set({ ...idle, target: null, open: null, zone: 0, mapOpen: false, locked: false });
   },
 };
 
@@ -44,9 +51,12 @@ export function useGame<T>(select: (s: GameState) => T): T {
 }
 
 /** True when the game shouldn't take keys or move: a panel or the map has the floor. */
-export const paused = (): boolean => state.open !== null || state.mapOpen;
+export const paused = (): boolean => state.open !== null || state.mapOpen || state.catalogue;
 
 export const player = { x: 0, z: 0, yaw: 0, pitch: 0 };
 
 /** Every object in the scene that can be looked at and used, by widget id. */
 export const interactables = new Map<string, THREE.Object3D>();
+
+// The last displayed candidate. Only its explanation needs a HUD render.
+export const ghost: { hand?: Hand; hit?: ReturnType<typeof preview> } = {};

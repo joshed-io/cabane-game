@@ -83,11 +83,21 @@ export function sampleWorld(id: string): Snapshot {
     settings: { time: 'day', yard: true, last_place: null },
   };
 }
-export function sampleEdit(s: Snapshot, name: string, args: { id?: string; content?: Content; items?: Entry[]; lines?: Entry[] }) {
+export function sampleEdit(s: Snapshot, name: string, args: Partial<Thing> & { items?: Entry[]; lines?: Entry[] }) {
+  if (name === 'create_thing')
+    return {
+      ...s,
+      things: [...s.things, { id: 'local-' + s.seq, kind: args.kind!, title: '', flag: false, content: null, place: args.place! }],
+      seq: s.seq + 1,
+    };
+  if (name === 'delete_thing') return { ...s, things: s.things.filter((t) => t.id !== args.id) };
+
   return {
     ...s,
     things: s.things.map((t) => {
       if (t.id !== args.id) return t;
+      if (name === 'move_thing') return { ...t, place: args.place! };
+      if (name === 'update_thing') return { ...t, kind: args.kind! };
       if (name === 'set_content') return { ...t, content: args.content! };
       const field = name === 'add_lines' ? 'lines' : kinds[t.kind]?.shape === 'pages' ? 'pages' : 'items';
       const rows = new Map(t.content?.[field]?.map((e) => [e.id, e]));

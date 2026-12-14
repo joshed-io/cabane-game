@@ -257,3 +257,18 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .start-card form {margin-top:1.4rem}
 .panel textarea {width:100%;min-height:7em;font:inherit;padding:.75em}
 .panel figure img {max-width:100%;max-height:55vh}
+
+.pieces { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px }
+.pieces button { text-transform:capitalize; min-width:7em }
+.pieces small { display:block; font-size:11px; opacity:.75; text-transform:uppercase; letter-spacing:.12em }
+.arrange { background:var(--wood-2); color:var(--paper); padding:10px; border-radius:4px }
+.arrange button { margin:2px; font-size:14px }
+.arrange .remove { background:#912e24 }
+.arrange button:disabled { opacity:.5; cursor:default }
+.prompt-line.carry { color:#9bffe8; max-width:90vw; white-space:normal; text-align:center }
+.prompt-line.carry[data-invalid=true],.carry [role=alert] { color:#ff9890 }
+@media(max-width:820px) {
+ .hud-buttons { gap:3px }
+ .hud-buttons button { padding:.3em; font-size:12px }
+ .hint,.prompt-line { width:max-content; max-width:94vw; white-space:normal; text-align:center; font-size:13px }
+}

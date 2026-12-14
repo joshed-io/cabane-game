@@ -1,3 +1,5 @@
+import { Carry } from './Carry';
+import { Catalogue } from './BuildPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Raycaster, Vector2 } from 'three';
@@ -279,7 +281,8 @@ export function Game({
     };
   }, [base, world]);
   useEffect(() => {
-    const open = game.get().open;
+    const { open, hand } = game.get();
+    if (hand?.id && !layout.placements.some((p) => p.widget.id === hand.id && p.widget.kind === hand.kind)) game.set({ hand: null });
     if (open) game.set({ open: layout.placements.find((p) => p.widget.id === open.id)?.widget ?? null });
   }, [layout]);
   const [ease, setEase] = useState(0);
@@ -319,6 +322,7 @@ export function Game({
         >
           <Scene layout={layout} source={source} depth={smooth} />
           <Player layout={layout} start={start} />
+          <Carry layout={layout} />
           <Pace />
           <Probe />
           {!PIXELS[pixels] && !steady && <FrameGuard onSlow={() => setEase((e) => Math.min(e + 1, EASE.length - 1))} />}
@@ -326,6 +330,7 @@ export function Game({
         <Hud onExit={onExit} />
         <MapOverlay />
         <Modal />
+        <Catalogue />
       </div>
     </Ctx.Provider>
   );

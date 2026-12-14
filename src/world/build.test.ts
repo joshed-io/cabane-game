@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { project } from './schema';
-import { sampleWorld } from './samples';
+import { sampleWorld, sampleEdit } from './samples';
 import { buildLayout, poseAt } from './layout';
 import { preview } from './build';
 
@@ -29,3 +29,19 @@ test('block overlap, wrong surface, bounds and player, ignoring the original whe
   expect(aim('bench')).toBe('Aim at the floor');
   expect(aim('bench', 0, -20)).toBe('Step back');
 });
+
+for (const sample of ['demo', 'library']) {
+  test(sample + ' preserves content across moves and kind changes without changing the source', () => {
+    const s = sampleWorld(sample);
+    const original = s.things.find((t) => t.kind === 'board')!;
+    const place = { ...original.place, surface: 'front', x: 1.2, y: 1.5, size: 0.75 };
+    const moved = sampleEdit(s, 'move_thing', { id: original.id, place });
+    const swapped = sampleEdit(moved, 'update_thing', { id: original.id, kind: 'checklist' });
+    expect(swapped.things.find((t) => t.id === original.id)).toEqual({ ...original, kind: 'checklist', place });
+    expect(original.kind).toBe('board');
+    const removed = sampleEdit(swapped, 'delete_thing', { id: original.id });
+    expect(removed.things.some((t) => t.id === original.id)).toBe(false);
+    const created = sampleEdit(removed, 'create_thing', { kind: 'list', place });
+    expect(created.things.at(-1)).toMatchObject({ kind: 'list', place, content: null });
+  });
+}

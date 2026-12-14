@@ -1,3 +1,5 @@
+import { buildKey, drop } from './Carry';
+import { useGameContext } from './context';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -54,6 +56,7 @@ const typing = (e: KeyboardEvent): boolean => {
 export type StartAt = (layout: Layout) => { x: number; z: number; yaw: number; pitch: number } | null;
 
 export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
+  const { source } = useGameContext();
   const { camera, gl, scene } = useThree();
   const keys = useRef(new Set<string>());
   const raycaster = useMemo(() => {
@@ -89,7 +92,8 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
   useEffect(() => {
     const canvas = gl.domElement;
     const use = () => {
-      const { target } = game.get();
+      const { target, hand } = game.get();
+      if (hand) return void drop(source);
       if (target && !paused()) game.set({ open: target });
     };
     // Whatever opens a panel or the map (a key, a click, a button), the mouse is freed for it,
@@ -119,12 +123,20 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (paused()) {
+        if (game.get().catalogue) {
+          if (!e.repeat && (e.code === 'KeyB' || e.code === 'Escape')) game.set({ catalogue: false });
+          return;
+        }
         if (e.code === 'KeyM' && game.get().mapOpen) game.set({ mapOpen: false });
         // E closes the panel it opened. Closing goes through the store, so the subscription above takes the mouse back.
         else if (e.code === 'KeyE' && !e.repeat && game.get().open && !typing(e)) {
           e.preventDefault();
           game.set({ open: null });
         }
+        return;
+      }
+      if (buildKey(e.code, e.repeat)) {
+        e.preventDefault();
         return;
       }
       if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') {
@@ -181,7 +193,7 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       document.removeEventListener('pointerlockchange', lock);
       canvas.removeEventListener('click', click);
     };
-  }, [gl]);
+  }, [gl, source]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
@@ -213,7 +225,7 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
 
     const zone = zoneAt(layout, player.x, player.z);
     let target = null;
-    if (!paused()) {
+    if (!paused() && !game.get().hand) {
       // What the centre square is on, if it's a widget in the room the player is in (aim.ts).
       // Picked again when the view moves, and twice a second anyway in case something in the room did.
       const view = camera.position.x + camera.position.y * 7 + camera.position.z * 13 + player.yaw * 17 + player.pitch * 19;

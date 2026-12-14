@@ -1,3 +1,4 @@
+import { Arrange, CarryHint } from './BuildPanel';
 import { useEffect, useMemo, useRef } from 'react';
 import { CELL, GROUND, isYard, type Layout, type Placement } from '../world/layout';
 import { Panel } from '../ui/panels';
@@ -28,7 +29,8 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const target = useGame((s) => s.target);
   const zone = useGame((s) => s.zone);
   const locked = useGame((s) => s.locked);
-  const busy = useGame((s) => s.open !== null || s.mapOpen);
+  const busy = useGame((s) => s.open !== null || s.mapOpen || s.catalogue);
+  const carrying = useGame((s) => !!s.hand);
   const full = useFullscreen();
   return (
     <div className="hud" aria-hidden={busy}>
@@ -37,6 +39,11 @@ export function Hud({ onExit }: { onExit: () => void }) {
           <b>{world.name}</b> › {zoneName(layout, zone)}
         </span>
         <span className="hud-buttons">
+          {!carrying && (
+            <button onClick={() => game.set({ catalogue: true })}>
+              Build <kbd>B</kbd>
+            </button>
+          )}
           <button onClick={() => game.set({ mapOpen: true })} title="Map (M)">
             Map <kbd>M</kbd>
           </button>
@@ -59,10 +66,11 @@ export function Hud({ onExit }: { onExit: () => void }) {
       {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
       {!busy && target && (
         <div className="prompt-line">
-          <kbd>E</kbd> Open <b>{target.label}</b>
+          <kbd>E</kbd> Open <b>{target.label}</b> · <kbd>G</kbd> Grab
         </div>
       )}
-      {!busy && (
+      {!busy && carrying && <CarryHint />}
+      {!busy && !carrying && (
         <div className="hint">
           {locked ? (
             <>
@@ -116,6 +124,7 @@ export function Modal() {
           </button>
         </header>
         <div className="panel-body">
+          {placement && <Arrange key={'arrange-' + widget.id + widget.kind} widget={widget} zone={placement.zone} />}
           <Panel key={widget.id + widget.kind} widget={widget} />
         </div>
       </div>
