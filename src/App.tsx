@@ -1,5 +1,5 @@
 import { Confirm, Copy, Field } from './ui/controls';
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { call, operation, me, signOut, explain, type User } from './account/api';
 import { SignIn, Picture } from './account/Start';
 import { loadSettings } from './settings';
@@ -23,6 +23,14 @@ function Tokens({ world }: { world: Row }) {
     window.addEventListener('pagehide', hide);
     return () => window.removeEventListener('pagehide', hide);
   }, []);
+  // Keep a keyboard user's place when the form and the new token swap.
+  const secret = useRef<HTMLElement>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (issued) secret.current?.focus();
+    else if (shown.current) document.querySelector<HTMLInputElement>('.name-form input')?.focus();
+    shown.current = !!issued;
+  }, [issued?.id]);
   const url = location.origin + '/mcp';
   async function refresh() {
     fail('');
@@ -37,7 +45,7 @@ function Tokens({ world }: { world: Row }) {
         Each token can read and change everything in <a href={'?settings=' + world.id}>{world.name}</a>. Use one per connection.
       </p>
       {issued ? (
-        <section className="secret" role="status">
+        <section className="secret" role="status" tabIndex={-1} ref={secret}>
           <strong>Copy this token now. You won’t see it again.</strong>
           <Copy label="token" value={issued.token}>
             <button className="quiet" onClick={() => show(undefined)}>
