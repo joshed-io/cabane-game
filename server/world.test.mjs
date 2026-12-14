@@ -41,7 +41,7 @@ async function call(name, args = {}, t = token, error) {
 const mint = (name) => session(base + '/tokens', { name });
 beforeEach(async () => {
   db = await openSqlite();
-  api = createApi({ store: createStore(db), tokenSecret: btoa('x'.repeat(32)) });
+  api = createApi({ store: createStore(db) });
   const r = await request('/api/signup', { email: 'test@example.invalid', password: randomId(32) });
   cookie = r.headers.get('set-cookie').split(';')[0];
   const { worlds } = await session('/api/worlds', undefined, 'GET');
@@ -211,9 +211,8 @@ it('scopes single-use uploads, image reads and content references to a world', a
   const { url, picture } = await call('start_upload');
   const other = await session('/api/worlds', { name: 'Other' });
   const b = await session('/api/worlds/' + other.id + '/tokens', { name: 'other' });
-  const bytes = Uint8Array.from(
-    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-    (c) => c.charCodeAt(0),
+  const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='), (c) =>
+    c.charCodeAt(0),
   );
   const put = (t, body) => request(url, body, { ...auth(t), 'content-type': 'image/png' }, 'PUT');
   expect((await put(b.token, bytes)).status).toBe(404);
@@ -237,4 +236,30 @@ it('rolls back a stale write with its event', async () => {
   await call('create_room', { name: 'First' });
   await expect(scoped.commit(w.seq, [{ statement: ['DELETE FROM rooms'], event: {} }])).rejects.toThrow(/concurrently/);
   expect((await call('get_world')).rooms).toHaveLength(4);
+});
+
+it('scopes batched reads, settings and resume to the owner, preserving independent updates', async () => {
+  const w = await play('get_world', {});
+  const ids = w.things.map((t) => t.id);
+  const rows = await session(base + '/things', { ids });
+  expect(rows).toEqual([await call('get_thing', { id: ids[0] })]);
+  const prefs = { name: 'Alpine', time: 'dusk', yard: false, pixels: 'retro' };
+  const state = { room: 'study', x: 10, z: 11, yaw: 0.7, pitch: -0.5 };
+  await session(base + '/state', state, 'PUT');
+  await session(base + '/settings', prefs, 'PATCH');
+  await session(base + '/settings', prefs, 'PATCH');
+  const data = await call('get_world');
+  expect(data.name).toBe('Alpine');
+  expect(data.settings).toMatchObject({ time: 'dusk', yard: false, pixels: 'retro', last_place: state });
+  expect(data.seq).toBe(w.seq + 1);
+  const other = await request('/api/signup', { email: 'other@example.invalid', password: randomId(32) });
+  const headers = { cookie: other.headers.get('set-cookie').split(';')[0] };
+  for (const [path, args, method] of [
+    ['things', { ids }, 'POST'],
+    ['state', state, 'PUT'],
+    ['settings', prefs, 'PATCH'],
+  ]) {
+    expect((await request(base + '/' + path, args, headers, method)).status).toBe(404);
+  }
+  expect(await db.all("SELECT name FROM sqlite_master WHERE name IN ('games','game_memory','game_state')")).toEqual([]);
 });

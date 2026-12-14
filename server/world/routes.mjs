@@ -5,7 +5,7 @@ import { operate } from './operations.mjs';
 import { picture } from './pictures.mjs';
 import { check, parse, str } from './schema.mjs';
 
-export async function worldRoute(req, url, db, { signedIn, json, readJson, readBody, now }) {
+export async function worldRoute(req, url, db, { cleanState, signedIn, json, readJson, readBody, now }) {
   const { pathname, origin } = url;
   const [, , , world, section, key, extra] = pathname.split('/');
   const image = section === 'pictures' && key && extra === undefined;
@@ -17,9 +17,7 @@ export async function worldRoute(req, url, db, { signedIn, json, readJson, readB
     const raw = /^Bearer ([\w-]{43})$/i.exec(req.headers.get('authorization'))?.[1];
     const token =
       raw &&
-      (await db.first('SELECT t.world,t.name,t.id,w.owner FROM tokens t JOIN worlds w ON w.id=t.world WHERE hash=?', [
-        await sha256(raw),
-      ]));
+      (await db.first('SELECT t.world,t.name,t.id,w.owner FROM tokens t JOIN worlds w ON w.id=t.world WHERE hash=?', [await sha256(raw)]));
     if (!token) return json(401, { error: 'Use a valid world bearer token' }, { 'WWW-Authenticate': 'Bearer' });
     check(rpc || world === token.world, 'World not found', 404);
     const scoped = scope(db, token.owner, token.world);
@@ -33,8 +31,7 @@ export async function worldRoute(req, url, db, { signedIn, json, readJson, readB
   }
   const user = await signedIn(req);
   check(user, 'signed_out', 401);
-  if (!image && method !== 'GET')
-    check(/^application\/json(?:;|$)/i.test(req.headers.get('content-type')), 'Send application/json', 415);
+  if (!image && method !== 'GET') check(/^application\/json(?:;|$)/i.test(req.headers.get('content-type')), 'Send application/json', 415);
   if (pathname === '/api/worlds') {
     const worlds = await db.all('SELECT id,name,seq FROM worlds WHERE owner=?', [user.id]);
     if (method === 'GET') return json(200, { worlds });
@@ -48,10 +45,49 @@ export async function worldRoute(req, url, db, { signedIn, json, readJson, readB
   check(world && extra === undefined, 'Unknown route', 404);
   const scoped = scope(db, user.id, world);
   check(await scoped.world(), 'World not found', 404);
+  if (section === 'things' && !key && method === 'POST') {
+    const { ids } = await readJson(req);
+    check(Array.isArray(ids) && ids.length <= 16 && ids.every((id) => typeof id === 'string'), 'Use up to 16 thing ids');
+    const rows = await scoped.all(
+      'SELECT data,content FROM things WHERE @scope AND id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(ids),
+    );
+    return json(
+      200,
+      rows.map((r) => ({ ...JSON.parse(r.data), content: JSON.parse(r.content) })),
+    );
+  }
+  if (section === 'state' && !key && method === 'PUT') {
+    const state = cleanState(await readJson(req));
+    await db.run("UPDATE worlds SET settings=json_set(settings,'$.last_place',json(?)) WHERE owner=? AND id=?", [
+      JSON.stringify(state),
+      user.id,
+      world,
+    ]);
+    return json(200, { state });
+  }
+  if (section === 'settings' && !key && method === 'PATCH') {
+    const { name, time, yard, pixels } = await readJson(req);
+    check(['auto', 'day', 'dusk', 'night'].includes(time) && typeof yard === 'boolean', 'Choose daylight and yard');
+    check(['smooth', 'sharp', 'retro', 'chunky'].includes(pixels), 'Choose a picture mode');
+    const w = await scoped.world();
+    const settings = JSON.parse(w.settings);
+    parse(str(), name, 'name');
+    if (w.name !== name || settings.time !== time || settings.yard !== yard || settings.pixels !== pixels)
+      await scoped.commit(w.seq, [
+        {
+          statement: [
+            `UPDATE worlds SET name=?,settings=json_set(settings,'$.time',?,'$.yard',json(?),'$.pixels',?) WHERE owner=? AND id=?`,
+            [name, time, JSON.stringify(yard), pixels, user.id, world],
+          ],
+          event: { type: 'world.updated', at: now, actor: 'player' },
+        },
+      ]);
+    return json(200, { saved: true });
+  }
   if (image) return picture(scoped, key, req, now, json);
   if (section === 'tokens') {
-    if (!key && method === 'GET')
-      return json(200, { tokens: await scoped.all('SELECT id,name,last_use FROM tokens WHERE @scope') });
+    if (!key && method === 'GET') return json(200, { tokens: await scoped.all('SELECT id,name,last_use FROM tokens WHERE @scope') });
     if (key && method === 'DELETE') {
       check(await scoped.first('DELETE FROM tokens WHERE @scope AND id=? RETURNING id', key), 'Token not found', 404);
       return json(200, { revoked: key });
