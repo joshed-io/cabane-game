@@ -1,5 +1,5 @@
 import { Dialog } from '../ui/Dialog';
-import { Confirm } from '../ui/controls';
+import { Confirm, Field } from '../ui/controls';
 import { useState } from 'react';
 import { kinds } from '../../shared/kinds.mjs';
 import { explain } from '../account/api';
@@ -16,24 +16,64 @@ const close = () => game.set({ catalogue: false });
 export function Catalogue() {
   const open = useGame((s) => s.catalogue);
   if (!open) return null;
+  return <Picker />;
+}
+
+function Picker() {
+  const [query, search] = useState('');
+  const matches = names.filter((name) => (name + ' ' + (kinds[name]!.shape ?? 'decor')).includes(query.trim().toLowerCase()));
+  function navigate(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+    const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
+    const index = buttons.indexOf(e.target as HTMLButtonElement);
+    if (!buttons.length) return;
+    if (index < 0) {
+      if (e.key === 'Enter') buttons[0]!.click();
+      else if (e.key === 'ArrowDown') buttons[0]!.focus();
+      else return;
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      buttons[index + (e.key === 'ArrowRight' ? 1 : -1)]?.focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const current = buttons[index]!;
+      const down = e.key === 'ArrowDown';
+      const next = (down ? buttons : buttons.reverse()).filter((b) =>
+        down ? b.offsetTop > current.offsetTop : b.offsetTop < current.offsetTop,
+      );
+      const row = next.filter((b) => b.offsetTop === next[0]?.offsetTop);
+      const distance = (b: HTMLElement) => Math.abs(b.offsetLeft - current.offsetLeft);
+      if (row.length) row.sort((a, b) => distance(a) - distance(b))[0]!.focus();
+      else if (!down) e.currentTarget.querySelector('input')?.focus();
+    } else return;
+    e.preventDefault();
+  }
   return (
     <Dialog label="Catalogue" context="Build" title="Catalogue" shortcut="B" onClose={close}>
-      <p>Choose a piece, then aim and press E to place it. G cancels.</p>
-      {shapes.map((shape) => (
-        <section key={shape ?? 'decor'}>
-          <h3 className="panel-room">{shape ?? 'Furniture, decor & time'}</h3>
-          <div className="pieces">
-            {names
-              .filter((n) => kinds[n]!.shape === shape)
-              .map((n) => (
-                <button key={n} onClick={() => take(n)}>
-                  {n}
-                  <small>{kinds[n]!.surfaces.includes('floor') ? 'floor' : 'wall'}</small>
-                </button>
-              ))}
-          </div>
-        </section>
-      ))}
+      <div className="picker" onKeyDown={navigate}>
+        <Field
+          label="Find a piece"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+          hint="Arrows to browse · Enter to take · E to place · G to cancel"
+        />
+        {!matches.length && <p role="status">No matching pieces.</p>}
+        {shapes
+          .filter((shape) => matches.some((n) => kinds[n]!.shape === shape))
+          .map((shape) => (
+            <section key={shape ?? 'decor'}>
+              <h3 className="panel-room">{shape ?? 'Furniture, decor & time'}</h3>
+              <div className="pieces">
+                {matches
+                  .filter((n) => kinds[n]!.shape === shape)
+                  .map((n) => (
+                    <button key={n} onClick={() => take(n)}>
+                      {n}
+                      <small>{kinds[n]!.surfaces.includes('floor') ? 'floor' : 'wall'}</small>
+                    </button>
+                  ))}
+              </div>
+            </section>
+          ))}
+      </div>
     </Dialog>
   );
 }
@@ -57,7 +97,7 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
       wait(false);
     }
   }
-  return (
+  const actions = (
     <div className="arrange">
       <div className="row">
         <button disabled={busy} onClick={() => take(w.kind, w)}>
@@ -91,6 +131,13 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
       )}
       {error && <p role="alert">{error}</p>}
     </div>
+  );
+  if (!w.shape && !['timer', 'clock'].includes(w.kind)) return actions;
+  return (
+    <details className="arrange-menu">
+      <summary className="arrange-toggle">Arrange</summary>
+      {actions}
+    </details>
   );
 }
 

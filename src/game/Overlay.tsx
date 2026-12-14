@@ -108,8 +108,8 @@ export function Modal() {
       type={widget.type}
       onClose={() => game.set({ open: null })}
     >
-      {placement && <Arrange key={'arrange-' + widget.id + widget.kind} widget={widget} zone={placement.zone} />}
       <Panel key={widget.id + widget.kind} widget={widget} />
+      {placement && <Arrange key={'arrange-' + widget.id + widget.kind} widget={widget} zone={placement.zone} />}
     </Dialog>
   );
 }
@@ -229,7 +229,9 @@ export function MapOverlay() {
     const cx = Math.floor(((e.clientX - rect.left) / rect.width) * layout.cols);
     const cz = Math.floor(((e.clientY - rect.top) / rect.height) * layout.rows);
     const z = cx >= 0 && cz >= 0 && cx < layout.cols && cz < layout.rows ? layout.zone[cz * layout.cols + cx]! : -1;
-    if (z < 0) return;
+    if (z >= 0) visit(z);
+  };
+  const visit = (z: number) => {
     const to = z === 0 ? layout.spawn : isYard(layout, z) ? layout.yard!.entry : layout.plans[z - 1]?.entry;
     if (!to) return;
     Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
@@ -241,6 +243,23 @@ export function MapOverlay() {
   };
   return (
     <Dialog className="map" label="Map" context="Map" title={world.name} shortcut="M" onClose={() => game.set({ mapOpen: false })}>
+      <section>
+        <h3>Go to a room</h3>
+        <div className="destinations">
+          {[0, ...layout.plans.map((_, i) => i + 1), ...(layout.yard ? [layout.yard.zone] : [])].map((zone) => (
+            <button key={zone} onClick={() => visit(zone)}>
+              {zoneName(layout, zone)}
+            </button>
+          ))}
+        </div>
+      </section>
+      <canvas
+        ref={canvas}
+        width={layout.cols * S * dpr}
+        height={layout.rows * S * dpr}
+        style={{ width: layout.cols * S }}
+        onClick={go}
+      />
       {flagged.length > 0 && (
         <section className="attention">
           <h3>Needs attention</h3>
@@ -268,16 +287,6 @@ export function MapOverlay() {
           })}
         </section>
       )}
-      <canvas
-        ref={canvas}
-        width={layout.cols * S * dpr}
-        height={layout.rows * S * dpr}
-        style={{ width: layout.cols * S }}
-        onClick={go}
-      />
-      <p className="muted">
-        Click a room to walk straight to its door{flagged.length ? ', or something above to stand in front of it' : ''}.
-      </p>
     </Dialog>
   );
 }

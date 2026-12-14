@@ -20,6 +20,10 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
   useLayoutEffect(() => {
     const box = ref.current!;
     box.showModal();
+    const action = box.querySelector<HTMLElement>(
+      '.panel-body :is(button,input,textarea,select,a[href],summary):not(:disabled,.arrange-toggle,.arrange-menu *)',
+    );
+    (action ?? box).focus({ preventScroll: true });
     const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
     const lock = document.fullscreenElement && keyboard?.lock ? keyboard : null;
     // Permission and support vary. The close button and shortcut always work.
@@ -40,7 +44,9 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
         // Native inertness excludes the HUD, but Tab can still reach browser chrome.
         const items = Array.from(
           box.querySelectorAll<HTMLElement>('button,input,textarea,select,a[href],summary,[tabindex],[contenteditable=true]'),
-        ).filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+        ).filter(
+          (el) => el.tabIndex >= 0 && !el.matches(':disabled, details:not([open]) > :not(summary) *') && el.getClientRects().length,
+        );
         const first = items[0]!;
         const last = items[items.length - 1]!;
         if (!items.includes(document.activeElement as HTMLElement) || document.activeElement === (e.shiftKey ? first : last)) {
@@ -50,7 +56,10 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
         return;
       }
       const target = e.target as HTMLElement;
-      if (e.key !== 'Escape' && (e.code !== 'Key' + shortcut || target.isContentEditable || target.matches?.('input,textarea,select')))
+      if (
+        e.key !== 'Escape' &&
+        (e.code !== 'Key' + shortcut || target.isContentEditable || target.matches?.('input:not([type=checkbox]),textarea,select'))
+      )
         return;
       e.stopPropagation();
       e.preventDefault();
@@ -83,7 +92,7 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
           <h2>{title}</h2>
         </div>
         <button type="button" className="close" onClick={onClose} aria-label="Close">
-          <kbd>{shortcut}</kbd> Close
+          Close <kbd>{shortcut}</kbd> <kbd>Esc</kbd>
         </button>
       </header>
       <div className="panel-body">{children}</div>
