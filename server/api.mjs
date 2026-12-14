@@ -203,7 +203,10 @@ export function createApi({ store, send, secureCookies = true, log = console.err
       return await route(request, url, address, waitUntil);
     } catch (e) {
       const status = Number.isInteger(e?.status) ? e.status : 500;
-      if (status >= 500) log(`${request.method} ${url.pathname} -> ${status}: ${e?.message ?? e}`);
+      if (status >= 500) {
+        if (url.pathname.includes('/pictures/')) log(`${request.method} picture -> ${status}`);
+        else log(`${request.method} ${url.pathname} -> ${status}: ${e?.message ?? e}`);
+      }
       const known = status < 500 ? e.message : status === 504 ? 'upstream_timeout' : status === 500 ? 'server_error' : 'upstream_failed';
       return json(
         status,

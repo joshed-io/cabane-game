@@ -207,14 +207,57 @@ it('caps feeds and ignores identical line retries', async () => {
   expect(t.content.lines).toHaveLength(100);
   expect(t.content.lines[0].id).toBe('1');
 });
+const png = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+  (c) => c.charCodeAt(0),
+);
+
+const upload = (url, body = png, headers = {}) => request(url, body, { 'content-type': 'image/png', ...headers }, 'PUT');
+
+it('accepts just the address once, scopes the write and keeps reads private', async () => {
+  const { url, picture } = await call('start_upload');
+  const args = { kind: 'frame', content: { pictures: [{ picture }] } };
+  await call('create_thing', args, token, /uploaded picture/);
+  const other = await session('/api/worlds', { name: 'Other' });
+  const wrongWorld = url.replace(base, '/api/worlds/' + other.id);
+  const refused = async (target) => {
+    const response = await upload(target);
+    expect(response.status).toBe(404);
+    return response.text();
+  };
+  const missing = await refused(url.replace(picture, randomId()));
+  expect(await refused(wrongWorld)).toBe(missing);
+  expect((await upload(url, png, { origin: 'https://other.example' })).status).toBe(403);
+  expect((await upload(url, png, { 'content-type': 'image/jpeg' })).status).toBe(415);
+  expect((await upload(url, new Uint8Array(1000001))).status).toBe(413);
+  const results = await Promise.all([upload(url), upload(url)]);
+  expect(results.map(r => r.status).sort()).toEqual([201, 404]);
+  expect(await refused(url)).toBe(missing);
+  await call('create_thing', args);
+  expect((await request(url, undefined, {}, 'GET')).status).toBe(401);
+  expect((await request(wrongWorld, undefined, { cookie }, 'GET')).status).toBe(404);
+  const expired = await call('start_upload');
+  api = createApi({ store: createStore(db), now: () => expired.expires });
+  expect(await refused(expired.url)).toBe(missing);
+});
+
+it('accepts a session upload at the size limit and caps reservations at 100', async () => {
+  const { url } = await play('start_upload', {});
+  const bytes = new Uint8Array(1000000);
+  bytes.set(png);
+  expect((await upload(url, bytes, { cookie })).status).toBe(201);
+  for (let i = 1; i < 99; i++) await call('start_upload');
+  const reserve = () => rpc('tools/call', { name: 'start_upload', arguments: {} });
+  const results = await Promise.all([reserve(), reserve()]);
+  const replies = await Promise.all(results.map(r => r.json()));
+  expect(replies.filter(r => r.result.isError)).toHaveLength(1);
+  await call('start_upload', {}, token, /Picture limit/);
+});
 it('scopes single-use uploads, image reads and content references to a world', async () => {
   const { url, picture } = await call('start_upload');
   const other = await session('/api/worlds', { name: 'Other' });
   const b = await session('/api/worlds/' + other.id + '/tokens', { name: 'other' });
-  const bytes = Uint8Array.from(
-    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-    (c) => c.charCodeAt(0),
-  );
+  const bytes = png;
   const put = (t, body) => request(url, body, { ...auth(t), 'content-type': 'image/png' }, 'PUT');
   expect((await put(b.token, bytes)).status).toBe(404);
   expect((await put(token, new Uint8Array(1000001))).status).toBe(413);

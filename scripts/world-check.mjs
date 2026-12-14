@@ -73,7 +73,7 @@ try {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     'base64',
   );
-  const put = await fetch(upload.url, { method: 'PUT', headers: { ...headers, 'Content-Type': 'image/png' }, body: image });
+  const put = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: image });
   assert.equal(put.status, 201);
   const get = await fetch(upload.url, { headers });
   assert.equal(get.status, 200);

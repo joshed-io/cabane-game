@@ -25,4 +25,6 @@ Choose a stable, namespaced ref. Match it across the entire world. Keep the mapp
 
 For an existing ref, fetch the thing first. A repeated upsert replaces **all content**, including ticks and answers. Last write wins. For a changed label use `update_items` with the actual thing id and `items: [{"id":"ch1","text":"Read the introduction"}]` to preserve the tick. Keep entry ids stable for pages and feeds too. Append with `add_lines`. Skip identical writes. Avoid deleting, moving, clearing flags or replacing player work without direction.
 
+For a private picture, call `start_upload`. Keep the returned url and picture id private until uploaded. Check the url belongs to this installation. PUT raw bytes once within 15 minutes, without credentials, with the matching image/png, image/jpeg, image/gif or image/webp Content-Type (maximum 1,000,000 bytes). After HTTP 201 use the picture id in content. Never paste the upload address into content or logs.
+
 Read back changed things and follow events again from the last processed cursor, including intervening player actions. Report what changed, where, and anything that couldn't be verified. For the full contract see `docs/mcp.md` in the installation's source tree.

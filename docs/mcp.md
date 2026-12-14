@@ -4,7 +4,7 @@ The server identifies itself as `cabanon`. Each bearer token opens one world. Us
 
 ## Connect
 
-Use Streamable HTTP with `Authorization: Bearer <token>` on every request. Keep the token in a secret store. The player and every token can read and change the entire world through the same 16 operations. The last write wins. Only a signed-in owner can issue and revoke keys. A token never grants access to the owner's account or other worlds.
+Use Streamable HTTP with `Authorization: Bearer <token>` on every MCP request. Keep the token in a secret store. The player and every token can read and change the entire world through the same 16 operations. The last write wins. Only a signed-in owner can issue and revoke keys. A token never grants access to the owner's account or other worlds.
 
 The dependency-free handler in `server/world/mcp.mjs` uses the JSON response option of [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) on Node and Workers. One POST per message, no server-initiated requests, sessions or SSE. Send Accept for both JSON and event streams. Current clients send protocol version and client capabilities in request metadata with matching version, method and tool name headers. Use `server/discover` for capabilities. Clients using [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), 2025-06-18 or 2025-03-26 can initialize and send notifications/initialized. Tool results include structuredContent and JSON text.
 
@@ -41,7 +41,7 @@ Existing refs match across writers. Only content is replaced. A replay returns u
 - `move_thing` takes an id and a complete new place. Either writer can move any object. `delete_thing` permanently removes it.
 - A place has room, surface, centre x and y in metres, size (0.25–3, default 1) and floor turn (0–3 clockwise quarter turns). Wall x runs from the left facing the wall, y from the floor up to 3 m. Floor x and y start in the left corner by the door, y away from it. Supply both coordinates or let the server find the closest free centre to the middle. Creation without place prefers the study, then the hall. Refusals suggest a free spot when possible.
 - `list_events` takes after (exclusive seq) and limit (1–100). Follow next while more. Events identify actor, target and changed fields. Fetch affected rows again. On reset, reload the world. The last 1,000 changes remain. Times are Unix milliseconds.
-- `start_upload` gives a picture id and one-use URL for 15 minutes. PUT up to 1,000,000 bytes with the same Authorization and matching image/png, image/jpeg, image/gif or image/webp Content-Type. GET the same URL with a world token or owner's session. Use the picture id in content. Capacity per world is 100 pictures, 400 things, 50 rooms and 20 named tokens.
+- `start_upload` gives a picture id and a one-use upload URL for 15 minutes. Keep both private until upload succeeds and exclude picture paths from logs. PUT up to 1,000,000 bytes directly to the returned URL without credentials (existing clients may still send the world bearer token). Expect 201. Send a matching image/png, image/jpeg, image/gif or image/webp Content-Type. GET the same URL with a world token or owner's session. Use the picture id in content. Capacity per world is 100 pictures, 400 things, 50 rooms and 20 named tokens.
 
 ## Edit one entry
 

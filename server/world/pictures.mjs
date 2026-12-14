@@ -5,17 +5,33 @@ const MAX = 1_000_000;
 const lifetime = 900000;
 export async function reserve(db, origin, now) {
   const picture = randomId();
-  await db.run('DELETE FROM pictures WHERE @scope AND bytes IS NULL AND created<?', now - lifetime);
-  const count = await db.first('SELECT COUNT(*) AS n FROM pictures WHERE @scope');
-  check(count.n < 100, 'Picture limit reached (100 per world)', 409);
-  await db.run(
-    'WITH target AS (SELECT id FROM worlds WHERE owner=? AND id=?) INSERT INTO pictures(world,id,created) SELECT id,?,? FROM target',
+  await db.run('DELETE FROM pictures WHERE @scope AND bytes IS NULL AND created<=?', now - lifetime);
+  // Check capacity in the insert so simultaneous reservations share the limit.
+  const row = await db.first(
+    `WITH target AS (SELECT id FROM worlds WHERE owner=? AND id=?)
+     INSERT INTO pictures(world,id,created) SELECT id,?,? FROM target
+     WHERE (SELECT COUNT(*) FROM pictures WHERE world=target.id)<100 RETURNING id`,
     picture,
     now,
   );
+  check(row, 'Picture limit reached (100 per world)', 409);
   const url = origin + '/api/worlds/' + db.id + '/pictures/' + picture;
   return { picture, url, max_bytes: MAX, expires: now + lifetime };
 }
+const unavailable = 'Use a fresh start_upload address from this world';
+
+// Until the first successful PUT the random picture id is a one-use secret.
+// Resolve the owner from the reservation before buffering any anonymous body.
+export async function reservationOwner(db, world, id, now) {
+  const row = await db.first(
+    `SELECT w.owner FROM pictures p JOIN worlds w ON w.id=p.world
+     WHERE p.world=? AND p.id=? AND p.bytes IS NULL AND p.created>?`,
+    [world, id, now - lifetime],
+  );
+  check(row, unavailable, 404);
+  return row.owner;
+}
+
 export async function picture(db, id, req, now, json) {
   if (req.method === 'GET') {
     const row = await db.first('SELECT mime,bytes FROM pictures WHERE @scope AND id=?', id);
@@ -62,6 +78,6 @@ export async function picture(db, id, req, now, json) {
     mime,
     now - lifetime,
   );
-  check(row, 'Use a fresh start_upload address from this world', 404);
+  check(row, unavailable, 404);
   return json(201, { picture: id });
 }

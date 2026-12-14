@@ -3,7 +3,7 @@ import { ring, configure } from './doorbell.mjs';
 import { starter, scope } from './store.mjs';
 import { mcp } from './mcp.mjs';
 import { operate } from './operations.mjs';
-import { picture } from './pictures.mjs';
+import { picture, reservationOwner } from './pictures.mjs';
 import { check, parse, str } from './schema.mjs';
 
 export async function worldRoute(req, url, db, { send, waitUntil, cleanState, signedIn, json, readJson, readBody, now }) {
@@ -29,6 +29,10 @@ export async function worldRoute(req, url, db, { send, waitUntil, cleanState, si
       token.id,
     ]);
     return rpc ? mcp(req, scoped, token.name, origin, now, json, readBody) : picture(scoped, key, req, now, json);
+  }
+  if (image && method === 'PUT') {
+    const owner = await reservationOwner(db, world, key, now);
+    return picture(scope(db, owner, world), key, req, now, json);
   }
   const user = await signedIn(req);
   check(user, 'signed_out', 401);

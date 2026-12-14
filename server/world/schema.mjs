@@ -127,7 +127,7 @@ export const tools = {
     ['things'],
   ),
   list_events: tool('Read changes after a seq. Reload get_world if reset is true.', cursor),
-  start_upload: tool('Reserve an image. PUT its bytes with the same bearer token before using picture.'),
+  start_upload: tool('Keep url private. PUT image bytes to it once within 15 minutes with matching Content-Type and no credentials. Use picture after 201.'),
 };
 export const guide = {
   kinds,

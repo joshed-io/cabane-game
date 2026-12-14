@@ -113,7 +113,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/mcp' || url.pathname.startsWith('/api/')) await serveApi(req, res, url);
     else serveStatic(req, res, url);
   } catch (e) {
-    console.error(`${req.method} ${url.pathname} -> 502: ${e?.message ?? e}`);
+    if (url.pathname.includes('/pictures/')) console.error(`${req.method} picture -> 502`);
+    else console.error(`${req.method} ${url.pathname} -> 502: ${e?.message ?? e}`);
     if (!res.headersSent) send(res, 502, { error: 'upstream_failed' });
     else res.end();
   }

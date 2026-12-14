@@ -42,6 +42,8 @@ For automatic deployment from a fork, create the database first, set the Actions
 
 Open **Tokens** for the intended world. Issue a named token per client and save it once in the client's secret store. Use the displayed Streamable HTTP address ending in `/mcp` and the connection snippet. Loopback works only for clients on the same host. Give the agent [SKILL.md](skills/cabanon/SKILL.md) and ask it to read the guide and describe your study before writing. Revoke unused tokens. For a repeatable SDK check see [MCP](docs/mcp.md).
 
+For pictures, `start_upload` returns a private, single-use address. The agent can PUT the image within 15 minutes while the world token stays in the MCP client. Exclude picture paths from proxy logs. Reads still require a world token or owner session.
+
 Optional **Settings → Doorbell** sends signed hints about player edits to your own HTTPS receiver. Read [verification and delivery](docs/mcp.md#doorbell) before enabling it.
 
 ## Controls
