@@ -24,7 +24,7 @@ export default function Note({ p, style }: LookProps<NoteBody>) {
           ctx.fillStyle = '#3a2f25';
           body.lines.forEach((l, i) => ctx.fillText(l, 8, top + i * body.lh));
         } else {
-          // A note kept in a file isn't read until it's opened: lines stand in for its words.
+          // An empty note shows ruled lines.
           ctx.fillStyle = '#8b7d6a';
           for (let y = top + 2; y < h - 12; y += 7) ctx.fillRect(10, y, 20 + Math.floor(r() * (w - 34)), 2);
         }

@@ -16,7 +16,7 @@ import { saveState, type SavedState } from './api';
 
 export const SAVE_MS = 12_000;
 /** What a saved place calls the yard, as it calls the hall `hall`. */
-export const OUTSIDE = 'outside';
+export const OUTSIDE = 'yard';
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
@@ -26,7 +26,7 @@ export function whereNow(world: World, pixels: PixelMode | undefined): SavedStat
   if (player.x === 0 && player.z === 0) return null;
   const { zone } = game.get();
   // Rooms are laid out in the level's order: zone n is the level's nth room, and the yard comes after the last.
-  const room = zone === 0 ? { id: 'hall', name: 'the hall' } : world.outside && zone === world.rooms.length + 1 ? { id: OUTSIDE, name: 'outside' } : world.rooms[zone - 1];
+  const room = zone === 0 ? world.hall : world.outside && zone === world.rooms.length + 1 ? world.outside.room : world.rooms[zone - 1];
   if (!room) return null;
   return {
     v: 1,

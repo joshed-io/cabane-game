@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { CELL, DOOR_H, cellCentre, outdoorness, zoneAt, type Layout } from '../world/layout';
 import type { SkyName } from '../world/outside';
 import { attentionOf, type Widget } from '../world/schema';
-import type { ResultRow } from '../widgets/kit';
+
 import { buildOutside, doorLantern } from './house';
 import type { Mesher } from './mesher';
 import { DAYLIGHT, SKY_BANDS, paintDome, paintHills, phaseAt, sunDirection, type Phase } from './sky';
@@ -52,7 +52,12 @@ export function Daylight({ layout, depth, phase, now }: { layout: Layout; depth:
   const sun = useRef<THREE.DirectionalLight>(null);
   const d = DAYLIGHT[phase];
   const c = useMemo(
-    () => ({ fogIn: new THREE.Color(FOG), fogOut: new THREE.Color(SKY_BANDS[phase][2]), ambIn: new THREE.Color(INSIDE.ambient), ambOut: new THREE.Color(d.ambient) }),
+    () => ({
+      fogIn: new THREE.Color(FOG),
+      fogOut: new THREE.Color(SKY_BANDS[phase][2]),
+      ambIn: new THREE.Color(INSIDE.ambient),
+      ambOut: new THREE.Color(d.ambient),
+    }),
     [phase, d.ambient],
   );
   const dir = useMemo(() => sunDirection(phase, sky, now), [phase, sky, now]);
@@ -136,8 +141,15 @@ export function Yard({ layout }: { layout: Layout }) {
   const pieces = useMemo(() => {
     const p = buildOutside(layout);
     if (!p) return null;
-    return { ground: geometryOf(p.ground), path: geometryOf(p.path), porch: geometryOf(p.porch), walls: geometryOf(p.walls), roof: geometryOf(p.roof), plain: p.plain.empty ? null : geometryOf(p.plain) };
-  }, [layout]);
+    return {
+      ground: geometryOf(p.ground),
+      path: geometryOf(p.path),
+      porch: geometryOf(p.porch),
+      walls: geometryOf(p.walls),
+      roof: geometryOf(p.roof),
+      plain: p.plain.empty ? null : geometryOf(p.plain),
+    };
+  }, [layout.yard]);
   useEffect(
     () => () => {
       if (pieces) Object.values(pieces).forEach((g) => g?.dispose());
@@ -177,12 +189,12 @@ export function Yard({ layout }: { layout: Layout }) {
  * it; and the lantern by the front door is lit when anything inside does.
  * Otherwise a window is dark glass by day and dimly warm at night.
  */
-export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase: Phase; glow: boolean; rowsOf: (w: Widget) => ResultRow[] }) {
+export function Lights({ layout, phase, glow }: { layout: Layout; phase: Phase; glow: boolean }) {
   const yard = layout.yard!;
   const lantern = doorLantern(yard);
   const warm = phase !== 'day';
-  // As the room lanterns do: what was dealt with in this visit puts its light out at once.
-  const flagged = (w: Widget) => attentionOf(w, rowsOf(w)) !== null;
+
+  const flagged = (w: Widget) => attentionOf(w) !== null;
   const windows = yard.windows.map((w) => ({ ...w, lit: layout.plans[w.zone - 1]!.room.widgets.some(flagged) }));
   const lanternLit = layout.placements.some((p) => p.zone !== yard.zone && flagged(p.widget));
   return (
@@ -190,7 +202,12 @@ export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase:
       {windows.map((w) => (
         <group key={w.zone} position={[w.x, 0, w.z]} rotation={[0, w.rotY, 0]}>
           {/* A pane as thin as paper: every window is one bake with the others. */}
-          <Box unlit={w.lit || warm} size={[1.2, 1.4, 0.002]} at={[0, 1.75, 0.03]} color={w.lit ? (glow ? [2.0, 1.5, 0.6] : '#ffd36e') : warm ? (phase === 'night' ? '#9c7442' : '#6e5a48') : '#3b4a58'} />
+          <Box
+            unlit={w.lit || warm}
+            size={[1.2, 1.4, 0.002]}
+            at={[0, 1.75, 0.03]}
+            color={w.lit ? (glow ? [2.0, 1.5, 0.6] : '#ffd36e') : warm ? (phase === 'night' ? '#9c7442' : '#6e5a48') : '#3b4a58'}
+          />
           {w.lit && (
             <group position={[0, 0, 0.7]}>
               <Marker y={2.85} color={ATTENTION} />
@@ -198,7 +215,12 @@ export function Lights({ layout, phase, glow, rowsOf }: { layout: Layout; phase:
           )}
         </group>
       ))}
-      <Box unlit size={[0.18, 0.26, 0.18]} at={[lantern.x, lantern.y, lantern.z]} color={lanternLit && glow ? [2.0, 1.35, 0.3] : lanternLit ? '#ffd24a' : '#3d3329'} />
+      <Box
+        unlit
+        size={[0.18, 0.26, 0.18]}
+        at={[lantern.x, lantern.y, lantern.z]}
+        color={lanternLit && glow ? [2.0, 1.35, 0.3] : lanternLit ? '#ffd24a' : '#3d3329'}
+      />
     </Bake>
   );
 }
@@ -244,14 +266,48 @@ export function Sky({ layout, phase, now, glow }: { layout: Layout; phase: Phase
   };
   const door = { x: yard.door.cx * CELL, z: cellCentre(yard.door.cz) };
   const night = phase === 'night';
-  const sunColour: [number, number, number] | string = glow ? (night ? [1.3, 1.35, 1.5] : phase === 'dusk' ? [2.2, 1.3, 0.6] : [2.2, 2.0, 1.6]) : night ? '#e8ecf5' : phase === 'dusk' ? '#ffc08a' : '#fff6dc';
-  const STENCIL = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp } as const;
+  const sunColour: [number, number, number] | string = glow
+    ? night
+      ? [1.3, 1.35, 1.5]
+      : phase === 'dusk'
+        ? [2.2, 1.3, 0.6]
+        : [2.2, 2.0, 1.6]
+    : night
+      ? '#e8ecf5'
+      : phase === 'dusk'
+        ? '#ffc08a'
+        : '#fff6dc';
+  const STENCIL = {
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.EqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp,
+    stencilZFail: THREE.KeepStencilOp,
+    stencilZPass: THREE.KeepStencilOp,
+  } as const;
   return (
     <>
       {/* The front door's opening, marked in the stencil before anything else is drawn; nothing of it is seen. */}
-      <mesh ref={mask} position={[door.x, (DOOR_H + DOOR_LAP) / 2, door.z]} rotation={[0, Math.PI / 2, 0]} renderOrder={-20} frustumCulled={false} {...NO_AIM}>
+      <mesh
+        ref={mask}
+        position={[door.x, (DOOR_H + DOOR_LAP) / 2, door.z]}
+        rotation={[0, Math.PI / 2, 0]}
+        renderOrder={-20}
+        frustumCulled={false}
+        {...NO_AIM}
+      >
         <planeGeometry args={[CELL + 2 * DOOR_LAP, DOOR_H + DOOR_LAP]} />
-        <meshBasicMaterial side={THREE.DoubleSide} colorWrite={false} depthWrite={false} depthTest={false} fog={false} stencilWrite stencilRef={1} stencilFunc={THREE.AlwaysStencilFunc} stencilZPass={THREE.ReplaceStencilOp} />
+        <meshBasicMaterial
+          side={THREE.DoubleSide}
+          colorWrite={false}
+          depthWrite={false}
+          depthTest={false}
+          fog={false}
+          stencilWrite
+          stencilRef={1}
+          stencilFunc={THREE.AlwaysStencilFunc}
+          stencilZPass={THREE.ReplaceStencilOp}
+        />
       </mesh>
       <group ref={group}>
         <mesh renderOrder={-10} {...NO_AIM}>

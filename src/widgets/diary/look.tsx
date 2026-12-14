@@ -1,18 +1,22 @@
-import { todaysWords, type DiaryBody } from './fields';
-import { dayKey } from '../from';
+type DiaryBody = { title?: string; colour?: string };
+
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, fitText, shade, wrapText } from '../../game/textures';
-import { useVisitRows } from '../../ui/kit';
 
 /**
  * A diary lying open, with a ribbon: the date on the left page, and on the
  * right the start of today's page, or ruled lines waiting when there is none.
  */
-export default function Diary({ p, style, source }: LookProps<DiaryBody>) {
+export default function Diary({ p, style }: LookProps<DiaryBody>) {
   const widget = p.widget;
-  const mine = useVisitRows(widget, source);
-  const day = dayKey();
-  const words = todaysWords(widget, mine, day).replace(/^#+\s.*$/gm, '').replace(/[*_`>#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 260);
+
+  const day = widget.content?.pages?.at(-1)?.date ?? new Date().toISOString().slice(0, 10);
+  const words = (widget.content?.pages?.at(-1)?.text ?? '')
+    .replace(/^#+\s.*$/gm, '')
+    .replace(/[*_`>#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 260);
   const cover = widget.colour ?? style.accent;
   const tex = useTexture(
     () =>

@@ -13,6 +13,7 @@ export const normalEmail = (email: string): string => email.trim().toLowerCase()
 export async function deriveKey(email: string, password: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  // Stable v1 salt prefix is part of every existing account credential.
   const salt = enc.encode(`walkable-cabane/v1/${normalEmail(email)}`);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ROUNDS }, key, 256));
   let s = '';

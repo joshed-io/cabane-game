@@ -57,9 +57,6 @@ a { color: var(--gold); }
 .start-card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .start-card .small { font-size: 14px; }
 .start-card h3 { margin: 0; font-size: 18px; color: var(--ink); }
-.game-card { width: 100%; padding: 12px 14px; background: #1f160f; border: 2px solid var(--wood-2); display: grid; gap: 10px; }
-.game-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.game-card .edit { padding-top: 10px; border-top: 1px dashed rgba(138,106,63,.5); }
 button.danger { border-color: var(--bad); color: var(--bad); }
 
 /* ---- the game ---- */
@@ -197,12 +194,8 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .chart .dot { fill: #33506b; } .chart .dot.last, .chart .bar.last { fill: #b3402e; } .chart .bar { fill: #4f6f8f; }
 .big-number .delta { font-size: 16px; }
 
-/* ---- said when the level changes under the player ---- */
+/* ---- connection status ---- */
 .warning { color: var(--gold); border-left: 3px solid var(--gold); padding-left: 10px; }
-.level-notice { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); width: min(560px, calc(100% - 28px)); font-size: 16px; line-height: 1.4;
-  background: rgba(13,10,8,.88); border: 2px solid var(--gold); padding: 10px 16px; }
-.level-notice b { display: block; font-size: 19px; color: var(--gold); margin-bottom: 4px; }
-.level-notice p { margin: 4px 0 0; }
 .toast { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; background: rgba(13,10,8,.8); border: 1px solid var(--gold); padding: 4px 14px; animation: toast 5s ease both; }
 @keyframes toast { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 
@@ -256,3 +249,11 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .diary-month td button.today { border-color: var(--gold); }
 .diary-month td button.picked { background: var(--paper); color: var(--paper-ink); }
 .diary-page { padding: 4px 14px; background: rgba(0,0,0,.22); border-left: 3px solid var(--edge); margin-bottom: 12px; }
+.start-card {overflow-wrap:anywhere}
+.start-card pre {white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:#0003;border-radius:8px}
+.start-card a {color:#ffd69b;text-underline-offset:4px}
+.start-card .row {gap:1.2rem;flex-wrap:wrap}
+.start-card input[type=checkbox],.panel input[type=checkbox] {width:auto}
+.start-card form {margin-top:1.4rem}
+.panel textarea {width:100%;min-height:7em;font:inherit;padding:.75em}
+.panel figure img {max-width:100%;max-height:55vh}

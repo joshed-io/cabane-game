@@ -12,14 +12,19 @@ import { bake, type Colour } from './bake';
 import { shown } from './rooms';
 
 // The pieces a widget's look is built from: boxes, painted faces, a picture
-// from the workspace, and the box the player aims at. A look is in its widget's
+// from the world, and the box the player aims at. A look is in its widget's
 // folder (src/widgets/<type>/look.tsx) and builds its object from these.
 //
 // A widget's front faces +z. A wall widget has its origin on the wall, at the
 // height it hangs; a floor widget on the floor; a table thing on the table's top.
 
 /** What a widget's look is given. `p.widget` is the widget; `p.span` the wall faces it got. */
-export type LookProps<B extends object = Record<string, unknown>> = { p: Placement & { widget: Widget<B> }; style: Style; source: Source; glow?: boolean };
+export type LookProps<B extends object = Record<string, unknown>> = {
+  p: Placement & { widget: Widget<B> };
+  style: Style;
+  source: Source;
+  glow?: boolean;
+};
 
 /** The font small handwriting is set in: post-its, lists, notes. */
 export const HAND = '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -29,7 +34,30 @@ export const HAND = '"Helvetica Neue", Helvetica, Arial, sans-serif';
  * What's aimed at is what the look draws, within a small margin (src/game/aim.ts);
  * `box` is no longer used and is kept so existing looks need no change.
  */
-export function Interactable({ p, children }: { p: Placement; box?: { size: [number, number, number]; at: [number, number, number] }; children: ReactNode }) {
+const wallFit: Record<string, number> = {
+  sign: 0.76,
+  poster: 0.72,
+  chalkboard: 0.76,
+  slate: 0.76,
+  board: 0.86,
+  month: 0.74,
+  gauge: 0.95,
+  progress: 0.79,
+  choice: 0.76,
+  chart: 0.98,
+  scoreboard: 0.92,
+  painting: 0.92,
+  gallery: 0.92,
+  note: 0.78,
+};
+export function Interactable({
+  p,
+  children,
+}: {
+  p: Placement;
+  box?: { size: [number, number, number]; at: [number, number, number] };
+  children: ReactNode;
+}) {
   const ref = useRef<THREE.Group>(null);
   useEffect(() => {
     const g = ref.current!;
@@ -39,7 +67,13 @@ export function Interactable({ p, children }: { p: Placement; box?: { size: [num
     };
   }, [p.widget.id]);
   return (
-    <group ref={ref} position={[p.x, p.y, p.z]} rotation={[0, p.rotY, 0]} userData={{ widgetId: p.widget.id }}>
+    <group
+      ref={ref}
+      scale={p.widget.place.size * (wallFit[p.widget.type] ?? 1)}
+      position={[p.x, p.y, p.z]}
+      rotation={[0, p.rotY, 0]}
+      userData={{ widgetId: p.widget.id }}
+    >
       <Bake>{children}</Bake>
     </group>
   );
@@ -57,14 +91,33 @@ export type { Colour };
  * `unlit` draws it in its own colour whatever the light, as a lamp's shade or a
  * lit lantern is; it casts no shadow.
  */
-export function Box({ size, at, color, rot, unlit = false }: { size: [number, number, number]; at: [number, number, number]; color: Colour; rot?: [number, number, number]; unlit?: boolean }) {
+export function Box({
+  size,
+  at,
+  color,
+  rot,
+  unlit = false,
+}: {
+  size: [number, number, number];
+  at: [number, number, number];
+  color: Colour;
+  rot?: [number, number, number];
+  unlit?: boolean;
+}) {
   const bake = useContext(BakeCtx);
   // Every render may have moved it or changed its colour, or a group above it: the bake is made again after the commit.
   useLayoutEffect(() => bake?.dirty());
   useEffect(() => () => bake?.dirty(), [bake]);
   if (bake) {
     return (
-      <mesh position={at} rotation={rot} visible={false} matrixAutoUpdate={false} raycast={NO_RAYCAST} userData={{ bake: unlit ? 'unlit' : 'lit', colour: color }}>
+      <mesh
+        position={at}
+        rotation={rot}
+        visible={false}
+        matrixAutoUpdate={false}
+        raycast={NO_RAYCAST}
+        userData={{ bake: unlit ? 'unlit' : 'lit', colour: color }}
+      >
         <boxGeometry args={size} />
       </mesh>
     );
@@ -133,7 +186,19 @@ export function Bake({ children }: { children: ReactNode }) {
 }
 
 /** A flat panel showing a texture, lit like everything else. */
-export function Face({ size, at, map, rot, glow = 0 }: { size: [number, number]; at: [number, number, number]; map: THREE.Texture; rot?: [number, number, number]; glow?: number }) {
+export function Face({
+  size,
+  at,
+  map,
+  rot,
+  glow = 0,
+}: {
+  size: [number, number];
+  at: [number, number, number];
+  map: THREE.Texture;
+  rot?: [number, number, number];
+  glow?: number;
+}) {
   return (
     <mesh position={at} rotation={rot} receiveShadow>
       <planeGeometry args={size} />
@@ -208,7 +273,7 @@ export function Markers() {
   );
 }
 
-/** An image from the workspace as a texture, fetched when the player first steps into the room it hangs in. */
+/** An image from the world as a texture, fetched when the player first steps into the room it hangs in. */
 export function usePicture(source: Source, image: string | undefined, zone: number): { pic: Picture | null; failed: boolean } {
   const here = useGame((s) => s.zone === zone);
   const [wanted, setWanted] = useState(false);
@@ -218,6 +283,7 @@ export function usePicture(source: Source, image: string | undefined, zone: numb
     if (here) setWanted(true);
   }, [here]);
   useEffect(() => {
+    setPic(null);
     if (!wanted || !image) return;
     let alive = true;
     setFailed(false);

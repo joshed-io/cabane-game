@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { DocumentsBody } from './fields';
+type DocumentsBody = { count: number; files: object[] };
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, hash, rng } from '../../game/textures';
 
@@ -11,7 +11,12 @@ export default function Documents({ p }: LookProps<DocumentsBody>) {
     const r = rng(hash(widget.id));
     // Each sheet is a centimetre, so a long run of files reads as a real pile.
     const per = n > 6 ? [Math.ceil(n / 2), Math.floor(n / 2)] : [n];
-    return per.map((k, i) => ({ x: per.length === 1 ? 0 : -0.1 + i * 0.2, z: (r() - 0.5) * 0.05, turn: (r() - 0.5) * 0.3, h: Math.min(0.22, 0.01 * k + 0.008) }));
+    return per.map((k, i) => ({
+      x: per.length === 1 ? 0 : -0.1 + i * 0.2,
+      z: (r() - 0.5) * 0.05,
+      turn: (r() - 0.5) * 0.3,
+      h: Math.min(0.22, 0.01 * k + 0.008),
+    }));
   }, [widget.id, n]);
   const sheet = useTexture(
     () =>

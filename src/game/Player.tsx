@@ -63,7 +63,12 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
   }, []);
   const byId = useMemo(() => new Map(layout.placements.map((p) => [p.widget.id, p])), [layout]);
   const step = useRef(0);
-  const aimed = useRef<{ view: number; layout: Layout | null; frames: number; id: string | null }>({ view: NaN, layout: null, frames: 0, id: null });
+  const aimed = useRef<{ view: number; layout: Layout | null; frames: number; id: string | null }>({
+    view: NaN,
+    layout: null,
+    frames: 0,
+    id: null,
+  });
 
   // A new layout keeps the player where they were in their room, when that room is still there;
   // otherwise they start again at the door.
@@ -77,8 +82,9 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     const resumed = fresh && start ? start(layout) : null;
     if (kept) Object.assign(player, kept);
     else if (resumed) Object.assign(player, resumed);
-    else if (fresh || zoneAt(layout, player.x, player.z) < 0 || (prev && prev !== layout)) Object.assign(player, { ...layout.spawn, pitch: 0 });
-  }, [layout]);
+    else if (fresh || zoneAt(layout, player.x, player.z) < 0 || (prev && prev !== layout))
+      Object.assign(player, { ...layout.spawn, pitch: 0 });
+  }, [layout.floor]);
 
   useEffect(() => {
     const canvas = gl.domElement;

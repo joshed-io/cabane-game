@@ -3,8 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Raycaster, Vector2 } from 'three';
 import type * as THREE from 'three';
 import type { Source } from '../source/types';
-import { CELL, buildLayout, zoneAt, type Layout } from '../world/layout';
-import { normalizeWidget, type Widget, type World } from '../world/schema';
+import { CELL, planHouse, buildLayout, zoneAt, type Layout } from '../world/layout';
+import { type World } from '../world/schema';
 import { Ctx } from './context';
 import { Hud, MapOverlay, Modal } from './Overlay';
 import { Player, poseFacing, type StartAt } from './Player';
@@ -21,21 +21,7 @@ import { setTextureDetail } from './textures';
  */
 export const PIXELS = { chunky: 270, retro: 400, sharp: 0, smooth: 0 } as const;
 export type PixelMode = keyof typeof PIXELS;
-export const isPixelMode = (v: unknown): v is PixelMode => typeof v === 'string' && v in PIXELS;
-
-/** The note at the end of the hall: what this cabin holds, and how to move. */
-function welcome(world: World): Widget {
-  const rooms = world.rooms.map((r) => `- **${r.name}**: ${r.widgets.length} ${r.widgets.length === 1 ? 'widget' : 'widgets'}`).join('\n');
-  const text = [
-    `# ${world.name}`,
-    world.rooms.length ? `${world.rooms.length} ${world.rooms.length === 1 ? 'room' : 'rooms'} off this hall:\n\n${rooms}` : world.levelFound ? 'The level writes no rooms yet.' : 'There is no level file yet, so there are no rooms. Write one, and the cabin appears around you within a few seconds.',
-    'Everything here is drawn from a level kept in the workspace: a room is here because the level wrote it, and holds what the level put in it. The game itself knows no room by name.',
-    'A lit lantern beside a door means something in that room needs you; the map lists each one.',
-    ...(world.outside ? ['The front door is behind you, at this end of the hall: the yard is outside.'] : []),
-    '**Moving:** W A S D or the arrow keys. Click the view to look with the mouse; **Q** or **Esc** frees it, and **Q** again takes it back. **E** uses what you are looking at and closes it again, **M** opens the map.',
-  ].join('\n\n');
-  return normalizeWidget({ type: 'note', id: 'welcome', label: 'Welcome', title: world.name, text }, 'hall', 0);
-}
+export const isPixelMode = (v: unknown): v is PixelMode => typeof v === 'string' && Object.hasOwn(PIXELS, v);
 
 /** The steps down from the screen's own resolution, taken one at a time while the view can't keep up. */
 const EASE = [2, 1.5, 1, 0.75] as const;
@@ -207,14 +193,24 @@ function installDebug(layout: Layout): () => void {
       return hits
         .sort((a, b) => a.distance - b.distance)
         .slice(0, 6)
-        .map((h) => ({ name: `${h.object.type}${h.object.userData.widgetId ? ` ${h.object.userData.widgetId}` : ''}${h.object.parent?.type ? ` in ${h.object.parent.type}` : ''}`, distance: Math.round(h.distance * 100) / 100, zone: zoneAt(layout, h.point.x, h.point.z), point: h.point.toArray().map((n) => Math.round(n * 100) / 100) }));
+        .map((h) => ({
+          name: `${h.object.type}${h.object.userData.widgetId ? ` ${h.object.userData.widgetId}` : ''}${h.object.parent?.type ? ` in ${h.object.parent.type}` : ''}`,
+          distance: Math.round(h.distance * 100) / 100,
+          zone: zoneAt(layout, h.point.x, h.point.z),
+          point: h.point.toArray().map((n) => Math.round(n * 100) / 100),
+        }));
     },
     rooms: () => layout.plans.map((p) => p.room.id),
     widgets: () => layout.placements.map((p) => p.widget.id),
     props: () => layout.props.map((p) => p.key),
     state: () => ({ ...game.get(), target: game.get().target?.id ?? null, open: game.get().open?.id ?? null, player: { ...player } }),
     goto(roomId: string): boolean {
-      const to = roomId === 'hall' ? layout.spawn : roomId === 'outside' && layout.yard ? layout.yard.entry : layout.plans.find((p) => p.room.id === roomId)?.entry;
+      const to =
+        roomId === 'hall'
+          ? layout.spawn
+          : roomId === 'outside' && layout.yard
+            ? layout.yard.entry
+            : layout.plans.find((p) => p.room.id === roomId)?.entry;
       if (to) Object.assign(player, { x: to.x, z: to.z, yaw: to.yaw, pitch: 0 });
       return Boolean(to);
     },
@@ -233,9 +229,17 @@ function installDebug(layout: Layout): () => void {
       Object.assign(player, { x, z, yaw, pitch });
     },
     /** The hall's floor, in metres: from `x0` to `x1` along it, from `z0` to `z1` across. */
-    hall: () => ({ x0: layout.hall.cx0 * CELL, x1: (layout.hall.cx0 + layout.hall.len) * CELL, z0: layout.hall.cz0 * CELL, z1: (layout.hall.cz0 + layout.hall.rows) * CELL }),
+    hall: () => ({
+      x0: layout.hall.cx0 * CELL,
+      x1: (layout.hall.cx0 + layout.hall.len) * CELL,
+      z0: layout.hall.cz0 * CELL,
+      z1: (layout.hall.cz0 + layout.hall.rows) * CELL,
+    }),
     /** Where the yard's front door, gate and entry are, when there is a yard. */
-    yard: () => (layout.yard ? { door: layout.yard.door, gate: layout.yard.gate, entry: layout.yard.entry, cols: layout.cols, rows: layout.rows } : null),
+    yard: () =>
+      layout.yard
+        ? { door: layout.yard.door, gate: layout.yard.gate, entry: layout.yard.entry, cols: layout.cols, rows: layout.rows }
+        : null,
     close: () => game.set({ open: null, mapOpen: false }),
     map: () => game.set({ mapOpen: true }),
   };
@@ -245,13 +249,46 @@ function installDebug(layout: Layout): () => void {
   };
 }
 
-export function Game({ source, world, pixels, steady = false, start, onExit }: { source: Source; world: World; pixels: PixelMode; steady?: boolean; start?: StartAt; onExit: () => void }) {
-  // What the level hangs in the hall comes first, so it gets the best of the foyer; the welcome note follows.
-  const layout = useMemo(() => buildLayout(world, [...world.hall, welcome(world)]), [world]);
+export function Game({
+  source,
+  world,
+  pixels,
+  steady = false,
+  start,
+  onExit,
+}: {
+  source: Source;
+  world: World;
+  pixels: PixelMode;
+  steady?: boolean;
+  start?: StartAt;
+  onExit: () => void;
+}) {
+  const plan = useMemo(() => planHouse(world), [world.architecture]);
+  const base = useMemo(() => buildLayout(world, plan), [plan, world.structure]);
+  const layout = useMemo(() => {
+    const rooms = [world.hall, ...world.rooms, ...(world.outside ? [world.outside.room] : [])];
+    const current = new Map(rooms.flatMap((r) => r.widgets.map((w) => [w.id, w] as const)));
+    return {
+      ...base,
+      plans: base.plans.map((p, i) => ({ ...p, room: world.rooms[i]! })),
+      placements: base.placements.map((p) => {
+        const widget = current.get(p.widget.id)!;
+        return p.widget === widget ? p : { ...p, widget };
+      }),
+    };
+  }, [base, world]);
+  useEffect(() => {
+    const open = game.get().open;
+    if (open) game.set({ open: layout.placements.find((p) => p.widget.id === open.id)?.widget ?? null });
+  }, [layout]);
   const [ease, setEase] = useState(0);
   const dpr = useDpr(pixels, ease);
   useEffect(() => {
-    if (ease) console.info(`The view was slow to draw, so it's now drawn at ${EASE[ease]}x at most. Add &steady to the address to keep full resolution.`);
+    if (ease)
+      console.info(
+        `The view was slow to draw, so it's now drawn at ${EASE[ease]}x at most. Add &steady to the address to keep full resolution.`,
+      );
   }, [ease]);
   const smooth = pixels === 'smooth';
   // Before anything is painted: the scene below makes its pictures as it mounts.
@@ -259,10 +296,6 @@ export function Game({ source, world, pixels, steady = false, start, onExit }: {
   const ctx = useMemo(() => ({ source, world, layout }), [source, world, layout]);
 
   useEffect(() => installDebug(layout), [layout]);
-  useEffect(() => {
-    if (layout.notes.length) console.warn('Layout notes:', layout.notes);
-    if (world.warnings.length) console.warn('World warnings:', world.warnings);
-  }, [layout, world]);
   // Leaving the game leaves nothing behind for the next one.
   useEffect(
     () => () => {
@@ -276,7 +309,14 @@ export function Game({ source, world, pixels, steady = false, start, onExit }: {
     <Ctx.Provider value={ctx}>
       <div className="game" data-pixels={pixels}>
         {/* In smooth, the effects pass does the anti-aliasing, so the canvas itself needs none. */}
-        <Canvas flat frameloop="demand" dpr={dpr} shadows={smooth ? 'percentage' : false} gl={{ antialias: false, stencil: true, powerPreference: 'high-performance' }} camera={{ fov: 72, near: 0.05, far: 90 }}>
+        <Canvas
+          flat
+          frameloop="demand"
+          dpr={dpr}
+          shadows={smooth ? 'percentage' : false}
+          gl={{ antialias: false, stencil: true, powerPreference: 'high-performance' }}
+          camera={{ fov: 72, near: 0.05, far: 90 }}
+        >
           <Scene layout={layout} source={source} depth={smooth} />
           <Player layout={layout} start={start} />
           <Pace />

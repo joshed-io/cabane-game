@@ -29,6 +29,7 @@ export default function Timeline({ p, style }: LookProps<TimelineBody>) {
           ctx.fillText(wrapText(ctx, widget.title.toUpperCase(), w - 16, 1)[0] ?? '', 8, 6);
           top = 18;
         }
+        if (!events.length) return;
         const axis = Math.round(top + (h - top) / 2);
         const mx = 12;
         const first = events[0]!.at.getTime();
@@ -66,7 +67,7 @@ export default function Timeline({ p, style }: LookProps<TimelineBody>) {
           ctx.font = `bold 8px ${FONT}`;
           const lines = e.text ? wrapText(ctx, e.text, maxW, 2) : [];
           const date = sayDate(e.at, e.precision);
-          const lw = Math.max(...lines.map((l) => ctx.measureText(l).width), (ctx.font = `6.5px ${FONT}`, ctx.measureText(date).width));
+          const lw = Math.max(...lines.map((l) => ctx.measureText(l).width), ((ctx.font = `6.5px ${FONT}`), ctx.measureText(date).width));
           const centred = Math.max(2, Math.min(w - 2 - lw, ex - lw / 2));
           const boxH = 8 + lines.length * 9;
           const sides: Array<'above' | 'below'> = [prefer, prefer === 'above' ? 'below' : 'above'];

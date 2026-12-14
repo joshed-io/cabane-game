@@ -1,4 +1,4 @@
-import type { MailboxBody } from './fields';
+type MailboxBody = { count: number };
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, grain } from '../../game/textures';
 

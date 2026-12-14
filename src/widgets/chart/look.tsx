@@ -13,6 +13,7 @@ export default function Chart({ p, style }: LookProps<ChartBody>) {
         ctx.fillStyle = '#f1ead6';
         ctx.fillRect(0, 0, w, h);
         const { values, goal } = widget;
+        if (!values.length) return;
         const lo = Math.min(...values, goal ?? Infinity);
         const hi = Math.max(...values, goal ?? -Infinity);
         const pad = (hi - lo || 1) * 0.12;

@@ -1,13 +1,26 @@
 import type { Source } from '../../source/types';
-import { dueSoon, pinsNow, type BoardBody, type Pin } from './fields';
-import { useVisitRows } from '../../ui/kit';
+type Pin = {
+  colour: 'yellow' | 'pink' | 'green' | 'blue' | 'orange' | 'white';
+  done?: boolean;
+  kind: string;
+  text: string;
+  image?: string;
+};
+type BoardBody = { pins: Pin[] };
 import { Box, Face, HAND, Interactable, usePicture, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, fitText, FONT, grain, wrapText } from '../../game/textures';
 import { useMemo } from 'react';
 
 // A cork board: post-its, todos and photos, the urgent ones with a red pin.
 
-const PAPER: Record<Pin['colour'], string> = { yellow: '#f6e27a', pink: '#f4b3c2', green: '#bde0ae', blue: '#b0d2ee', orange: '#f5c084', white: '#f4f0e2' };
+const PAPER: Record<Pin['colour'], string> = {
+  yellow: '#f6e27a',
+  pink: '#f4b3c2',
+  green: '#bde0ae',
+  blue: '#b0d2ee',
+  orange: '#f5c084',
+  white: '#f4f0e2',
+};
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -21,15 +34,18 @@ function pinRects(n: number, wide: boolean): { W: number; H: number; top: number
   const shown = Math.min(n, cols * rows);
   const pitchX = (W - 12) / cols;
   const pitchY = (H - top - 4) / rows;
-  const rects = Array.from({ length: shown }, (_, i) => ({ x: 6 + (i % cols) * pitchX + 3, y: top + Math.floor(i / cols) * pitchY + 3, w: pitchX - 6, h: pitchY - 7 }));
+  const rects = Array.from({ length: shown }, (_, i) => ({
+    x: 6 + (i % cols) * pitchX + 3,
+    y: top + Math.floor(i / cols) * pitchY + 3,
+    w: pitchX - 6,
+    h: pitchY - 7,
+  }));
   return { W, H, top, rects, more: n - shown };
 }
 
 export default function Board({ p, style, source }: LookProps<BoardBody>) {
   const wide = p.span === 2;
-  // A todo ticked in this visit is ticked on the wall at once.
-  const mine = useVisitRows(p.widget, source);
-  const widget = useMemo(() => (mine.length ? { ...p.widget, pins: pinsNow(p.widget.pins, mine) } : p.widget), [p.widget, mine]);
+  const widget = p.widget;
   const lay = useMemo(() => pinRects(widget.pins.length, wide), [widget.pins.length, wide]);
   const tex = useTexture(
     () =>
@@ -54,7 +70,7 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
         lay.rects.forEach((rect, i) => {
           const pin = widget.pins[i]!;
           const last = i === lay.rects.length - 1 && lay.more > 0;
-          const hot = pin.urgent || dueSoon(pin);
+          const hot = widget.flag;
           ctx.save();
           ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
           ctx.rotate((r() - 0.5) * 0.09);
@@ -86,7 +102,15 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
             const todo = pin.kind === 'todo';
             const indent = todo ? 10 : 0;
             // A few words are written large; more are written smaller, down to what can still be read up close.
-            const fit = fitText(ctx, pin.text, rect.w - 8 - indent, rect.h - 11, rect.w > 60 ? [10, 9, 8, 7, 6, 5] : [8, 7, 6, 5], (px) => `bold ${px}px ${HAND}`, 1.12);
+            const fit = fitText(
+              ctx,
+              pin.text,
+              rect.w - 8 - indent,
+              rect.h - 11,
+              rect.w > 60 ? [10, 9, 8, 7, 6, 5] : [8, 7, 6, 5],
+              (px) => `bold ${px}px ${HAND}`,
+              1.12,
+            );
             ctx.fillStyle = pin.done ? 'rgba(43,33,24,0.45)' : '#2b2118';
             fit.lines.forEach((l, k) => ctx.fillText(l, x + 4 + indent, y + 8 + k * fit.lh));
             if (todo) {
@@ -117,7 +141,7 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
           ctx.restore();
         });
       }),
-    [widget.id, widget.label, widget.pins, lay],
+    [widget.id, widget.label, widget.pins, widget.flag, lay],
   );
   const W = lay.W / 100;
   const H = lay.H / 100;
@@ -138,7 +162,19 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
 }
 
 /** A photo pinned to a board: the image, fitted inside the space the board's face left for it. */
-function PinnedPhoto({ image, source, zone, at, win }: { image: string; source: Source; zone: number; at: [number, number, number]; win: { w: number; h: number } }) {
+function PinnedPhoto({
+  image,
+  source,
+  zone,
+  at,
+  win,
+}: {
+  image: string;
+  source: Source;
+  zone: number;
+  at: [number, number, number];
+  win: { w: number; h: number };
+}) {
   const { pic } = usePicture(source, image, zone);
   if (!pic) return null;
   const w = Math.min(win.w, win.h * pic.aspect);

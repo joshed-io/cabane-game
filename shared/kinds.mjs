@@ -1,4 +1,4 @@
-// Shared by the world service and the next renderer. Footprints in metres,
+// Shared by the world service and the renderer. Footprints in metres,
 // at size one, including a table where an object brings its own.
 export const walls = ['back', 'left', 'right', 'front'];
 export const styles = ['cabin', 'gallery', 'study', 'stone', 'workshop', 'parlour'];

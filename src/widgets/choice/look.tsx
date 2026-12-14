@@ -1,14 +1,12 @@
-import { useMemo } from 'react';
-import { pickOf, type ChoiceBody } from './fields';
+type ChoiceBody = { question: string; options: string[] };
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, fitText } from '../../game/textures';
-import { mergeRows, useVisitRows } from '../../ui/kit';
 
 /** A card on the wall: the question, and a box per answer, the one picked ticked. */
-export default function Choice({ p, style, source }: LookProps<ChoiceBody>) {
+export default function Choice({ p, style }: LookProps<ChoiceBody>) {
   const widget = p.widget;
-  const mine = useVisitRows(widget, source);
-  const picked = useMemo(() => pickOf(widget, mergeRows(widget.rows ?? [], mine))?.option ?? null, [widget, mine]);
+
+  const picked = widget.content?.options?.find((o) => o.id === widget.content?.answer)?.text;
   const tex = useTexture(
     () =>
       drawnTexture(140, 120, `choice:${widget.id}:${picked ?? ''}`, (ctx, _r, w) => {

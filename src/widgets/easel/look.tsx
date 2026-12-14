@@ -1,7 +1,7 @@
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, grain, shade } from '../../game/textures';
+import { drawnTexture, grain, shade, fitText } from '../../game/textures';
 
-/** An easel holding a sketch of what it links to. */
+/** Words on a canvas. */
 export default function Easel({ p, style }: LookProps) {
   const tex = useTexture(
     () =>
@@ -10,16 +10,13 @@ export default function Easel({ p, style }: LookProps) {
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = '#3d4a5c';
         ctx.fillRect(0, 0, w, 9);
-        ctx.fillStyle = '#c9c2b0';
-        ctx.fillRect(6, 15, 40, 4);
-        const tiles = ['#d9b36c', '#8fb3a1', '#c98a7a', '#9aa7c2'];
-        for (let i = 0; i < 4; i++) {
-          ctx.fillStyle = tiles[i]!;
-          ctx.fillRect(6 + (i % 2) * 44, 25 + Math.floor(i / 2) * 22, 40, 18);
-        }
+        const fit = fitText(ctx, p.widget.content?.text ?? '', 84, 51, [14, 12, 10, 8], (px) => px + 'px Georgia');
+        ctx.font = fit.px + 'px Georgia';
+        ctx.textAlign = 'center';
+        fit.lines.forEach((line, i) => ctx.fillText(line, 48, 38 + (i - (fit.lines.length - 1) / 2) * fit.lh));
         grain(ctx, r, w, h, 0.015);
       }),
-    [p.widget.id],
+    [p.widget.id, p.widget.content?.text],
   );
   return (
     <Interactable p={p} box={{ size: [1.0, 1.9, 0.8], at: [0, 0.95, 0] }}>

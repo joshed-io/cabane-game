@@ -1,4 +1,4 @@
-import { CELL, DOOR_H, EAVE_H, GROUND, PORCH_H, type Layout, type Prop, type Yard } from '../world/layout';
+import { CELL, DOOR_H, EAVE_H, GROUND, PORCH_H, type Layout, type Yard } from '../world/layout';
 import { Mesher, linear, type V3 } from './mesher';
 
 // The outside of the house as geometry: the ground, the path, the porch, the
@@ -33,7 +33,14 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   const yard = layout.yard;
   if (!yard) return null;
   const { cols, rows } = layout;
-  const out: OutsidePieces = { ground: new Mesher(), path: new Mesher(), porch: new Mesher(), walls: new Mesher(), roof: new Mesher(), plain: new Mesher() };
+  const out: OutsidePieces = {
+    ground: new Mesher(),
+    path: new Mesher(),
+    porch: new Mesher(),
+    walls: new Mesher(),
+    roof: new Mesher(),
+    plain: new Mesher(),
+  };
   const s = yard.style;
   const X0 = yard.house.x0 * CELL;
   const X1 = yard.house.x1 * CELL;
@@ -47,13 +54,36 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   const cz = D / 2;
   const R = GROUND_REACH;
   const g = (x: number, z: number): [number, number] => [x / CELL, z / CELL];
-  out.ground.quad([[cx - R, -0.02, cz - R], [cx + R, -0.02, cz - R], [cx + R, -0.02, cz + R], [cx - R, -0.02, cz + R]], [0, 1, 0], [g(cx - R, cz - R), g(cx + R, cz - R), g(cx + R, cz + R), g(cx - R, cz + R)]);
+  out.ground.quad(
+    [
+      [cx - R, -0.02, cz - R],
+      [cx + R, -0.02, cz - R],
+      [cx + R, -0.02, cz + R],
+      [cx - R, -0.02, cz + R],
+    ],
+    [0, 1, 0],
+    [g(cx - R, cz - R), g(cx + R, cz - R), g(cx + R, cz + R), g(cx - R, cz + R)],
+  );
 
   // The path: from the gate to the porch, narrower than its cells.
   const pz = (yard.door.cz + 0.5) * CELL;
   const half = 0.75;
   const px1 = yard.porch.x0 * CELL;
-  out.path.quad([[0, 0.004, pz - half], [px1, 0.004, pz - half], [px1, 0.004, pz + half], [0, 0.004, pz + half]], [0, 1, 0], [[0, 0], [px1 / CELL, 0], [px1 / CELL, (2 * half) / CELL], [0, (2 * half) / CELL]]);
+  out.path.quad(
+    [
+      [0, 0.004, pz - half],
+      [px1, 0.004, pz - half],
+      [px1, 0.004, pz + half],
+      [0, 0.004, pz + half],
+    ],
+    [0, 1, 0],
+    [
+      [0, 0],
+      [px1 / CELL, 0],
+      [px1 / CELL, (2 * half) / CELL],
+      [0, (2 * half) / CELL],
+    ],
+  );
 
   // The porch: a deck, two posts, a beam, and a roof sloping down from the house.
   const p = yard.porch;
@@ -69,7 +99,21 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   const ov = 0.35;
   const slope: V3 = norm([-(high - low), X0 - pX0 + ov, 0]);
   const run = Math.hypot(X0 - pX0 + ov, high - low) / CELL;
-  out.roof.quad([[pX0 - ov, low, pZ0 - ov], [X0, high, pZ0 - ov], [X0, high, pZ1 + ov], [pX0 - ov, low, pZ1 + ov]], slope, [[0, 0], [run, 0], [run, (pZ1 - pZ0 + 2 * ov) / CELL], [0, (pZ1 - pZ0 + 2 * ov) / CELL]]);
+  out.roof.quad(
+    [
+      [pX0 - ov, low, pZ0 - ov],
+      [X0, high, pZ0 - ov],
+      [X0, high, pZ1 + ov],
+      [pX0 - ov, low, pZ1 + ov],
+    ],
+    slope,
+    [
+      [0, 0],
+      [run, 0],
+      [run, (pZ1 - pZ0 + 2 * ov) / CELL],
+      [0, (pZ1 - pZ0 + 2 * ov) / CELL],
+    ],
+  );
 
   // The house's outer walls: wherever a yard cell meets a cell of the house, up to the eaves. Over the front door, only above it.
   const isYard = (x: number, z: number) => x >= 0 && z >= 0 && x < cols && z < rows && layout.yard!.ground[z * cols + x]! !== GROUND.none;
@@ -93,7 +137,21 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
         const u0 = side.n[0] !== 0 ? side.a[1] / CELL : side.a[0] / CELL;
         const u1 = u0 + (side.n[0] !== 0 ? (side.b[1] - side.a[1]) / CELL : (side.b[0] - side.a[0]) / CELL);
         const v = (y: number) => y / 3.2;
-        out.walls.quad([[side.a[0], bottom, side.a[1]], [side.b[0], bottom, side.b[1]], [side.b[0], EAVE_H, side.b[1]], [side.a[0], EAVE_H, side.a[1]]], side.n, [[u0, v(bottom)], [u1, v(bottom)], [u1, v(EAVE_H)], [u0, v(EAVE_H)]]);
+        out.walls.quad(
+          [
+            [side.a[0], bottom, side.a[1]],
+            [side.b[0], bottom, side.b[1]],
+            [side.b[0], EAVE_H, side.b[1]],
+            [side.a[0], EAVE_H, side.a[1]],
+          ],
+          side.n,
+          [
+            [u0, v(bottom)],
+            [u1, v(bottom)],
+            [u1, v(EAVE_H)],
+            [u0, v(EAVE_H)],
+          ],
+        );
       }
     }
   }
@@ -101,8 +159,23 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   // The gable ends, front and back, under a roof whose ridge runs along the hall.
   const ridge = roofRidge(yard);
   const zm = (Z0 + Z1) / 2;
-  for (const [x, nx] of [[X0, -1], [X1, 1]] as const) {
-    out.walls.tri([[x, EAVE_H, Z0], [x, EAVE_H, Z1], [x, ridge, zm]], [nx, 0, 0], [[Z0 / CELL, EAVE_H / 3.2], [Z1 / CELL, EAVE_H / 3.2], [zm / CELL, ridge / 3.2]]);
+  for (const [x, nx] of [
+    [X0, -1],
+    [X1, 1],
+  ] as const) {
+    out.walls.tri(
+      [
+        [x, EAVE_H, Z0],
+        [x, EAVE_H, Z1],
+        [x, ridge, zm],
+      ],
+      [nx, 0, 0],
+      [
+        [Z0 / CELL, EAVE_H / 3.2],
+        [Z1 / CELL, EAVE_H / 3.2],
+        [zm / CELL, ridge / 3.2],
+      ],
+    );
   }
   const o = ROOF.overhang;
   const drop = o * ((ridge - EAVE_H) / (zm - Z0));
@@ -111,7 +184,21 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   for (const side of [-1, 1] as const) {
     const ze = side < 0 ? Z0 - o : Z1 + o;
     const n = norm([0, zm - Z0, side * (ridge - EAVE_H)]);
-    out.roof.quad([[X0 - o, EAVE_H - drop, ze], [X1 + o, EAVE_H - drop, ze], [X1 + o, ridge, zm], [X0 - o, ridge, zm]], n, [[0, 0], [along, 0], [along, len], [0, len]]);
+    out.roof.quad(
+      [
+        [X0 - o, EAVE_H - drop, ze],
+        [X1 + o, EAVE_H - drop, ze],
+        [X1 + o, ridge, zm],
+        [X0 - o, ridge, zm],
+      ],
+      n,
+      [
+        [0, 0],
+        [along, 0],
+        [along, len],
+        [0, len],
+      ],
+    );
   }
   // A ridge board, and a chimney through the back of the north slope.
   out.plain.box([(X0 + X1) / 2, ridge + 0.04, zm], [X1 - X0 + 2 * o, 0.12, 0.22], linear(s.roofColour, -0.08));
@@ -133,13 +220,14 @@ export function buildOutside(layout: Layout): OutsidePieces | null {
   // The windows' frames (their panes are drawn in outside.tsx, lit or not), and the bracket of the lantern by the door.
   for (const w of yard.windows) windowFrame(out.plain, w, trim);
   out.plain.box([X0 - 0.1, 2.27, dz0 + CELL + 0.45], [0.2, 0.04, 0.04], linear('#1c1612'));
-  // Trees, hedges, flowers and rocks.
-  for (const p of layout.props) if (p.zone === yard.zone) yardDecor(out.plain, p);
   return out;
 }
 
 /** A point `lx` along and `lz` out from something turned `rotY`, standing at (x, z). */
-const local = (x: number, z: number, rotY: number, lx: number, lz: number): [number, number] => [x + lx * Math.cos(rotY) + lz * Math.sin(rotY), z - lx * Math.sin(rotY) + lz * Math.cos(rotY)];
+const local = (x: number, z: number, rotY: number, lx: number, lz: number): [number, number] => [
+  x + lx * Math.cos(rotY) + lz * Math.sin(rotY),
+  z - lx * Math.sin(rotY) + lz * Math.cos(rotY),
+];
 
 /** Where the lantern by the front door hangs. */
 export function doorLantern(yard: Yard): { x: number; y: number; z: number } {
@@ -148,16 +236,16 @@ export function doorLantern(yard: Yard): { x: number; y: number; z: number } {
 
 /** Two legs, a board behind the widget, and a little roof over it. */
 function stand(m: Mesher, st: Yard['stands'][number]): void {
-  const w = st.span === 2 ? 3.8 : 1.8;
+  const w = st.width;
   const wood = linear('#6e5236');
   const dark = linear('#4e3a26');
-  const top = 1.55 + 0.8;
+  const top = st.y + st.height / 2;
   for (const lx of [-w / 2 + 0.06, w / 2 - 0.06]) {
     const [x, z] = local(st.x, st.z, st.rotY, lx, -0.07);
     m.box([x, top / 2, z], [0.09, top, 0.09], dark, st.rotY);
   }
   const [bx, bz] = local(st.x, st.z, st.rotY, 0, -0.045);
-  m.box([bx, 1.55, bz], [w, 1.5, 0.05], wood, st.rotY);
+  m.box([bx, st.y, bz], [w, st.height, 0.05], wood, st.rotY);
   const [rx, rz] = local(st.x, st.z, st.rotY, 0, 0.02);
   m.box([rx, top + 0.03, rz], [w + 0.2, 0.06, 0.32], dark, st.rotY);
 }
@@ -176,70 +264,6 @@ function windowFrame(m: Mesher, w: Yard['windows'][number], trim: V3): void {
   for (const lx of [-W / 2 - 0.05, W / 2 + 0.05]) m.box(at(lx, y, 0.04), [0.1, H, 0.08], trim, w.rotY);
   m.box(at(0, y, 0.07), [0.05, H, 0.03], trim, w.rotY);
   m.box(at(0, y + 0.12, 0.07), [W, 0.05, 0.03], trim, w.rotY);
-}
-
-const LEAVES = ['#3f7d4d', '#4f9160', '#2f6a3f', '#5a9a52'];
-const BLOOMS = ['#e5534b', '#f2c84b', '#f29bd2', '#ffffff', '#9b7bea', '#f08a3c'];
-
-/** A small random sequence that is the same for the same key. */
-function seq(key: string): () => number {
-  let a = 0;
-  for (let i = 0; i < key.length; i++) a = Math.imul(a ^ key.charCodeAt(i), 16777619) >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Outdoor decor, built from boxes into the yard's one mesh of plain colours. */
-function yardDecor(m: Mesher, p: Prop): void {
-  const r = seq(p.key);
-  const c = p.decor.colour;
-  switch (p.decor.type) {
-    case 'tree': {
-      const conifer = r() < 0.4;
-      const leaf = (i: number) => linear(c ?? LEAVES[(i + Math.floor(r() * 4)) % LEAVES.length]!, (r() - 0.5) * 0.04);
-      const s = 0.85 + r() * 0.35;
-      if (conifer) {
-        m.box([p.x, 0.6 * s, p.z], [0.24, 1.2 * s, 0.24], linear('#5b3f27'));
-        const tiers = [2.3, 1.8, 1.3, 0.8];
-        tiers.forEach((w, i) => m.box([p.x, (1.35 + i * 0.85) * s, p.z], [w * s, 0.95 * s, w * s], leaf(i), i * 0.4 + r()));
-      } else {
-        m.box([p.x, 1.1 * s, p.z], [0.3, 2.2 * s, 0.3], linear('#6b4a2e'));
-        m.box([p.x, 2.7 * s, p.z], [2.3 * s, 1.4 * s, 2.3 * s], leaf(0), r());
-        m.box([p.x + (r() - 0.5) * 0.4, 3.55 * s, p.z + (r() - 0.5) * 0.4], [1.75 * s, 1.0 * s, 1.75 * s], leaf(1), r() * 2);
-        m.box([p.x, 4.25 * s, p.z], [1.1 * s, 0.8 * s, 1.1 * s], leaf(2), r() * 3);
-      }
-      return;
-    }
-    case 'hedge': {
-      const green = c ?? '#3f6b35';
-      m.box([p.x, 0.58, p.z], [1.9, 1.16, 0.8], linear(green), p.rotY);
-      m.box([p.x, 1.18, p.z], [1.8, 0.08, 0.7], linear(green, 0.05), p.rotY);
-      return;
-    }
-    case 'flowers': {
-      m.box([p.x, 0.05, p.z], [1.6, 0.1, 0.55], linear('#5a3f2a'), p.rotY);
-      for (let i = 0; i < 16; i++) {
-        const [x, z] = local(p.x, p.z, p.rotY, (r() - 0.5) * 1.45, (r() - 0.5) * 0.4);
-        const h = 0.22 + r() * 0.16;
-        m.box([x, 0.1 + h / 2, z], [0.035, h, 0.035], linear('#4f8a3c'));
-        m.box([x, 0.13 + h, z], [0.12, 0.09, 0.12], linear(c ?? BLOOMS[Math.floor(r() * BLOOMS.length)]!), r());
-      }
-      return;
-    }
-    case 'rock': {
-      const grey = c ?? '#8a867e';
-      m.box([p.x, 0.27, p.z], [0.95, 0.55, 0.75], linear(grey), r() * 3);
-      m.box([p.x + (r() - 0.5) * 0.3, 0.6, p.z + (r() - 0.5) * 0.3], [0.6, 0.35, 0.5], linear(grey, 0.05), r() * 3);
-      m.box([p.x + 0.5, 0.13, p.z - 0.3], [0.35, 0.26, 0.3], linear(grey, -0.05), r() * 3);
-      return;
-    }
-    default:
-      return;
-  }
 }
 
 function norm(v: V3): V3 {

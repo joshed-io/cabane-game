@@ -120,14 +120,18 @@ function doorway(layout: Layout, at: { cx: number; cz: number }, outside: number
   const x0 = cx * CELL;
   const z0 = cz * CELL;
   const cell = { x0, z0, x1: x0 + CELL, z1: z0 + CELL };
-  const zoneOf = (x: number, z: number) => (x < 0 || z < 0 || x >= layout.cols || z >= layout.rows ? -1 : layout.zone[z * layout.cols + x]!);
+  const zoneOf = (x: number, z: number) =>
+    x < 0 || z < 0 || x >= layout.cols || z >= layout.rows ? -1 : layout.zone[z * layout.cols + x]!;
   const sides = [
     { x: 0, z: -1 },
     { x: 0, z: 1 },
     { x: -1, z: 0 },
     { x: 1, z: 0 },
   ];
-  const out = sides.find((d) => zoneOf(cx + d.x, cz + d.z) === outside && zoneOf(cx - d.x, cz - d.z) === inside) ?? sides.find((d) => zoneOf(cx + d.x, cz + d.z) === outside) ?? sides[0]!;
+  const out =
+    sides.find((d) => zoneOf(cx + d.x, cz + d.z) === outside && zoneOf(cx - d.x, cz - d.z) === inside) ??
+    sides.find((d) => zoneOf(cx + d.x, cz + d.z) === outside) ??
+    sides[0]!;
   // An edge of the cell, on the side `d`, a little wider than the cell.
   const edge = (d: { x: number; z: number }): Seg => {
     const mx = x0 + CELL / 2 + (d.x * CELL) / 2;
@@ -172,7 +176,8 @@ const ahead = new THREE.Vector3();
 /** How far along the view the nearest part of an opening is, as the fog measures it. */
 function depthOf(seg: Seg): number {
   let d = Infinity;
-  for (const [x, z] of seg) for (const y of [0, DOOR_H]) d = Math.min(d, (x - eye.x) * ahead.x + (y - eye.y) * ahead.y + (z - eye.z) * ahead.z);
+  for (const [x, z] of seg)
+    for (const y of [0, DOOR_H]) d = Math.min(d, (x - eye.x) * ahead.x + (y - eye.y) * ahead.y + (z - eye.z) * ahead.z);
   return d;
 }
 
@@ -201,11 +206,11 @@ export function Rooms({ layout, children }: { layout: Layout; children: (zone: n
           ...doorway(layout, plan.door, 0, plan.zone),
         };
       }),
-    [layout],
+    [layout.floor],
   );
 
   // The front door, from the yard: out onto the yard, in onto the hall.
-  const front = useMemo(() => (layout.yard ? doorway(layout, layout.yard.door, layout.yard.zone, 0) : null), [layout]);
+  const front = useMemo(() => (layout.yard ? doorway(layout, layout.yard.door, layout.yard.zone, 0) : null), [layout.floor]);
 
   useFrame(() => {
     const here = zoneAt(layout, player.x, player.z);
@@ -246,7 +251,9 @@ export function Rooms({ layout, children }: { layout: Layout; children: (zone: n
       let seen = here >= 0 && !fogged && frustum.intersectsBox(zr.door);
       // Angles from the line to the doorway looked through first: the front door, the player's own, or this room's.
       const through = fromYard ? front : (mine ?? zr);
-      const ref = inDoor ? through.out : { x: (through.outer[0][0] + through.outer[1][0]) / 2 - eye.x, z: (through.outer[0][1] + through.outer[1][1]) / 2 - eye.z };
+      const ref = inDoor
+        ? through.out
+        : { x: (through.outer[0][0] + through.outer[1][0]) / 2 - eye.x, z: (through.outer[0][1] + through.outer[1][1]) / 2 - eye.z };
       let lo = -Infinity;
       let hi = Infinity;
       const narrow = (seg: Seg) => {

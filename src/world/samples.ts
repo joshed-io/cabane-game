@@ -1,0 +1,98 @@
+import { kinds, styles, type Shape } from '../../shared/kinds.mjs';
+import type { Snapshot, Content, RoomRow, Thing, Entry } from './schema';
+const examples: Record<Shape, Content> = {
+  words: { text: 'Take a moment. What can wait until tomorrow?' },
+  list: {
+    items: [
+      { id: 'one', text: 'Sketch the ridge', detail: '2027-01-03' },
+      { id: 'two', text: 'Pack a picnic', done: true, detail: '2027-01-04' },
+    ],
+  },
+  number: { label: 'Trail', value: 7, max: 12, unit: 'km' },
+  series: { label: 'Morning walks', points: [3, 6, 2, 8, 7].map((v, i) => ({ t: '2027-01-0' + (i + 1), v })) },
+  pictures: {
+    pictures: ['lake-at-dawn', 'pine-ridge', 'orchard'].map((name) => ({
+      url: '/demo/images/' + name + '.svg',
+      caption: name.replaceAll('-', ' '),
+    })),
+  },
+  pages: { pages: [{ id: 'a', title: 'At dawn', text: 'A heron takes flight across the lake.' }] },
+  feed: { lines: [{ id: 'a', at: '08:15', text: 'The first snow is on the ridge.' }] },
+  question: {
+    prompt: 'Which trail today?',
+    options: [
+      { id: 'a', text: 'The orchard' },
+      { id: 'b', text: 'The ridge' },
+    ],
+    cards: [{ id: 'a', front: 'The lake', back: 'Le lac' }],
+  },
+};
+export function sampleWorld(id: string): Snapshot {
+  const library = id === 'library',
+    stress = id === 'stress';
+  const names = Object.keys(kinds);
+  const interactive = names.filter((k) => kinds[k]!.shape || ['clock', 'timer'].includes(k));
+  const rooms: RoomRow[] = [],
+    things: Thing[] = [];
+  function room(id: string, name: string, kind = 'room') {
+    rooms.push({ id, name, kind, order: rooms.length, style: styles[rooms.length % styles.length]!, width: 4, depth: 4, note: '' });
+  }
+  function add(room: string, kind: string, n: number) {
+    const { shape, surfaces } = kinds[kind]!;
+    const floor = surfaces[0] === 'floor';
+    const surface = floor ? 'floor' : ['back', 'left', 'right'][Math.floor(n / 4)]!;
+    const x = 1 + (n % 4) * 2,
+      y = floor ? 2 + Math.floor(n / 4) * 2 : 1.55;
+    things.push({
+      id: 'thing-' + things.length,
+      title: kind[0].toUpperCase() + kind.slice(1),
+      kind,
+      content: shape ? examples[shape] : null,
+      flag: stress ? n % 2 === 0 : kind === 'board',
+      place: { room, surface, x, y, size: 1, turn: 0 },
+    });
+  }
+  room('hall', 'Hall', 'hall');
+  room('yard', 'Yard', 'yard');
+  if (!stress) {
+    add('hall', 'sign', 1);
+    add('yard', 'tree', 0);
+    add('yard', 'bench', 3);
+  }
+  const demo = [
+    ['board', 'clock', 'diary', 'jar', 'bookshelf', 'note', 'lamp', 'plant'],
+    ['painting', 'gallery', 'frame', 'photobook', 'poster', 'window'],
+    ['chart', 'progress', 'quiz', 'timer', 'list', 'slate', 'journal', 'book'],
+  ];
+  for (let i = 0; i < (library ? names.length : stress ? 30 : demo.length); i++) {
+    const r = 'room-' + i;
+    room(r, library ? names[i]! : stress ? 'Room ' + (i + 1) : ['Study', 'Gallery', 'Workshop'][i]!);
+    const group = library
+      ? [names[i]!]
+      : stress
+        ? Array.from({ length: 10 }, (_, n) => interactive[(10 * i + n) % interactive.length]!)
+        : demo[i]!;
+    group.forEach((k, n) => add(r, k, library ? 1 : n));
+  }
+  return {
+    id,
+    name: library ? 'Kind library' : stress ? 'Stress cabin' : 'Lakeside',
+    rooms,
+    things,
+    seq: 0,
+    settings: { time: 'day', yard: true, last_place: null },
+  };
+}
+export function sampleEdit(s: Snapshot, name: string, args: { id?: string; content?: Content; items?: Entry[]; lines?: Entry[] }) {
+  return {
+    ...s,
+    things: s.things.map((t) => {
+      if (t.id !== args.id) return t;
+      if (name === 'set_content') return { ...t, content: args.content! };
+      const field = name === 'add_lines' ? 'lines' : kinds[t.kind]?.shape === 'pages' ? 'pages' : 'items';
+      const rows = new Map(t.content?.[field]?.map((e) => [e.id, e]));
+      for (const row of args.items ?? args.lines ?? []) rows.set(row.id, { ...rows.get(row.id), ...row });
+      return { ...t, content: { [field]: [...rows.values()].slice(-100) } };
+    }),
+  };
+}

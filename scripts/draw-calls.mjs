@@ -19,7 +19,7 @@
 //   pnpm build && pnpm start &
 //   PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node scripts/draw-calls.mjs [--stress|--library|--demo|url] [--budget] [--quick]
 //
-// The default is the stress cabin (`?stress`, src/widgets/stress.ts): 30 rooms,
+// The default is the stress cabin (`?stress`, src/world/samples.ts): 30 rooms,
 // 300 widgets. `--budget` exits 1 when any place goes over BUDGET below, which is
 // the check that keeps a big cabin cheap; it counts and doesn't time, and takes
 // about a minute and a half. `--quick` measures the hall's start, three of its
@@ -129,35 +129,44 @@ try {
     await page.evaluate(([x, z, yaw]) => window.__wc.stand(x, z, yaw, 0), [start.x, start.z, start.yaw]);
     await settle();
     // Turning slowly for 60 frames: every frame is drawn, and timed.
-    const ms = !timed ? NaN : await page.evaluate(
-      ([x, z, yaw]) =>
-        new Promise((done) => {
-          window.__times = [];
-          let k = 0;
-          const step = () => {
-            window.__wc.stand(x, z, yaw + Math.sin(k / 10) * 0.4, 0);
-            if (++k < 60) requestAnimationFrame(step);
-            else {
-              const t = [...window.__times].sort((a, b) => a - b);
-              done(t.length ? t[Math.floor(t.length / 2)] : NaN);
-            }
-          };
-          requestAnimationFrame(step);
-        }),
-      [start.x, start.z, start.yaw],
-    );
+    const ms = !timed
+      ? NaN
+      : await page.evaluate(
+          ([x, z, yaw]) =>
+            new Promise((done) => {
+              window.__times = [];
+              let k = 0;
+              const step = () => {
+                window.__wc.stand(x, z, yaw + Math.sin(k / 10) * 0.4, 0);
+                if (++k < 60) requestAnimationFrame(step);
+                else {
+                  const t = [...window.__times].sort((a, b) => a - b);
+                  done(t.length ? t[Math.floor(t.length / 2)] : NaN);
+                }
+              };
+              requestAnimationFrame(step);
+            }),
+          [start.x, start.z, start.yaw],
+        );
     rows.push({ place, calls, max, ...worst, ms: Math.round(ms * 100) / 100 });
     if (flag('--budget') && (max > BUDGET.calls || worst.walked > BUDGET.walked)) {
       failed = true;
-      console.error(`Over budget in ${place}: ${max} draw calls (budget ${BUDGET.calls}), ${worst.walked} objects walked (budget ${BUDGET.walked}).`);
+      console.error(
+        `Over budget in ${place}: ${max} draw calls (budget ${BUDGET.calls}), ${worst.walked} objects walked (budget ${BUDGET.walked}).`,
+      );
     }
   }
   const widgets = await page.evaluate(() => window.__wc.widgets().length);
   console.table(rows);
   const worst = (k) => Math.max(...rows.map((r) => r[k]));
   const median = (k) => [...rows.map((r) => r[k])].sort((a, b) => a - b)[Math.floor(rows.length / 2)];
-  console.log(`${rooms.length} rooms, ${widgets} widgets. Worst: ${worst('max')} draw calls, ${worst('walked')} objects walked, ${worst('ms')} ms. Median: ${median('max')} draw calls, ${median('ms')} ms.`);
-  if (flag('--budget')) console.log(failed ? 'Over budget.' : `Within budget: at most ${BUDGET.calls} draw calls and ${BUDGET.walked} objects walked from anywhere.`);
+  console.log(
+    `${rooms.length} rooms, ${widgets} widgets. Worst: ${worst('max')} draw calls, ${worst('walked')} objects walked, ${worst('ms')} ms. Median: ${median('max')} draw calls, ${median('ms')} ms.`,
+  );
+  if (flag('--budget'))
+    console.log(
+      failed ? 'Over budget.' : `Within budget: at most ${BUDGET.calls} draw calls and ${BUDGET.walked} objects walked from anywhere.`,
+    );
 } finally {
   await browser.close();
 }

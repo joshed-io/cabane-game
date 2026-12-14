@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-
-// The client is a static bundle. Everything that talks to Cabane goes through
+// Keep the app and both API entry points on one origin.
 // the small server in server/index.mjs, at /api on the same origin.
 export default defineConfig({
   plugins: [react()],

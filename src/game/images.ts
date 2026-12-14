@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Source } from '../source/types';
 
-// Images from the workspace, fetched once each and at most a few at a time, so
+// Images from the world, fetched once each and at most a few at a time, so
 // walking into a gallery of thirty paintings doesn't fire thirty requests at once.
 
 const MAX_PARALLEL = 4;
@@ -24,7 +24,7 @@ async function limited<T>(job: () => Promise<T>): Promise<T> {
 
 const blobs = new WeakMap<Source, Map<string, Promise<Blob>>>();
 
-/** An image's bytes. An `https://` path is fetched directly; anything else is a workspace path. */
+/** An image's bytes. An `https://` path is fetched directly; anything else is a world path. */
 export function imageBlob(source: Source, path: string): Promise<Blob> {
   let bySource = blobs.get(source);
   if (!bySource) blobs.set(source, (bySource = new Map()));
@@ -32,7 +32,7 @@ export function imageBlob(source: Source, path: string): Promise<Blob> {
   if (!p) {
     p = limited(async () => {
       if (/^https?:\/\//.test(path)) {
-        const res = await fetch(path);
+        const res = await fetch(path, { referrerPolicy: 'no-referrer', credentials: 'omit' });
         if (!res.ok) throw new Error(`Couldn't load ${path}.`);
         return res.blob();
       }

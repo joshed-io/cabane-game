@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { CELL, GROUND, isYard, type Layout, type Placement } from '../world/layout';
 import { Panel } from '../ui/panels';
-import { useVisitRowsOf } from '../ui/kit';
-import { attentionOf, specOf } from '../world/schema';
-import { levelNotice } from '../world/notice';
+import { attentionOf } from '../world/schema';
 import { useGameContext } from './context';
 import { poseFacing } from './Player';
 import { aimPoint } from './aim';
@@ -14,8 +12,8 @@ import { canFullscreen, toggleFullscreen, useFullscreen } from './fullscreen';
 // widget opens, and the map.
 
 export function zoneName(layout: Layout, zone: number): string {
-  if (zone === 0) return 'Hall';
-  if (isYard(layout, zone)) return 'Outside';
+  if (zone === 0) return layout.hallName;
+  if (isYard(layout, zone)) return layout.yardName;
   return layout.plans[zone - 1]?.room.name ?? '';
 }
 
@@ -26,18 +24,7 @@ export function whereIs(layout: Layout, p: Placement): string {
 }
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { world, layout, source } = useGameContext();
-  const notice = levelNotice(world, source.kind === 'cabane');
-  // Said for a few seconds when the level was redrawn under the player's feet.
-  const [changed, setChanged] = useState(false);
-  const first = useRef(world);
-  useEffect(() => {
-    if (first.current === world) return;
-    first.current = world;
-    setChanged(true);
-    const t = window.setTimeout(() => setChanged(false), 5000);
-    return () => window.clearTimeout(t);
-  }, [world]);
+  const { world, layout } = useGameContext();
   const target = useGame((s) => s.target);
   const zone = useGame((s) => s.zone);
   const locked = useGame((s) => s.locked);
@@ -54,7 +41,13 @@ export function Hud({ onExit }: { onExit: () => void }) {
             Map <kbd>M</kbd>
           </button>
           {canFullscreen() && (
-            <button onClick={(e) => { e.currentTarget.blur(); toggleFullscreen(); }} title={full ? 'Leave full screen (F or Esc)' : 'Full screen (F)'}>
+            <button
+              onClick={(e) => {
+                e.currentTarget.blur();
+                toggleFullscreen();
+              }}
+              title={full ? 'Leave full screen (F or Esc)' : 'Full screen (F)'}
+            >
               {full ? 'Exit full screen' : 'Full screen'} <kbd>F</kbd>
             </button>
           )}
@@ -63,19 +56,10 @@ export function Hud({ onExit }: { onExit: () => void }) {
           </button>
         </span>
       </div>
-      {changed && <div className="toast">The cabin was rearranged.</div>}
-      {notice && !busy && (
-        <div className="level-notice" role="alert">
-          <b>{notice.title}</b>
-          {notice.lines.map((l, i) => (
-            <p key={i}>{l}</p>
-          ))}
-        </div>
-      )}
       {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
       {!busy && target && (
         <div className="prompt-line">
-          <kbd>E</kbd> {specOf(target.type).verb} <b>{target.label}</b>
+          <kbd>E</kbd> Open <b>{target.label}</b>
         </div>
       )}
       {!busy && (
@@ -116,7 +100,7 @@ export function Modal() {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [widget]);
+  }, [widget?.id]);
   if (!widget) return null;
   const placement = layout.placements.find((p) => p.widget.id === widget.id);
   return (
@@ -132,7 +116,7 @@ export function Modal() {
           </button>
         </header>
         <div className="panel-body">
-          <Panel key={widget.id} widget={widget} />
+          <Panel key={widget.id + widget.kind} widget={widget} />
         </div>
       </div>
     </div>
@@ -141,8 +125,7 @@ export function Modal() {
 
 /** The floor plan from above, and what needs attention. Click a room to go to its door, or a flagged widget to stand in front of it. */
 export function MapOverlay() {
-  const { layout, world, source } = useGameContext();
-  const rowsOf = useVisitRowsOf(source);
+  const { layout, world } = useGameContext();
   const open = useGame((s) => s.mapOpen);
   const canvas = useRef<HTMLCanvasElement>(null);
   const S = Math.max(8, Math.min(44, Math.floor(Math.min(1000 / layout.cols, 560 / layout.rows))));
@@ -151,10 +134,10 @@ export function MapOverlay() {
   const flagged = useMemo(
     () =>
       layout.placements.flatMap((p) => {
-        const why = attentionOf(p.widget, rowsOf(p.widget));
+        const why = attentionOf(p.widget);
         return why === null ? [] : [{ p, why: why === true ? null : why }];
       }),
-    [layout, rowsOf],
+    [layout],
   );
 
   useEffect(() => {
@@ -313,20 +296,16 @@ export function MapOverlay() {
               })}
             </section>
           )}
-          <canvas ref={canvas} width={layout.cols * S * dpr} height={layout.rows * S * dpr} style={{ width: layout.cols * S }} onClick={go} />
-          <p className="muted">Click a room to walk straight to its door{flagged.length ? ', or something above to stand in front of it' : ''}.</p>
-          {world.warnings.length + layout.notes.length > 0 && (
-            <details className="summary">
-              <summary>
-                {world.warnings.length + layout.notes.length} {world.warnings.length + layout.notes.length === 1 ? 'note' : 'notes'} for whoever wrote this level
-              </summary>
-              <ul>
-                {[...world.warnings, ...layout.notes].map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </details>
-          )}
+          <canvas
+            ref={canvas}
+            width={layout.cols * S * dpr}
+            height={layout.rows * S * dpr}
+            style={{ width: layout.cols * S }}
+            onClick={go}
+          />
+          <p className="muted">
+            Click a room to walk straight to its door{flagged.length ? ', or something above to stand in front of it' : ''}.
+          </p>
         </div>
       </div>
     </div>

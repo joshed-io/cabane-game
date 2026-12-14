@@ -1,8 +1,7 @@
-import { useEffect, useMemo, type ComponentType } from 'react';
+import { memo, useEffect, useMemo, type ComponentType } from 'react';
 import * as THREE from 'three';
-import { CRATE, folderOf } from '../widgets/registry';
-import { useVisitRows } from '../ui/kit';
-import { attentionOf, specOf } from '../world/schema';
+const folderOf = (key: string) => key.split('/').at(-2)!;
+import { attentionOf } from '../world/schema';
 import type { RoomPlan } from '../world/layout';
 import { Mesher, type V3 } from './mesher';
 import { Bake, Box, Marker, type LookProps } from './parts';
@@ -18,16 +17,16 @@ const LOOK = new Map(Object.entries(looks).map(([key, mod]) => [folderOf(key), m
 /** The colour of the marker over anything that needs attention, and of a lit lantern's glow. */
 export const ATTENTION = '#ff8a5c';
 
-export function WidgetView(props: LookProps) {
+function ViewOf(props: LookProps) {
   const { p } = props;
-  const View = LOOK.get(p.widget.type) ?? LOOK.get(CRATE)!;
-  const flagged = attentionOf(p.widget, useVisitRows(p.widget, props.source)) !== null;
+  const View = LOOK.get(p.widget.type);
+  const flagged = attentionOf(p.widget) !== null;
   return (
     <>
-      <View {...props} />
+      {View && <View {...props} />}
       {flagged && (
         <group position={[p.x, p.y, p.z]} rotation={[0, p.rotY, 0]}>
-          <Marker y={specOf(p.widget.type).top(p.span) + 0.24} color={ATTENTION} />
+          <Marker y={(p.mount === 'wall' ? 0.8 : 0.65) * p.widget.place.size} color={ATTENTION} />
         </group>
       )}
     </>
@@ -54,7 +53,12 @@ export function DoorSigns({ plans, lit, glow = false }: { plans: RoomPlan[]; lit
             <group key={plan.room.id} position={[pose.x, 0, pose.z]} rotation={[0, pose.rotY, 0]}>
               <Box size={[1.7, 0.42, 0.05]} at={[0, pose.y, 0.02]} color={plan.room.style.wood} />
               <Box size={[0.04, 0.04, 0.2]} at={[1.2, 2.0, 0.1]} color="#1c1612" />
-              <Box unlit size={[0.16, 0.22, 0.16]} at={[1.2, 1.86, 0.2]} color={on && glow ? [2.0, 1.35, 0.3] : on ? '#ffd24a' : '#3d3329'} />
+              <Box
+                unlit
+                size={[0.16, 0.22, 0.16]}
+                at={[1.2, 1.86, 0.2]}
+                color={on && glow ? [2.0, 1.35, 0.3] : on ? '#ffd24a' : '#3d3329'}
+              />
             </group>
           );
         })}
@@ -69,7 +73,15 @@ export function DoorSigns({ plans, lit, glow = false }: { plans: RoomPlan[]; lit
 /** Up to 32 rooms' names: one texture, one mesh of quads. */
 function SignNames({ plans }: { plans: RoomPlan[] }) {
   const key = plans.map((p) => `${p.room.name}\u0000${p.room.style.accent}`).join('\u0001');
-  const atlas = useMemo(() => textAtlas(plans.map((p) => ({ text: p.room.name.toUpperCase(), bg: '#241a12', fg: '#f1dfb6', size: 30, border: p.room.style.accent })), 256, 56), [key]);
+  const atlas = useMemo(
+    () =>
+      textAtlas(
+        plans.map((p) => ({ text: p.room.name.toUpperCase(), bg: '#241a12', fg: '#f1dfb6', size: 30, border: p.room.style.accent })),
+        256,
+        56,
+      ),
+    [key],
+  );
   useEffect(() => () => atlas.tex.dispose(), [atlas]);
   const geometry = useMemo(() => {
     const m = new Mesher();
@@ -80,7 +92,16 @@ function SignNames({ plans }: { plans: RoomPlan[] }) {
       // The board's face, 1.6 by 0.35, just in front of it: as the sign's own `Face` was.
       const at = (u: number, v: number): V3 => [x + u * cos + 0.05 * sin, y + v, z - u * sin + 0.05 * cos];
       const [u0, v0, u1, v1] = atlas.cells[i]!;
-      m.quad([at(-0.8, -0.175), at(0.8, -0.175), at(0.8, 0.175), at(-0.8, 0.175)], [sin, 0, cos], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+      m.quad(
+        [at(-0.8, -0.175), at(0.8, -0.175), at(0.8, 0.175), at(-0.8, 0.175)],
+        [sin, 0, cos],
+        [
+          [u0, v0],
+          [u1, v0],
+          [u1, v1],
+          [u0, v1],
+        ],
+      );
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3));
@@ -97,3 +118,14 @@ function SignNames({ plans }: { plans: RoomPlan[] }) {
     </mesh>
   );
 }
+export const WidgetView = memo(
+  ViewOf,
+  (a, b) =>
+    a.p.widget === b.p.widget &&
+    a.p.x === b.p.x &&
+    a.p.z === b.p.z &&
+    a.p.rotY === b.p.rotY &&
+    a.p.zone === b.p.zone &&
+    a.style.key === b.style.key &&
+    a.glow === b.glow,
+);

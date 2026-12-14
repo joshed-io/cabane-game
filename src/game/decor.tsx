@@ -135,9 +135,12 @@ function Bookshelf({ p, style }: Props) {
   );
 }
 
-/** A window onto the sky outside: the player's own clock (day, dusk or night), or what the level's `outside` pins. */
+/** A window onto the sky outside: the player's own clock (day, dusk or night), or the world setting. */
 function Window({ p, style, glow, phase: sky }: Props) {
-  const tex = useTexture(() => drawnTexture(64, 80, `window:${p.key}:${sky}`, (ctx, r, w, h) => paintWindowSky(ctx, r, w, h, sky)), [p.key, sky]);
+  const tex = useTexture(
+    () => drawnTexture(64, 80, `window:${p.key}:${sky}`, (ctx, r, w, h) => paintWindowSky(ctx, r, w, h, sky)),
+    [p.key, sky],
+  );
   const W = 1.1;
   const H = 1.4;
   const y = 1.7;
@@ -156,15 +159,59 @@ function Window({ p, style, glow, phase: sky }: Props) {
   );
 }
 
-/** Drawn elsewhere: the yard's trees, hedges, flowers and rocks are one mesh with the fence (house.ts), and a lamp post is a lamp (Scene.tsx). */
-const MERGED = () => null;
+function Garden({ p }: Props) {
+  switch (p.decor.type) {
+    case 'tree':
+      return (
+        <>
+          <Box at={[0, 0.7, 0]} size={[0.17, 1.4, 0.17]} color="#775333" />
+          {[0, 1, 2].map((n) => (
+            <Box key={n} at={[0, 1.2 + n * 0.53, 0]} size={[0.95 - 0.22 * n, 0.7, 0.95 - 0.22 * n]} color={GREENS[n]!} />
+          ))}
+        </>
+      );
+    case 'rock':
+      return (
+        <>
+          <Box at={[0, 0.23, 0]} size={[0.84, 0.46, 0.74]} color="#8c8787" />
+          <Box at={[0.1, 0.5, 0]} size={[0.58, 0.22, 0.52]} color="#969395" />
+        </>
+      );
+    case 'hedge':
+      return <Box at={[0, 0.56, 0]} size={[1.58, 1.12, 0.78]} color="#397442" />;
+    default:
+      return (
+        <>
+          <Box at={[0, 0.06, 0]} size={[0.98, 0.12, 0.6]} color="#78432b" />
+          {GREENS.map((green, i) => (
+            <group key={i} position={[(i - 1.5) * 0.23, 0, i % 2 ? 0.13 : -0.13]}>
+              <Box at={[0, 0.24, 0]} size={[0.035, 0.25, 0.035]} color={green} />
+              <Box at={[0, 0.39, 0]} size={[0.14, 0.12, 0.14]} color={i % 2 ? '#ffcd42' : '#ed7372'} />
+            </group>
+          ))}
+        </>
+      );
+  }
+}
 
-const VIEW: Record<DecorType, (props: Props) => ReactNode> = { plant: Plant, lamp: Lamp, rug: Rug, bench: Bench, bookshelf: Bookshelf, window: Window, tree: MERGED, hedge: MERGED, flowers: MERGED, rock: MERGED, lamppost: MERGED };
+const VIEW: Record<DecorType, (props: Props) => ReactNode> = {
+  plant: Plant,
+  lamp: Lamp,
+  rug: Rug,
+  bench: Bench,
+  bookshelf: Bookshelf,
+  window: Window,
+  tree: Garden,
+  hedge: Garden,
+  flowers: Garden,
+  rock: Garden,
+  lamppost: Lamp,
+};
 
 export function DecorView(props: Props) {
   const View = VIEW[props.p.decor.type];
   return (
-    <group position={[props.p.x, 0, props.p.z]} rotation={[0, props.p.rotY, 0]}>
+    <group scale={props.p.size} position={[props.p.x, props.p.y, props.p.z]} rotation={[0, props.p.rotY, 0]}>
       <View {...props} />
     </group>
   );

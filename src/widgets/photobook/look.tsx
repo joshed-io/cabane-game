@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { PhotobookBody } from './fields';
+type PhotobookBody = { title?: string; cover?: string; colour?: string; leaves: { image?: string }[]; pages?: { image?: string }[] };
 import { Box, Face, Interactable, usePicture, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, fitText, FONT, grain, hash, inkOn, rng, shade } from '../../game/textures';
 

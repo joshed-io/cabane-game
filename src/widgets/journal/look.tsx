@@ -1,14 +1,12 @@
-import { useMemo } from 'react';
-import { lastEntries, type JournalBody } from './fields';
+type JournalBody = { prompt: string; title?: string };
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, fitText, wrapText } from '../../game/textures';
-import { mergeRows, useVisitRows } from '../../ui/kit';
 
 /** An open notebook with a pencil: the prompt on the left page, the newest entry on the right. */
-export default function Journal({ p, style, source }: LookProps<JournalBody>) {
+export default function Journal({ p, style }: LookProps<JournalBody>) {
   const widget = p.widget;
-  const mine = useVisitRows(widget, source);
-  const last = useMemo(() => lastEntries(mergeRows(widget.rows ?? [], mine), 1)[0]?.result ?? '', [widget.rows, mine]);
+
+  const last = widget.content?.lines?.at(-1)?.text ?? '';
   const tex = useTexture(
     () =>
       drawnTexture(160, 112, `journal:${widget.id}:${last}`, (ctx, _r, w, h) => {
@@ -25,7 +23,14 @@ export default function Journal({ p, style, source }: LookProps<JournalBody>) {
         ctx.fillStyle = '#2b2118';
         ctx.textBaseline = 'alphabetic';
         ctx.textAlign = 'center';
-        const head = fitText(ctx, widget.prompt ?? widget.title ?? widget.label, w / 2 - 18, 50, [10, 9, 8, 7], (px) => `bold ${px}px ${FONT}`);
+        const head = fitText(
+          ctx,
+          widget.prompt ?? widget.title ?? widget.label,
+          w / 2 - 18,
+          50,
+          [10, 9, 8, 7],
+          (px) => `bold ${px}px ${FONT}`,
+        );
         ctx.font = `bold ${head.px}px ${FONT}`;
         head.lines.forEach((line, i) => ctx.fillText(line, w / 4, 20 + i * 9));
         ctx.textAlign = 'left';

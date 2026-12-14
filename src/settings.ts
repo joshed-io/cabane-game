@@ -1,19 +1,11 @@
 import type { PixelMode } from './game/Game';
-
-// What this browser remembers: the picture, for the demo and as the first
-// picture of a new game. Everything else (the person, their games, their
-// tokens, where each game was left) is kept by the server, with the account.
-
 export type Settings = {
   pixels: PixelMode;
   /** Whether the person picked the picture themselves. Until they do, the default applies, whatever was saved. */
   pixelsChosen?: boolean;
 };
 
-const KEY = 'walkable-cabane.settings';
-/** Where a token was kept before accounts. Cleared on load: the browser keeps no token now. */
-const OLD_TOKEN = 'walkable-cabane.token';
-
+const KEY = 'cabanon.settings';
 export const defaultSettings: Settings = { pixels: 'smooth' };
 
 export function loadSettings(): Settings {
@@ -30,14 +22,5 @@ export function saveSettings(s: Settings): void {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     /* private mode: nothing is remembered */
-  }
-}
-
-export function forgetOldToken(): void {
-  try {
-    sessionStorage.removeItem(OLD_TOKEN);
-    localStorage.removeItem(OLD_TOKEN);
-  } catch {
-    /* private mode */
   }
 }

@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
 import { CELL, PORCH_H, WALL_H, cellCentre, type Layout } from '../world/layout';
-import { useVisitRowsOf } from '../ui/kit';
+
 import { attentionOf } from '../world/schema';
 import { DecorView } from './decor';
 import { buildSurfaces } from './geometry';
@@ -38,7 +38,7 @@ function useSurfaces(layout: Layout): Map<number, SurfaceMesh[]> {
       byZone.set(s.zone, list);
     }
     return byZone;
-  }, [layout]);
+  }, [layout.floor]);
   useEffect(() => () => all.forEach((list) => list.forEach((m) => m.geometry.dispose())), [all]);
   return all;
 }
@@ -55,7 +55,16 @@ function Surfaces({ meshes = [] }: { meshes?: SurfaceMesh[] }) {
   );
 }
 
-type LampSpec = { key: string; x: number; z: number; reach: number; power: number; color: string; y?: number; kind?: 'ceiling' | 'porch' | 'post' };
+type LampSpec = {
+  key: string;
+  x: number;
+  z: number;
+  reach: number;
+  power: number;
+  color: string;
+  y?: number;
+  kind?: 'ceiling' | 'porch' | 'post';
+};
 
 /** What a style's `light` does to the lamps of its room: their colour, and how strong they are. */
 const LIGHT = {
@@ -79,7 +88,7 @@ export const GLOW: [number, number, number] = [2.6, 1.8, 0.8];
 
 /**
  * Lamps hang in every room and along the hall, but only the nearest few are
- * lit: a workspace with forty rooms costs the same to draw as one with four.
+ * lit: a world with forty rooms costs the same to draw as one with four.
  * The lights are a fixed pool, handed each frame to the lamps nearest the player.
  */
 function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase: Phase }) {
@@ -87,17 +96,42 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
     const out: LampSpec[] = [];
     for (const p of layout.plans) {
       const light = LIGHT[p.room.style.light];
-      out.push({ key: `room-${p.zone}`, x: (p.x0 + p.w / 2) * CELL, z: (p.z0 + p.d / 2) * CELL, reach: Math.hypot(p.w, p.d) * CELL * 0.8 + 4, power: (2.1 + Math.sqrt(p.w * p.d) * 0.22) * light.k, color: light.color });
+      out.push({
+        key: `room-${p.zone}`,
+        x: (p.x0 + p.w / 2) * CELL,
+        z: (p.z0 + p.d / 2) * CELL,
+        reach: Math.hypot(p.w, p.d) * CELL * 0.8 + 4,
+        power: (2.1 + Math.sqrt(p.w * p.d) * 0.22) * light.k,
+        color: light.color,
+      });
     }
     // Along the hall, one lamp every three cells.
     const { hall } = layout;
     const z = (hall.cz0 + hall.rows / 2) * CELL;
-    for (let cx = hall.cx0 + 1; cx < hall.cx0 + hall.len; cx += 3) out.push({ key: `hall-${cx}`, x: cellCentre(cx), z, reach: 12, power: 2.3 * LIGHT[layout.styles[0]!.light].k, color: LIGHT[layout.styles[0]!.light].color });
+    for (let cx = hall.cx0 + 1; cx < hall.cx0 + hall.len; cx += 3)
+      out.push({
+        key: `hall-${cx}`,
+        x: cellCentre(cx),
+        z,
+        reach: 12,
+        power: 2.3 * LIGHT[layout.styles[0]!.light].k,
+        color: LIGHT[layout.styles[0]!.light].color,
+      });
     // Outside, the porch's lantern and the posts along the path: dimmer by day.
     const k = DAYLIGHT[phase].lampK;
-    for (const l of layout.yard?.lamps ?? []) out.push({ key: `yard-${l.key}`, x: l.x, z: l.z, y: l.kind === 'porch' ? PORCH_H - 0.45 : POST_H - 0.2, reach: 11, power: 2.2 * k, color: '#ffd9a0', kind: l.kind });
+    for (const l of layout.yard?.lamps ?? [])
+      out.push({
+        key: `yard-${l.key}`,
+        x: l.x,
+        z: l.z,
+        y: l.kind === 'porch' ? PORCH_H - 0.45 : POST_H - 0.2,
+        reach: 11,
+        power: 2.2 * k,
+        color: '#ffd9a0',
+        kind: l.kind,
+      });
     return out;
-  }, [layout, phase]);
+  }, [layout.floor, phase]);
 
   const lights = useRef<Array<THREE.PointLight | null>>([]);
   const order = useMemo(() => lamps.map((_, i) => i), [lamps]);
@@ -156,8 +190,17 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
           const lit = depth && (!l.kind || l.kind === 'ceiling' || phase !== 'day');
           return (
             <group key={l.key} position={[l.x, 0, l.z]}>
-              {post ? <Box size={[0.09, POST_H, 0.09]} at={[0, POST_H / 2, 0]} color="#26221e" /> : <Box unlit size={[0.03, 0.4, 0.03]} at={[0, top - 0.2, 0]} color="#1c1612" />}
-              <Box unlit size={post ? [0.24, 0.3, 0.24] : [0.26, 0.2, 0.26]} at={[0, top - 0.48, 0]} color={lit ? GLOW : l.kind && l.kind !== 'ceiling' && phase === 'day' ? '#d8cfb8' : '#ffe2a8'} />
+              {post ? (
+                <Box size={[0.09, POST_H, 0.09]} at={[0, POST_H / 2, 0]} color="#26221e" />
+              ) : (
+                <Box unlit size={[0.03, 0.4, 0.03]} at={[0, top - 0.2, 0]} color="#1c1612" />
+              )}
+              <Box
+                unlit
+                size={post ? [0.24, 0.3, 0.24] : [0.26, 0.2, 0.26]}
+                at={[0, top - 0.48, 0]}
+                color={lit ? GLOW : l.kind && l.kind !== 'ceiling' && phase === 'day' ? '#d8cfb8' : '#ffe2a8'}
+              />
               {post && <Box size={[0.34, 0.05, 0.34]} at={[0, POST_H + 0.06, 0]} color="#26221e" />}
             </group>
           );
@@ -190,20 +233,43 @@ function Lamps({ layout, depth, phase }: { layout: Layout; depth: boolean; phase
  * What's in one zone: each widget, culled by itself (`Item`), and the zone's
  * tables and decor, baked together into a mesh or two.
  */
-function Things({ layout, zone, source, depth, phase, surfaces }: { layout: Layout; zone: number; source: Source; depth: boolean; phase: Phase; surfaces: Map<number, SurfaceMesh[]> }) {
+function Things({
+  layout,
+  zone,
+  source,
+  depth,
+  phase,
+  surfaces,
+}: {
+  layout: Layout;
+  zone: number;
+  source: Source;
+  depth: boolean;
+  phase: Phase;
+  surfaces: Map<number, SurfaceMesh[]>;
+}) {
   const style = layout.styles[zone]!;
   return (
     <>
       <Surfaces meshes={surfaces.get(zone)} />
       {layout.placements
-        .filter((p) => p.zone === zone)
+        .filter((p) => p.zone === zone && (p.widget.flag || (!p.widget.decor && p.widget.type !== 'table')))
         .map((p) => (
-          <Item key={p.widget.id} x={p.x} z={p.z} r={p.span === 2 ? 2.4 : 1.4}>
+          <Item key={p.widget.id} x={p.x} z={p.z} r={1.4 * p.widget.place.size}>
             <WidgetView p={p} source={source} style={layout.styles[p.zone]!} glow={depth} />
           </Item>
         ))}
       <Inside>
         <Bake>
+          {zone === 0 &&
+            layout.placements
+              .filter((p) => p.zone === 0 && p.widget.place.surface === 'back')
+              .map((p) => (
+                <group key={'post-' + p.widget.id} position={[p.x + 0.09, 0, p.z]}>
+                  <Box size={[0.1, p.y, 0.1]} at={[0, p.y / 2, 0]} color={style.wood} />
+                  <Box size={[0.35, 0.08, 0.45]} at={[0, 0.04, 0]} color={style.trim} />
+                </group>
+              ))}
           {layout.tables
             .filter((t) => t.zone === zone)
             .map((t) => (
@@ -226,8 +292,7 @@ function Things({ layout, zone, source, depth, phase, surfaces }: { layout: Layo
  */
 export function Scene({ layout, source, depth = false }: { layout: Layout; source: Source; depth?: boolean }) {
   const { phase, now } = usePhase(layout.yard?.sky);
-  // What was done in this visit puts a lantern out at once, not when the cabin next loads.
-  const rowsOf = useVisitRowsOf(source);
+
   const surfaces = useSurfaces(layout);
   return (
     <>
@@ -236,7 +301,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
           <Daylight layout={layout} depth={depth} phase={phase} now={now} />
           <Outdoors layout={layout}>
             <Yard layout={layout} />
-            <Lights layout={layout} phase={phase} glow={depth} rowsOf={rowsOf} />
+            <Lights layout={layout} phase={phase} glow={depth} />
           </Outdoors>
           <Sky layout={layout} phase={phase} now={now} glow={depth} />
         </>
@@ -250,7 +315,7 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
       )}
       <Lamps layout={layout} depth={depth} phase={phase} />
       <Markers />
-      <DoorSigns plans={layout.plans} lit={(plan) => plan.room.widgets.some((w) => attentionOf(w, rowsOf(w)) !== null)} glow={depth} />
+      <DoorSigns plans={layout.plans} lit={(plan) => plan.room.widgets.some((w) => attentionOf(w) !== null)} glow={depth} />
       {/* The hall's things are always drawn; the yard's only where it can be seen; a room's only when the player is in it or sees in through its door (rooms.tsx). */}
       <group>
         <Things layout={layout} zone={0} source={source} depth={depth} phase={phase} surfaces={surfaces} />
@@ -260,7 +325,9 @@ export function Scene({ layout, source, depth = false }: { layout: Layout; sourc
           <Things layout={layout} zone={layout.yard.zone} source={source} depth={depth} phase={phase} surfaces={surfaces} />
         </Outdoors>
       )}
-      <Rooms layout={layout}>{(zone) => <Things layout={layout} zone={zone} source={source} depth={depth} phase={phase} surfaces={surfaces} />}</Rooms>
+      <Rooms layout={layout}>
+        {(zone) => <Things layout={layout} zone={zone} source={source} depth={depth} phase={phase} surfaces={surfaces} />}
+      </Rooms>
       {depth && (
         <Suspense fallback={null}>
           <Effects />

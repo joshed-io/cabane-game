@@ -1,15 +1,14 @@
 import { useMemo } from 'react';
-import { waitingAfter, type TrayBody } from './fields';
+type TrayBody = { count: number };
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, hash, rng, shade } from '../../game/textures';
-import { useVisitRows } from '../../ui/kit';
 
 /** A wooden in-tray, its pile of papers as high as there are papers waiting. */
-export default function Tray({ p, style, source }: LookProps<TrayBody>) {
+export default function Tray({ p, style }: LookProps<TrayBody>) {
   const widget = p.widget;
   // A paper marked in this visit leaves the pile at once, not when the cabin next loads.
-  const mine = useVisitRows(widget, source);
-  const n = waitingAfter(widget, mine).length;
+
+  const n = widget.content?.items?.filter((i) => !i.done).length ?? 0;
   const sheets = useMemo(() => {
     const r = rng(hash(widget.id));
     // One sheet a centimetre, so three papers are a small pile and twelve a tall one; the top few sit askew.

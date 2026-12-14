@@ -1,9 +1,9 @@
 {
-  "name": "cabane-game",
+  "name": "cabanon",
   "private": true,
   "version": "0.1.0",
+  "description": "A world to walk through and fill with MCP.",
   "type": "module",
-  "description": "A game-style client for Cabane: walk through a workspace in first person. Data-driven from files in the workspace.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
@@ -11,8 +11,7 @@
     "preview:cloudflare": "pnpm build && wrangler dev",
     "deploy:cloudflare": "pnpm build && wrangler deploy",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "check-level": "node scripts/check-level.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

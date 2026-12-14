@@ -1,11 +1,10 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { heardThisVisit, type AnswerphoneBody } from './fields';
+type AnswerphoneBody = { count: number };
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, grain } from '../../game/textures';
 import { shown } from '../../game/rooms';
-import { useVisitRows } from '../../ui/kit';
 
 /** The light: red and bright above white in Smooth, so it blooms. */
 const LIT: [number, number, number] = [3, 0.5, 0.35];
@@ -29,11 +28,11 @@ function Light({ on, glow }: { on: boolean; glow?: boolean }) {
 }
 
 /** A small answering machine: a cassette window, a count on its display, and a light that blinks when something is new. */
-export default function Answerphone({ p, glow, source }: LookProps<AnswerphoneBody>) {
+export default function Answerphone({ p, glow }: LookProps<AnswerphoneBody>) {
   const widget = p.widget;
   // What was played in this visit counts at once, not when the cabin next loads.
-  const mine = useVisitRows(widget, source);
-  const n = heardThisVisit(widget, mine).count;
+
+  const n = widget.count;
   const display = useTexture(
     () =>
       drawnTexture(48, 24, `answerphone:${widget.id}:${n}`, (ctx, r, w, h) => {

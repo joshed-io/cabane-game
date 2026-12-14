@@ -12,12 +12,3 @@ export function useGameContext(): GameContext {
   if (!c) throw new Error('No game here.');
   return c;
 }
-
-/** A link into the Cabane app, or null when the source has no address (the demo). */
-export function cabaneLink(source: Source, target: { conversation?: string; file?: string }): string | null {
-  const base = source.workspace.url;
-  if (!base) return null;
-  if (target.conversation) return `${base}?chat=1&chatConversation=${encodeURIComponent(target.conversation)}`;
-  if (target.file) return `${base}/files/${target.file.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}`;
-  return base;
-}
