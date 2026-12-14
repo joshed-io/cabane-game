@@ -4,7 +4,7 @@ import { operate } from './operations.mjs';
 const modern = '2026-07-28';
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const supported = [modern, ...legacy];
-const serverInfo = { name: 'cabane-game', version: '1.0.0' };
+const serverInfo = { name: 'cabanon', version: '1.0.0' };
 const capabilities = { tools: {} };
 function headerName(value) {
   if (!value?.startsWith('=?base64?')) return value;
@@ -18,7 +18,7 @@ function headerName(value) {
 
 // Stateless JSON responses on Streamable HTTP. Older clients negotiate
 // through initialize. Modern ones carry metadata on every request.
-export async function mcp(req, db, source, origin, now, json, readBody) {
+export async function mcp(req, db, actor, origin, now, json, readBody) {
   if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
   let id;
   const error = (status, code, message, data) => json(status, { jsonrpc: '2.0', id, error: { code, message, data } });
@@ -82,7 +82,7 @@ export async function mcp(req, db, source, origin, now, json, readBody) {
       if (typeof params.name !== 'string' || !Object.hasOwn(tools, params.name))
         return error(200, -32602, 'Choose a tool from tools/list');
       try {
-        const result = await operate(db, source, params.name, params.arguments ?? {}, origin, now);
+        const result = await operate(db, actor, params.name, params.arguments ?? {}, origin, now);
         return ok({ content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result });
       } catch (e) {
         if (!(e.status < 500)) return error(500, -32603, 'World operation failed');

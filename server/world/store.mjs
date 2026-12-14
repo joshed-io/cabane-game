@@ -1,5 +1,4 @@
 import { randomId } from '../crypto.mjs';
-import { check } from './schema.mjs';
 
 export function starter(owner, name, now) {
   const id = randomId();
@@ -38,15 +37,9 @@ export function starter(owner, name, now) {
       id: thing,
       kind: 'sign',
       title: 'Welcome',
-      source: '',
       ref: null,
       flag: false,
       place: { room: 'hall', surface: 'back', x: 4, y: 1.5, size: 1, turn: 0 },
-      placed_by: 'auto',
-      content_at: now,
-      note: '',
-      reply: '',
-      requested: false,
     },
     'thing.created',
   );
@@ -85,7 +78,8 @@ export function scope(db, owner, id) {
       try {
         await db.batch(batch);
       } catch (e) {
-        if (/world_conflict|seq >= 0/i.test(e.message)) check(false, 'World changed concurrently. Read again and retry', 409);
+        if (/world_conflict|seq >= 0/i.test(e.message))
+          throw Object.assign(new Error('World changed concurrently. Read again and retry'), { status: 409, stale: true });
         throw e;
       }
     },

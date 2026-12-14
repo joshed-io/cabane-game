@@ -1,6 +1,6 @@
 import { randomId } from '../crypto.mjs';
 import { kinds } from '../../shared/kinds.mjs';
-import { check, parse, tools, player, guide, shapes, markShapes } from './schema.mjs';
+import { check, parse, tools, guide, shapes } from './schema.mjs';
 import { locate } from './place.mjs';
 import { reserve } from './pictures.mjs';
 
@@ -8,7 +8,6 @@ const json = JSON.stringify;
 const equal = (a, b) => json(a) === json(b);
 const decode = (row) => JSON.parse(row.data);
 const special = (r) => ['hall', 'yard'].includes(r.kind);
-const markOut = (r) => ({ ...decode(r), id: r.id, thing: r.thing, carried_at: r.carried_at });
 function page(rows, limit, key) {
   const more = rows.length > limit;
   if (more) rows.pop();
@@ -37,8 +36,19 @@ async function validated(db, kind, value) {
   return data;
 }
 
-export async function operate(db, source, name, args, origin, now) {
-  const def = Object.hasOwn(tools, name) ? tools[name] : !source && Object.hasOwn(player, name) ? player[name] : null;
+// Reapply a patch to fresh content if another writer committed while
+// we were reading. The store still commits each batch and its events together.
+export async function operate(...args) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run(...args);
+    } catch (e) {
+      if (!e.stale || attempt >= 2) throw e;
+    }
+  }
+}
+async function run(db, actor, name, args, origin, now) {
+  const def = Object.hasOwn(tools, name) ? tools[name] : null;
   check(def, 'Choose a listed operation', 404);
   const a = parse(def.inputSchema, args);
   if (name === 'get_guide') return guide;
@@ -60,64 +70,31 @@ export async function operate(db, source, name, args, origin, now) {
         ).map((r) => ({ seq: r.seq, ...decode(r) }));
     return { events, reset, latest: w.seq, ...page(events, limit, 'seq') };
   }
-  async function marks(thing) {
-    let sql = 'SELECT * FROM marks WHERE @scope AND id>?';
-    const params = [after];
-    if (thing) {
-      sql += ' AND thing=?';
-      params.push(thing);
-    }
-    if (a.pending) sql += ' AND carried_at IS NULL';
-    if (a.mine) {
-      sql += " AND thing IN (SELECT id FROM things WHERE world=marks.world AND json_extract(data,'$.source')=?)";
-      params.push(source);
-    }
-    const marks = (await db.all(sql + ' ORDER BY id LIMIT ?', ...params, limit + 1)).map(markOut);
-    return { marks, ...page(marks, limit, 'id') };
-  }
-  if (name === 'list_marks') return marks(a.thing);
   const read = async (id) => db.first('SELECT data,content FROM things WHERE @scope AND id=?', id);
   if (name === 'get_thing') {
     const row = await read(id);
     check(row, 'Use a thing id from get_world', 404);
-    return { ...decode(row), content: JSON.parse(row.content), ...(await marks(id)) };
+    return { ...decode(row), content: JSON.parse(row.content) };
   }
   const changes = [];
   function change(type, target, fields, sql, ...params) {
-    changes.push({ event: { type, at: now, actor: source || 'player', ...target, fields }, statement: [sql, params] });
+    changes.push({ event: { type, at: now, actor, ...target, fields }, statement: [sql, params] });
   }
   async function finish(result) {
     await db.commit(w.seq, changes);
     return { ...result, seq: w.seq + changes.length };
   }
-  if (name === 'mark_carried') {
-    const mark = await db.first('SELECT thing,carried_at FROM marks WHERE @scope AND id=?', id);
-    check(mark, 'Use a mark id from list_marks', 404);
-    if (mark.carried_at === null)
-      change(
-        'mark.carried',
-        { thing: mark.thing, mark: id },
-        ['carried_at'],
-        'UPDATE marks SET carried_at=? WHERE world=? AND id=?',
-        now,
-        w.id,
-        id,
-      );
-    return finish({ id });
-  }
   const rooms = (await db.all('SELECT data FROM rooms WHERE @scope')).map(decode).sort((a, b) => a.order - b.order);
   const things = (await db.all('SELECT data FROM things WHERE @scope')).map(decode);
   const roomFor = (id) => rooms.find((r) => r.id === id);
-  const mine = things.filter((t) => !a.mine || t.source === source);
-  if (name === 'get_world') return { ...w, settings: JSON.parse(w.settings), rooms, things: mine };
-  if (name === 'list_requests') return { requests: mine.filter((t) => t.requested) };
+  if (name === 'get_world') return { ...w, settings: JSON.parse(w.settings), rooms, things };
   if (name === 'create_room') {
     check(rooms.length < 50, 'Remove an empty room first (50 maximum)');
     const room = { id: randomId(), kind: 'room', style: 'cabin', order: rooms.length, width: 4, depth: 4, note: '', ...a };
     change('room.created', { room: room.id }, Object.keys(room), 'INSERT INTO rooms VALUES(?,?,?)', w.id, room.id, json(room));
     return finish(room);
   }
-  if (['delete_room', 'update_room', 'set_room_note'].includes(name)) {
+  if (['delete_room', 'update_room'].includes(name)) {
     const old = roomFor(id);
     check(old, 'Use a room id from get_world', 404);
     const inside = things.filter((t) => t.place?.room === id);
@@ -135,10 +112,10 @@ export async function operate(db, source, name, args, origin, now) {
     return finish(r);
   }
 
-  function unique(ref, source, id) {
+  function unique(ref, id) {
     check(
-      !ref || !things.some((t) => t.id !== id && t.ref === ref && t.source === source),
-      'Ref already used by this source. Use sync instead',
+      !ref || !things.some((t) => t.id !== id && t.ref === ref),
+      'Ref already used in this world. Use upsert_things instead',
       409,
     );
   }
@@ -146,7 +123,7 @@ export async function operate(db, source, name, args, origin, now) {
     check(things.length < 400, 'Remove a thing first (400 maximum)');
     const { kind, title = '', flag = false, ref = null, place } = item;
     check(kind, 'Send kind when creating a new ref');
-    unique(ref, source);
+    unique(ref);
     const content = item.content ? await validated(db, kind, item.content) : null;
     const t = {
       id: randomId(),
@@ -154,13 +131,7 @@ export async function operate(db, source, name, args, origin, now) {
       title,
       flag,
       ref,
-      source,
-      note: '',
-      reply: '',
-      requested: false,
-      content_at: content ? now : null,
       place: locate(place ? roomFor(place.room) : (roomFor('study') ?? roomFor('hall')), things, kind, place ?? {}),
-      placed_by: place?.x === undefined ? 'auto' : source ? 'agent' : 'player',
     };
     things.push(t);
     change(
@@ -183,23 +154,22 @@ export async function operate(db, source, name, args, origin, now) {
     change(
       'thing.content',
       { thing: t.id },
-      ['content', 'content_at'],
-      "UPDATE things SET content=?, data=json_set(data,'$.content_at',?) WHERE world=? AND id=?",
+      ['content'],
+      'UPDATE things SET content=? WHERE world=? AND id=?',
       json(content),
-      now,
       w.id,
       t.id,
     );
     return true;
   }
-  if (name === 'sync') {
+  if (name === 'upsert_things') {
     const result = { made: [], changed: [], untouched: [] };
     const seen = new Set();
     for (const item of a.things) {
       const { ref } = item;
       check(!seen.has(ref), 'Send each ref once');
       seen.add(ref);
-      const t = things.find((t) => t.source === source && t.ref === ref);
+      const t = things.find((t) => t.ref === ref);
       if (!t) {
         await create(item);
         result.made.push(ref);
@@ -214,21 +184,24 @@ export async function operate(db, source, name, args, origin, now) {
     change('thing.deleted', { thing: id }, [], 'DELETE FROM things WHERE world=? AND id=?', w.id, id);
     return finish({ id });
   }
-  if (name === 'add_mark') {
-    const value = parse(markShapes[a.type], a.value, a.type);
-    if (a.type === 'answer') check(!!value.option !== (value.text !== undefined), 'Send option or text');
-    const mark = w.seq + 1;
-    change(
-      'mark.added',
-      { thing: id, mark },
-      [a.type],
-      'INSERT INTO marks VALUES(?,?,?,?,NULL)',
-      w.id,
-      id,
-      mark,
-      json({ type: a.type, value, at: now }),
-    );
-    return finish({ id: mark });
+  if (name === 'update_items') {
+    const field = { list: 'items', pages: 'pages', feed: 'lines' }[kinds[old.kind].shape];
+    check(field, 'Choose a list, pages or feed thing');
+    check(a.items || a.remove, 'Send items to add or change, or remove with ids');
+    const row = await read(id);
+    check(row, 'Read the world again', 409);
+    const entries = JSON.parse(row.content)?.[field] ?? [];
+    const removed = new Set(a.remove);
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    for (const key of removed) byId.delete(key);
+    for (const patch of a.items ?? []) {
+      check(!removed.has(patch.id), 'Do not change and remove the same id');
+      byId.set(patch.id, { ...byId.get(patch.id), ...patch });
+    }
+    if (!row.content && !byId.size) return finish({ id, changed: false });
+    const values = [...byId.values()];
+    const value = { [field]: field === 'lines' ? values.slice(-100) : values };
+    return finish({ id, changed: await replace(old, value, row) });
   }
   if (name === 'set_content' || name === 'add_lines') {
     let value = a.content,
@@ -251,7 +224,7 @@ export async function operate(db, source, name, args, origin, now) {
     t = { ...old };
   switch (name) {
     case 'update_thing': {
-      unique(a.ref, old.source, id);
+      unique(a.ref, id);
       Object.assign(t, a);
       const shape = kinds[old.kind].shape;
       check(
@@ -261,31 +234,14 @@ export async function operate(db, source, name, args, origin, now) {
             .filter((k) => kinds[k].shape === shape)
             .join(', '),
       );
-      if (t.kind !== old.kind && t.place) locate(roomFor(t.place.room), things, t.kind, t.place, id);
+      if (t.kind !== old.kind) locate(roomFor(t.place.room), things, t.kind, t.place, id);
       break;
     }
     case 'move_thing': {
-      check(!!a.place !== !!a.put_away, 'Send place or put_away:true');
-      check(!source || old.placed_by !== 'player' || a.force, 'Player placed this. Only override with force:true', 409);
-      t.place = a.put_away ? null : locate(roomFor(a.place.room), things, t.kind, a.place, id);
-      if (!equal(t.place, old.place)) t.placed_by = source ? 'agent' : 'player';
+      t.place = locate(roomFor(a.place.room), things, t.kind, a.place, id);
       type = 'thing.moved';
       break;
     }
-    case 'set_note':
-      if (a.note !== old.note) {
-        t.note = a.note;
-        t.requested = !!a.note;
-        t.reply = '';
-      }
-      type = t.requested ? 'request.opened' : 'request.resolved';
-      break;
-    case 'resolve_request':
-      check(old.requested || old.reply === (a.reply ?? ''), 'Only open requests can be resolved');
-      t.requested = false;
-      t.reply = a.reply ?? '';
-      type = 'request.resolved';
-      break;
     default:
       check(false, 'Unknown operation');
   }

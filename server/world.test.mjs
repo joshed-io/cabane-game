@@ -78,57 +78,107 @@ it('keeps secrets hashed, refuses other sessions, bad and revoked keys', async (
   await session(base + '/tokens/' + b.id, {}, 'DELETE');
   expect((await rpc('ping', {}, b.token)).status).toBe(401);
 });
-it('preserves independent player and agent edits and reports changes in order', async () => {
-  const { id } = await call('create_thing', { kind: 'list', title: 'Today' });
-  const place = { room: 'study', surface: 'left', x: 2, y: 2 };
+it('lets both doors write the same content and place, recording each actor', async () => {
+  const { id, seq } = await call('create_thing', { kind: 'choice' });
+  const place = { room: 'study', surface: 'left', x: 2, y: 1 };
   await play('move_thing', { id, place });
-  await play('set_note', { id, note: 'Add books' });
-  const mark = await play('add_mark', { id, type: 'tick', value: { item: 'a', done: true } });
-  expect((await rpc('tools/call', { name: 'add_mark' })).status).toBe(200);
-  expect((await (await rpc('tools/call', { name: 'set_note' })).json()).error.code).toBe(-32602);
-  const content = { items: [{ id: 'a', text: 'Book' }] };
+  await play('set_content', { id, content: { prompt: 'Today?', answer: 'Read' } });
+  expect(await call('get_thing', { id })).toMatchObject({ place, content: { answer: 'Read' } });
+  const content = { prompt: 'Today?', answer: 'Walk' };
   await call('set_content', { id, content });
-  const t = await call('get_thing', { id });
-  expect(t).toMatchObject({ place, content, placed_by: 'player', note: 'Add books', marks: [{ id: mark.id, carried_at: null }] });
-  expect((await call('list_requests')).requests[0].id).toBe(id);
-  await call('resolve_request', { id, reply: 'Ready' });
-  expect((await call('list_requests')).requests).toHaveLength(0);
-  expect((await call('list_marks', { mine: true, pending: true })).marks[0].id).toBe(mark.id);
-  await call('mark_carried', { id: mark.id });
-  expect((await call('list_marks', { pending: true })).marks).toHaveLength(0);
-  await call('move_thing', { id, put_away: true }, token, /force/);
-  await call('move_thing', { id, put_away: true, force: true });
-  expect(await call('get_thing', { id })).toMatchObject({ place: null, content, reply: 'Ready' });
-  const first = await call('list_events', { after: 4, limit: 2 });
-  expect(first.events.map((e) => e.seq)).toEqual([5, 6]);
-  const rest = await call('list_events', { after: first.next });
-  expect(rest.events.map((e) => e.type)).toEqual([
-    'request.opened',
-    'mark.added',
-    'thing.content',
-    'request.resolved',
-    'mark.carried',
-    'thing.moved',
+  expect((await play('get_thing', { id })).place).toMatchObject(place);
+  await call('move_thing', { id, place: { ...place, x: 4 } });
+  const t = await play('get_thing', { id });
+  expect(t).toMatchObject({ place: { x: 4 }, content });
+  expect(Object.keys(t).sort()).toEqual(['content', 'flag', 'id', 'kind', 'place', 'ref', 'title']);
+  const first = await call('list_events', { after: seq, limit: 2 });
+  expect(first.events.map((e) => [e.seq, e.type, e.actor])).toEqual([
+    [seq + 1, 'thing.moved', 'player'],
+    [seq + 2, 'thing.content', 'player'],
   ]);
+  const rest = await play('list_events', { after: first.next });
+  expect(rest.events.map((e) => [e.seq, e.type, e.actor])).toEqual([
+    [seq + 3, 'thing.content', 'home'],
+    [seq + 4, 'thing.moved', 'home'],
+  ]);
+  await play('delete_thing', { id });
+  await call('get_thing', { id }, token, /thing id/);
 });
-it('sync is atomic, source-local and silent on replay, including after put-away', async () => {
-  const b = (await mint('family')).token;
+it('patches one item in place, adds and removes by id, and whole writes replace ticks', async () => {
+  const items = [
+    { id: 'one', text: 'Book', detail: 'A' },
+    { id: 'two', text: 'Other', done: true },
+  ];
+  const { id } = await call('create_thing', { kind: 'list', content: { items } });
+  const tick = { id, items: [{ id: 'one', done: true }] };
+  await play('update_items', tick);
+  expect((await call('get_thing', { id })).content.items).toEqual([{ ...items[0], done: true }, items[1]]);
+  expect((await call('update_items', tick)).changed).toBe(false);
+  await call('update_items', { id, items: [{ id: 'new', done: true }] }, token, /text/);
+  await call('update_items', { id, items: [{ id: 'one', done: false }], remove: ['one'] }, token, /remove/);
+  await call('update_items', { id, items: [{ id: 'three', text: 'New' }], remove: ['two'] });
+  expect((await play('get_thing', { id })).content.items).toEqual([
+    { ...items[0], done: true },
+    { id: 'three', text: 'New' },
+  ]);
+  await call('set_content', { id, content: { items } });
+  expect((await play('get_thing', { id })).content.items).toEqual(items);
+});
+it('edits pages and lines through either door, validating the resulting shape', async () => {
+  for (const [kind, key, fields] of [
+    ['diary', 'pages', { title: 'Today' }],
+    ['journal', 'lines', { at: 'today' }],
+  ]) {
+    const { id } = await play('create_thing', { kind });
+    await call('update_items', { id, items: [{ id: 'a', text: 'Start', ...fields }] });
+    await play('update_items', { id, items: [{ id: 'a', text: 'End' }] });
+    await call('update_items', { id, items: [{ id: 'a', done: true }] }, token, /accepts only/);
+    expect((await call('get_thing', { id })).content[key]).toEqual([{ id: 'a', text: 'End', ...fields }]);
+    await call('update_items', { id, remove: ['a'] });
+    expect((await call('get_thing', { id })).content[key]).toEqual([]);
+  }
+});
+it('upserts atomically by world-wide ref and stays silent on replay', async () => {
+  const b = (await mint('other')).token;
   const item = { kind: 'note', ref: 'r', content: { text: 'Hello' } };
   const batch = { things: [item] };
-  expect((await call('sync', batch)).made).toEqual(['r']);
-  await call('sync', batch, b);
-  const { things } = await call('get_world', { mine: true });
-  expect(things.map((t) => t.source)).toEqual(['home']);
-  expect((await call('get_world', { mine: true }, b)).things[0].source).toBe('family');
-  const id = things[0].id;
-  const { seq } = await play('move_thing', { id, put_away: true });
-  expect((await call('sync', batch)).untouched).toEqual(['r']);
+  const { made, seq } = await call('upsert_things', batch);
+  expect(made).toEqual(['r']);
+  await call('create_thing', item, b, /already used/);
+  expect((await call('upsert_things', batch, b)).untouched).toEqual(['r']);
   expect((await call('list_events', { after: seq })).events).toEqual([]);
+  const t = (await call('get_world')).things.find((t) => t.ref === 'r');
   item.content.text = 'Changed';
-  await call('sync', { things: [item, { ...item, ref: 'bad', content: { value: 1 } }] }, token, /words/);
-  expect((await call('get_thing', { id })).content.text).toBe('Hello');
-  expect((await call('sync', batch)).changed).toEqual(['r']);
-  expect((await call('get_thing', { id })).place).toBeNull();
+  await call('upsert_things', { things: [item, { ...item, ref: 'bad', content: { value: 1 } }] }, token, /words/);
+  expect((await call('get_thing', { id: t.id })).content.text).toBe('Hello');
+  expect((await call('upsert_things', batch, b)).changed).toEqual(['r']);
+  expect(await call('get_thing', { id: t.id })).toMatchObject({ place: t.place, content: item.content });
+});
+it('exposes just the shared tools and rejects retired fields', async () => {
+  const list = (await (await rpc('tools/list')).json()).result.tools;
+  expect(list.map((t) => t.name)).toEqual([
+    'get_guide',
+    'get_world',
+    'get_thing',
+    'create_room',
+    'update_room',
+    'delete_room',
+    'create_thing',
+    'set_content',
+    'update_items',
+    'add_lines',
+    'update_thing',
+    'move_thing',
+    'delete_thing',
+    'upsert_things',
+    'list_events',
+    'start_upload',
+  ]);
+  expect((await db.first("SELECT count(*) n FROM sqlite_master WHERE name='marks'")).n).toBe(0);
+  await call('move_thing', { id: 'x', put_away: true }, token, /accepts only/);
+  await call('get_world', { mine: true }, token, /accepts only/);
+  await call('update_room', { id: 'study', note: 'Books' });
+  expect((await play('update_room', { id: 'study', note: 'Art' })).note).toBe('Art');
 });
 it('checks bounds, collisions, compatible swaps and empty rooms', async () => {
   const room = await call('create_room', { name: 'Reading' });

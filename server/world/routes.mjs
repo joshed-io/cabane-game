@@ -69,5 +69,5 @@ export async function worldRoute(req, url, db, { signedIn, json, readJson, readB
     return json(201, { id, name, token });
   }
   check(section === 'ops' && key && method === 'POST', 'POST to ops/<operation>', 404);
-  return json(200, await operate(scoped, '', key, await readJson(req, 256 * 1024), origin, now));
+  return json(200, await operate(scoped, 'player', key, await readJson(req, 256 * 1024), origin, now));
 }
