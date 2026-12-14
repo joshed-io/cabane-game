@@ -34,6 +34,8 @@
 //   POST   /api/games/:id/ops/query|describe|mutate    forwarded to Cabane
 //   GET    /api/games/:id/image?path=                  an image's bytes
 
+import { worldRoute } from './world/routes.mjs';
+import { starter } from './world/store.mjs';
 import { DERIVED_KEY, NOBODY, hashPassword, open, randomId, seal, sha256, tokenKey, verifyPassword } from './crypto.mjs';
 
 export const DEFAULT_CABANE_URL = 'https://app.cabane.ai';
@@ -310,13 +312,16 @@ export function createApi({ cabaneUrl = DEFAULT_CABANE_URL, store = null, tokenS
 
     if (method === 'GET' && url.pathname === '/api/config') return json(200, { cabaneUrl: CABANE_URL, accounts });
     if (!accounts) return json(503, { error: 'accounts_unavailable' });
+    if (url.pathname === '/mcp' || /^\/api\/worlds(?:\/|$)/.test(url.pathname)) {
+      return worldRoute(request, url, store.db, { signedIn, json, readJson, readBody, now: now() });
+    }
     if (!sameSiteWrite(request, url)) return json(403, { error: 'cross_site_refused' });
 
     if (method === 'POST' && url.pathname === '/api/signup') {
       await limit('signupByAddress', address);
       const { email, password } = await credentials(request);
       const id = randomId();
-      if (!(await store.createUser({ id, email, password: await hashPassword(password), now: now() }))) return json(409, { error: 'email_taken' });
+      if (!(await store.createUser({ id, email, password: await hashPassword(password), now: now() }, starter(id, 'My world', now()).batch))) return json(409, { error: 'email_taken' });
       return json(201, { user: { email } }, { 'Set-Cookie': await startSession(id) });
     }
 

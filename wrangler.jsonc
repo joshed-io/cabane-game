@@ -10,8 +10,8 @@
     "binding": "ASSETS",
     // Anything that isn't a file is the app itself.
     "not_found_handling": "single-page-application",
-    // Only /api/* wakes the Worker; every other request is a static file.
-    "run_worker_first": ["/api/*"]
+    // Only /api/* and /mcp wakes the Worker; every other request is a static file.
+    "run_worker_first": ["/api/*", "/mcp"]
   },
   "vars": {
     "CABANE_URL": "https://app.cabane.ai"

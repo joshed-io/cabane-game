@@ -25,10 +25,11 @@ const GAME_COLUMNS = 'id, name, workspace_id, workspace_name, workspace_url, lev
 
 export function createStore(db) {
   return {
+    db,
     // ---- people
-    async createUser({ id, email, password, now }) {
+    async createUser({ id, email, password, now }, initial = []) {
       try {
-        await db.run('INSERT INTO users (id, email, password, created_at) VALUES (?, ?, ?, ?)', [id, email, password, now]);
+        await db.batch([['INSERT INTO users (id, email, password, created_at) VALUES (?, ?, ?, ?)', [id, email, password, now]], ...initial]);
         return true;
       } catch (e) {
         if (/UNIQUE/i.test(String(e?.message))) return false;

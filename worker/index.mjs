@@ -17,7 +17,7 @@ let apiFor;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) {
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/')) {
       if (!api || apiFor !== env) {
         apiFor = env;
         api = createApi({ cabaneUrl: env.CABANE_URL, store: env.DB ? createStore(d1(env.DB)) : null, tokenSecret: env.TOKEN_KEY });

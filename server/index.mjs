@@ -129,7 +129,7 @@ const server = createServer(async (req, res) => {
     return send(res, 400, { error: 'bad_request' });
   }
   try {
-    if (url.pathname.startsWith('/api/')) await serveApi(req, res, url);
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/')) await serveApi(req, res, url);
     else serveStatic(req, res, url);
   } catch (e) {
     console.error(`${req.method} ${url.pathname} -> 502: ${e?.message ?? e}`);
