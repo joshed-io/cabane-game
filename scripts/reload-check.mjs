@@ -87,9 +87,83 @@ try {
   await page.goto(url);
   await page.waitForFunction(() => window.__wc?.state().zone === 1);
   assert.deepEqual(await page.evaluate(() => window.__wc.state().player), before);
+  // Drive the same controls as the player. Verify writes independently through a token.
+  const key = (k) => page.keyboard.press(k);
+  const click = (label) => page.getByRole('button', { name: label, exact: true }).click();
+  async function lastEvent(type) {
+    const event = (await mcp('list_events')).events.at(-1);
+    assert.equal(event.actor, 'player');
+    assert.equal(event.type, type);
+    return event.thing;
+  }
+  await key('b');
+  await page
+    .locator('.pieces button')
+    .filter({ hasText: /^table/i })
+    .click();
+  await page.waitForFunction(() => window.__wc.state().reason === 'Aim at the floor');
+  await key('e');
+  assert.equal(await page.evaluate(() => window.__wc.state().hand.kind), 'table');
+  async function aimFloor(x) {
+    await page.evaluate(({ x, z }) => window.__wc.stand(x, z, 0, -Math.atan2(1.6, 3)), { x, z: before.z });
+    await page.waitForFunction(() => window.__wc.state().reason === '');
+    await delay(350);
+  }
+  await aimFloor(before.x);
+  await key('e');
+  await page.waitForFunction(() => !window.__wc.state().hand);
+  const table = await lastEvent('thing.created');
+  await page.waitForFunction((id) => window.__wc.widgets().includes(id), table);
+  await page.evaluate(({ x, z }) => window.__wc.stand(x, z, 0, -Math.atan2(0.85, 3)), before);
+  await page.waitForFunction((id) => window.__wc.state().target === id, table);
+  await key('g');
+  await key('r');
+  await key('=');
+  await aimFloor(before.x - 2);
+  await key('e');
+  await page.waitForFunction(() => !window.__wc.state().hand);
+  assert.equal(await lastEvent('thing.moved'), table);
+  assert.deepEqual((await mcp('get_thing', { id: table })).place, { room: 'study', surface: 'floor', x: 3, y: 4, size: 1.1, turn: 1 });
+  await page.evaluate((id) => window.__wc.open(id), table);
+  await click('Change look');
+  await click('bench');
+  await page.waitForFunction(() => !window.__wc.state().open);
+  assert.equal(await lastEvent('thing.updated'), table);
+  assert.equal((await mcp('get_thing', { id: table })).kind, 'bench');
+  await page.evaluate((id) => window.__wc.open(id), table);
+  await click('Delete…');
+  await click('Keep it');
+  assert.equal(await lastEvent('thing.updated'), table);
+  await click('Delete…');
+  await click('Confirm delete');
+  await page.waitForFunction((id) => !window.__wc.widgets().includes(id), table);
+  assert.equal(await lastEvent('thing.deleted'), table);
+  console.log('Catalogue, blocked drop, furniture grab, move, turn, resize, swap and confirmed deletion passed via MCP');
   for (const name of ['demo', 'library']) {
     await page.goto(origin + '/?' + name + '&pixels=retro&steady');
     await page.waitForFunction(() => window.__wc?.widgets().length);
+    await page.evaluate(() => window.__wc.goto('room-0'));
+    await page.waitForFunction(() => window.__wc.state().zone === 1);
+    await key('q');
+    await page.waitForFunction(() => window.__wc.state().locked);
+    await key('b');
+    await page.waitForFunction(() => !window.__wc.state().locked);
+    await page.locator('.pieces button').filter({ hasText: /^note/i }).click();
+    await delay(800);
+    assert.equal(await page.evaluate(() => window.__wc.state().player.yaw), 0);
+    assert.equal(await page.evaluate(() => window.__wc.state().player.pitch), 0);
+    await page.waitForFunction(() => window.__wc.state().locked && window.__wc.state().reason === '');
+    await key('m');
+    await page.waitForFunction(() => !window.__wc.state().locked);
+    await key('m');
+    await page.waitForFunction(() => window.__wc.state().locked && window.__wc.state().reason === '');
+    await key('e');
+    await page.waitForFunction(() => window.__wc.widgets().includes('local-0'));
+    await key('q');
+    await page.waitForFunction(() => !window.__wc.state().locked);
+    await key('b');
+    await key('Escape');
+    await page.waitForFunction(() => !window.__wc.state().catalogue);
     console.log(name, await page.evaluate(() => window.__wc.rooms().length), 'rooms');
   }
   assert.deepEqual(errors, []);

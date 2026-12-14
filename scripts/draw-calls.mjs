@@ -75,6 +75,11 @@ try {
   await page.goto(url);
   await page.waitForFunction(() => window.__wc?.stats, null, { timeout: 90_000 });
   await page.waitForTimeout(6000);
+  if (flag('--carry')) {
+    await page.keyboard.press('b');
+    await page.locator('.pieces button').first().click();
+    await page.waitForFunction(() => window.__wc.state().hand);
+  }
 
   // The frame after the next one: the view has been drawn from where the player now stands.
   const settle = () =>
