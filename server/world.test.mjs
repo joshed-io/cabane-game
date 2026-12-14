@@ -263,3 +263,20 @@ it('scopes batched reads, settings and resume to the owner, preserving independe
   }
   expect(await db.all("SELECT name FROM sqlite_master WHERE name IN ('games','game_memory','game_state')")).toEqual([]);
 });
+
+it('identifies only confirmed rollbacks as stale after server retries run out', async () => {
+  const batch = db.batch;
+  let attempts = 0;
+  db.batch = async () => {
+    attempts++;
+    throw Error('world_conflict');
+  };
+  try {
+    const r = await request(base + '/ops/create_room', { name: 'Garden' }, { cookie });
+    expect(r.status).toBe(409);
+    expect((await r.json()).stale).toBe(true);
+    expect(attempts).toBe(3);
+  } finally {
+    db.batch = batch;
+  }
+});

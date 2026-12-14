@@ -205,7 +205,11 @@ export function createApi({ store, secureCookies = true, log = console.error, no
       const status = Number.isInteger(e?.status) ? e.status : 500;
       if (status >= 500) log(`${request.method} ${url.pathname} -> ${status}: ${e?.message ?? e}`);
       const known = status < 500 ? e.message : status === 504 ? 'upstream_timeout' : status === 500 ? 'server_error' : 'upstream_failed';
-      return json(status, { error: known }, e?.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {});
+      return json(
+        status,
+        { error: known, ...(e?.stale === true ? { stale: true } : {}) },
+        e?.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {},
+      );
     }
   };
 }

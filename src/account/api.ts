@@ -25,16 +25,25 @@ const MESSAGES: Record<string, string> = {
   accounts_unavailable: "Accounts aren't available on this server right now.",
 };
 export async function call<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
+  const request: RequestInit = {
     method,
     credentials: 'same-origin',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     ...init,
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(MESSAGES[json?.error] ?? json?.error ?? res.statusText);
-  return json as T;
+  };
+  // Only retry a transaction the server explicitly rolled back. Reuse the
+  // same item ids and patch, so the server merges against the latest row.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(path, request);
+    const json = await res.json().catch(() => null);
+    if (res.status === 409 && json?.stale === true && attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, (80 + Math.random() * 120) * 2 ** attempt));
+      continue;
+    }
+    if (!res.ok) throw new Error(MESSAGES[json?.error] ?? json?.error ?? res.statusText);
+    return json as T;
+  }
 }
 
 export const me = async (): Promise<User | null> => (await call<{ user: User | null }>('GET', '/api/me')).user;

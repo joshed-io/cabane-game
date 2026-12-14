@@ -62,3 +62,5 @@ Use the existing session cookie, same origin and JSON writes. GET or POST `/api/
 POST tool arguments to `/ops/:name` for the same operations. Events identify session writes as `player` and bearer writes by token name. Both can change the room description through `update_room` with `note`.
 
 The browser batches up to 16 owned thing reads with POST `/things` and an `ids` array under the same world path. It saves the last pose with PUT `/state`. PATCH `/settings` takes name, time (auto, day, dusk or night), yard (boolean) and pixels. A settings change emits `world.updated`. Saving a pose leaves the world cursor alone.
+
+When the server confirms a rolled-back transaction with HTTP 409 and `stale: true`, the browser retries twice with jitter. Ambiguous failures and other conflicts are surfaced without replay.
