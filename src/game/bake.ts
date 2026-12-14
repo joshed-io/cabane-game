@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PIECES } from './aim';
+import { PIECES, OWNERS, widgetOf } from './aim';
 
 // Baking: the plain boxes of a widget, a room's decor or the hall's signs made
 // into one geometry with a colour per vertex, so they are one draw. `Bake` in
@@ -62,6 +62,7 @@ function fill(root: THREE.Object3D, out: THREE.Mesh, boxes: THREE.Mesh[]): void 
     const c = colourOfBox(b);
     sig.push(...placeOf(b, root).elements, p?.width ?? NaN, p?.height ?? NaN, p?.depth ?? NaN, c.r, c.g, c.b);
   }
+  OWNERS.set(out, boxes.map(widgetOf));
   const was = made.get(out);
   if (was && was.length === sig.length && was.every((x, i) => x === sig[i])) return;
   made.set(out, sig);

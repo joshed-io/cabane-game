@@ -211,7 +211,12 @@ const VIEW: Record<DecorType, (props: Props) => ReactNode> = {
 export function DecorView(props: Props) {
   const View = VIEW[props.p.decor.type];
   return (
-    <group scale={props.p.size} position={[props.p.x, props.p.y, props.p.z]} rotation={[0, props.p.rotY, 0]}>
+    <group
+      userData={{ widgetId: props.p.key }}
+      scale={props.p.size}
+      position={[props.p.x, props.p.y, props.p.z]}
+      rotation={[0, props.p.rotY, 0]}
+    >
       <View {...props} />
     </group>
   );

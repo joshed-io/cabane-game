@@ -39,6 +39,8 @@ export function widgetOf(o: THREE.Object3D | null): string | null {
  */
 export const PIECES = new WeakMap<THREE.Object3D, THREE.Box3[]>();
 
+// Each baked BoxGeometry contributes twelve triangles. Keep its owner even in a shared room mesh.
+export const OWNERS = new WeakMap<THREE.Object3D, (string|null)[]>();
 const box = new THREE.Box3();
 const point = new THREE.Vector3();
 const at = new THREE.Vector3();
@@ -87,8 +89,8 @@ export function pick(raycaster: THREE.Raycaster, scene: THREE.Object3D, widgets:
   const far = raycaster.far;
   const origin = raycaster.ray.origin;
 
-  // Each usable widget the line passes within the margin of, and how far along. None: nothing to pick,
-  // and the scene (walls, yard) needn't be tested at all, which is most of the cost.
+  // Each usable widget the line passes within the margin of, and how far along. When none are close,
+  // the scene may still contain furniture baked into a shared mesh.
   const near: Array<{ id: string; d: number }> = [];
   for (const [id, root] of widgets) {
     if (!usable(id)) continue;
@@ -100,7 +102,7 @@ export function pick(raycaster: THREE.Raycaster, scene: THREE.Object3D, widgets:
     });
     if (d <= far) near.push({ id, d });
   }
-  if (near.length === 0) return null;
+
 
   let first: THREE.Intersection | undefined;
   for (const hit of drawnHits(raycaster, scene)) {
@@ -110,7 +112,7 @@ export function pick(raycaster: THREE.Raycaster, scene: THREE.Object3D, widgets:
     }
   }
   if (first) {
-    const id = widgetOf(first.object);
+    const id = widgetOf(first.object) ?? OWNERS.get(first.object)?.[Math.floor((first.faceIndex ?? -1)/12)];
     // On it: that's the one. A widget from another room seen through a door is in the way, not offered.
     if (id) return usable(id) ? id : null;
   }

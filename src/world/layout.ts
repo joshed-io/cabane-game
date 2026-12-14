@@ -1,5 +1,5 @@
 import { kinds } from '../../shared/kinds.mjs';
-import type { Decor, Room, Widget, World } from './schema';
+import type { Decor, Place, Room, Widget, World } from './schema';
 import type { Outside, OutsideStyle, SkyName, YardPlace } from './outside';
 import type { Style } from './style';
 export const CELL = 2;
@@ -66,7 +66,9 @@ export type Obstacle = { x: number; z: number; r: number };
 
 /** A table the game put in a room for the things that sit on one. Its front faces the door, like anything on the floor. */
 export type Table = { key: string; zone: number; x: number; z: number; rotY: number; size: number; wide: boolean };
+export type Frame = { room: Room; x0: number; z0: number; angle: number };
 export type Layout = {
+  frames: Frame[];
   cols: number;
   rows: number;
   /** 1 where a cell is floor, 0 where it's solid. Index is `cz * cols + cx`. */
@@ -153,36 +155,11 @@ export function facePose(face: Face, y: number, off = 0.04): Pose {
 // A frame starts at the left corner by the door. Rotate its local
 // right and forward axes into world space once, including south rooms.
 function furnish(l: Layout, room: Room, zone: number, x0: number, z0: number, angle: number) {
-  const width = room.width * CELL,
-    depth = room.depth * CELL;
+  const frame = { room, x0, z0, angle };
+  l.frames[zone] = frame;
   for (const widget of room.widgets) {
-    const { surface, x, y, size, turn } = widget.place;
-    let u = x,
-      v = y,
-      rotY = angle - (turn * Math.PI) / 2;
-    switch (surface) {
-      case 'back':
-        v = depth - 0.03;
-        break;
-      case 'front':
-        u = width - x;
-        v = 0.03;
-        rotY += Math.PI;
-        break;
-      case 'left':
-        u = 0.03;
-        v = x;
-        rotY += Math.PI / 2;
-        break;
-      case 'right':
-        u = width - 0.03;
-        v = depth - x;
-        rotY -= Math.PI / 2;
-        break;
-    }
-    const cos = Math.cos(angle),
-      sin = Math.sin(angle);
-    const pos = { x: x0 + u * cos - v * sin, z: z0 - u * sin - v * cos, zone, rotY };
+    const { surface, size, y } = widget.place;
+    const pos = { ...poseAt(frame, widget.place), zone };
     const key = widget.id;
     const wall = surface !== 'floor';
     const table = widget.type === 'table';
@@ -215,6 +192,38 @@ function furnish(l: Layout, room: Room, zone: number, x0: number, z0: number, an
     });
   }
 }
+export function poseAt({ room, x0, z0, angle }: Frame, place: Place) {
+  const width = room.width * CELL,
+    depth = room.depth * CELL;
+
+  const { surface, x, y, turn } = place;
+  let u = x,
+    v = y,
+    rotY = angle - (turn * Math.PI) / 2;
+  switch (surface) {
+    case 'back':
+      v = depth - 0.03;
+      break;
+    case 'front':
+      u = width - x;
+      v = 0.03;
+      rotY += Math.PI;
+      break;
+    case 'left':
+      u = 0.03;
+      v = x;
+      rotY += Math.PI / 2;
+      break;
+    case 'right':
+      u = width - 0.03;
+      v = depth - x;
+      rotY -= Math.PI / 2;
+      break;
+  }
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  return { x: x0 + u * cos - v * sin, z: z0 - u * sin - v * cos, rotY };
+}
 export function planHouse(world: World): Layout {
   const house = buildHouse(world);
   const outside = world.outside;
@@ -226,6 +235,7 @@ export function buildLayout(world: World, plan = planHouse(world)): Layout {
   const outside = world.outside;
   const l: Layout = {
     ...plan,
+    frames: [],
     placements: [],
     props: [],
     tables: [],
@@ -304,6 +314,7 @@ function buildHouse(world: World): Layout {
     });
   });
   return {
+    frames: [],
     cols,
     rows,
     floor,
