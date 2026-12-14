@@ -1,5 +1,7 @@
 # Cabane game
 
+**Independent worlds** are available through [the world server and MCP](docs/mcp.md). The walking client still opens the workspace levels described below. The two stores are separate.
+
 A game-style client for [Cabane](https://app.cabane.ai): walk through a workspace in first person. A hall, a door per room, and in each room what the level put there: a bulletin board, signs, paintings, a chart, a desk of documents, flashcards, a quiz.
 
 "Walkable Cabane" is the working title on the start screen. Nothing in the code names a room, a workspace or a subject: **the world is drawn from a level file kept in the workspace, and only from it**. The level says which rooms there are, what kind each is, how it looks, which widgets it holds and roughly where, and how it's decorated. A room exists because the level wrote it; the game never asks Cabane for its rooms. The game knows how to draw kinds of rooms and types of widgets, and fixes the exact spots. Whoever keeps the file, a person or an agent on a timer, is the level designer: a running game picks up a change within 15 seconds. [docs/world-format.md](docs/world-format.md) is the format.
@@ -56,7 +58,7 @@ Walking into the demo, the library or a game from the start screen is a history 
 
 ## Deploy it
 
-The game is a static bundle plus one small handler and a D1 database, so it fits Cloudflare Workers' free plan: the client is served as static assets, and only `/api/*` runs code.
+The game is a static bundle plus one small handler and a D1 database, so it fits Cloudflare Workers' free plan: the client is served as static assets, and only `/api/*` and `/mcp` run code.
 
 ```sh
 pnpm preview:cloudflare     # the Worker, locally, at http://127.0.0.1:8787
