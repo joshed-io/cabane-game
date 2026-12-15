@@ -30,7 +30,7 @@ export function Hud({ onExit }: { onExit: () => void }) {
   const target = useGame((s) => s.target);
   const zone = useGame((s) => s.zone);
   const locked = useGame((s) => s.locked);
-  const busy = useGame((s) => s.open !== null || s.mapOpen || s.catalogue);
+  const busy = useGame((s) => s.open !== null || s.mapOpen || s.catalogue || s.soundOpen);
   const carrying = useGame((s) => !!s.hand);
   const full = useFullscreen();
   return (
@@ -47,6 +47,9 @@ export function Hud({ onExit }: { onExit: () => void }) {
           )}
           <button onClick={() => game.set({ mapOpen: true })} title="Map (M)">
             Map <kbd>M</kbd>
+          </button>
+          <button onClick={() => game.set({ soundOpen: true })}>
+            Sound <kbd>V</kbd>
           </button>
           {canFullscreen() && (
             <button

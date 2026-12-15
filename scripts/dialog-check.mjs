@@ -19,7 +19,7 @@ try {
   await key('q');
   const held = () => page.waitForFunction(() => document.pointerLockElement && window.__wc.state().locked);
   await held();
-  for (const shortcut of ['e', 'm', 'b']) {
+  for (const shortcut of ['e', 'm', 'b', 'v']) {
     for (const via of ['Escape', shortcut, 'outside', 'button']) {
       if (shortcut === 'e') await page.evaluate(() => window.__wc.open('thing-0'));
       else await key(shortcut);
@@ -28,7 +28,7 @@ try {
       await inside();
       // A note opens on the dialog, not in its editor, so E closes it again straight away.
       assert(
-        await (shortcut === 'e' ? modal : modal.locator({ m: '.destinations button', b: 'input' }[shortcut]).first()).evaluate(
+        await (shortcut === 'e' ? modal : modal.locator({ m: '.destinations button', b: 'input', v: 'input' }[shortcut]).first()).evaluate(
           (el) => el === document.activeElement,
         ),
       );

@@ -4,7 +4,7 @@ type Props = {
   label: string;
   title: string;
   context: string;
-  shortcut: 'E' | 'M' | 'B';
+  shortcut: 'E' | 'M' | 'B' | 'V';
   onClose: () => void;
   children: ReactNode;
   type?: string;
@@ -59,7 +59,7 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
       const target = e.target as HTMLElement;
       if (
         e.key !== 'Escape' &&
-        (e.code !== 'Key' + shortcut || target.isContentEditable || target.matches?.('input:not([type=checkbox]),textarea,select'))
+        (e.code !== 'Key' + shortcut || target.isContentEditable || target.matches?.('input:not([type=checkbox]):not([type=range]),textarea,select'))
       )
         return;
       e.stopPropagation();

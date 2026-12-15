@@ -1,6 +1,6 @@
 // Play the local build in short, replayable steps. See README for the command vocabulary.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { localGame, starter } from './local-game.mjs';
 
@@ -17,13 +17,14 @@ await localGame(async (browser, origin) => {
   await page.goto(origin + '/?' + query + '&pixels=retro&steady');
   const ready = () => page.waitForFunction(() => window.__wc?.scene() && window.__wc.widgets().length);
   await ready();
-  let dir, count = 0;
+  let dir, count = 0, uploaded;
+  const starts = new Map();
   async function observe(action) {
     // Let input and the next camera update reach the canvas before sampling.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const state = await page.evaluate(() => {
       const { player: { x, z, yaw, pitch }, zone, target, open, mapOpen, catalogue, hand } = window.__wc.state();
-      return { pose: [x, z, yaw, pitch].map(n => +n.toFixed(3)), zone, target, open, mapOpen, catalogue,
+      return { audio: window.__wc.audio(), pose: [x, z, yaw, pitch].map(n => +n.toFixed(3)), zone, target, open, mapOpen, catalogue,
         carrying: !!hand, locked: !!document.pointerLockElement, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 120) };
     });
     console.log(action, JSON.stringify(state));
@@ -62,6 +63,49 @@ await localGame(async (browser, origin) => {
         mkdirSync('shots', { recursive: true });
         dir ??= mkdtempSync('shots/play-');
         console.log(await saveFrame());
+        break;
+      case 'door':
+        await page.evaluate(id => {
+          const wc = window.__wc;
+          if (id === 'yard') {
+            const { cx, cz } = wc.yard().door;
+            wc.stand(cx * 2 + 3, cz * 2 + 1, Math.PI / 2, 0);
+          } else {
+            if (!wc.goto(id)) throw Error('Unknown doorway');
+            const { x, z, yaw } = wc.state().player;
+            wc.stand(x, z + Math.cos(yaw) * 4, yaw, 0);
+          }
+        }, value);
+        break;
+      case 'mp3': {
+        assert(account);
+        const { sound, url } = await account.mcp('start_upload', { type: 'sound' });
+        const body = readFileSync('public/sounds/yard.mp3').subarray(0, 96000);
+        const result = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'audio/mpeg' }, body });
+        assert.equal(result.status, 201);
+        await account.mcp('update_room', { id: 'study', sound, volume: 0.7 });
+        uploaded = sound;
+        break;
+      }
+      case 'listen': {
+        const id = value === 'upload' ? uploaded : value;
+        assert(id);
+        await page.waitForFunction(id => {
+          const audio = window.__wc.audio();
+          return audio?.state === 'running' && audio.current === id &&
+            audio.tracks.some(t => t.id === id && t.level > 0.01) &&
+            audio.tracks.every(t => t.id === id || t.gain < 0.001);
+        }, id);
+        const start = await page.evaluate(id => window.__wc.audio().tracks.find(t => t.id === id).started, id);
+        if (amount === 'resume') assert.equal(start, starts.get(id));
+        starts.set(id, start);
+        break;
+      }
+      case 'volume':
+        await page.getByRole('slider').fill(value);
+        break;
+      case 'master':
+        await page.waitForFunction(v => Math.abs(window.__wc.audio()?.master - v) < 0.001, Number(value));
         break;
       case 'painting': {
         assert(account);

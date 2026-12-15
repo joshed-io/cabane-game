@@ -7,8 +7,9 @@ import type { Widget } from '../world/schema';
 // every frame, so it's a plain object nobody subscribes to; the rest changes
 // rarely and re-renders whoever reads it.
 
-const idle = { catalogue: false, hand: null, saving: false, issue: '', reason: '' };
+const idle = { soundOpen: false, catalogue: false, hand: null, saving: false, issue: '', reason: '' };
 export type GameState = {
+  soundOpen: boolean;
   catalogue: boolean;
   hand: Hand | null;
   saving: boolean;
@@ -51,7 +52,7 @@ export function useGame<T>(select: (s: GameState) => T): T {
 }
 
 /** True when the game shouldn't take keys or move: a panel or the map has the floor. */
-export const paused = (): boolean => state.open !== null || state.mapOpen || state.catalogue;
+export const paused = (): boolean => state.open !== null || state.mapOpen || state.catalogue || state.soundOpen;
 
 export const player = { x: 0, z: 0, yaw: 0, pitch: 0 };
 

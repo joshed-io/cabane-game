@@ -1,3 +1,6 @@
+import { soundState, useSound } from './audio';
+import { Dialog } from '../ui/Dialog';
+import { useGame } from './store';
 import { Carry } from './Carry';
 import { Catalogue } from './BuildPanel';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -202,6 +205,7 @@ function installDebug(layout: Layout): () => void {
           point: h.point.toArray().map((n) => Math.round(n * 100) / 100),
         }));
     },
+    audio: soundState,
     rooms: () => layout.plans.map((p) => p.room.id),
     widgets: () => layout.placements.map((p) => p.widget.id),
     props: () => layout.props.map((p) => p.key),
@@ -257,6 +261,7 @@ export function Game({
   pixels,
   steady = false,
   start,
+  savedWorldId,
   onExit,
 }: {
   source: Source;
@@ -264,6 +269,7 @@ export function Game({
   pixels: PixelMode;
   steady?: boolean;
   start?: StartAt;
+  savedWorldId?: string;
   onExit: () => void;
 }) {
   const plan = useMemo(() => planHouse(world), [world.architecture]);
@@ -285,6 +291,8 @@ export function Game({
     if (hand?.id && !layout.placements.some((p) => p.widget.id === hand.id && p.widget.kind === hand.kind)) game.set({ hand: null });
     if (open) game.set({ open: layout.placements.find((p) => p.widget.id === open.id)?.widget ?? null });
   }, [layout]);
+  const soundOpen = useGame(s => s.soundOpen);
+  const { prefs, change, error } = useSound(savedWorldId, world, layout);
   const [ease, setEase] = useState(0);
   const dpr = useDpr(pixels, ease);
   useEffect(() => {
@@ -331,6 +339,22 @@ export function Game({
         <MapOverlay />
         <Modal />
         <Catalogue />
+        {soundOpen && (
+          <Dialog label="Sound" title="Sound" context={world.name} shortcut="V" onClose={() => game.set({ soundOpen: false })}>
+            {prefs ? (
+              <div className="sound-controls">
+                <label htmlFor="volume">Volume · {Math.round(prefs.volume * 100)}%</label>
+                <input id="volume" type="range" min="0" max="100" value={Math.round(prefs.volume * 100)}
+                  onChange={e => change({ ...prefs, volume: e.currentTarget.valueAsNumber / 100 })} />
+                <button type="button" onClick={() => change({ ...prefs, muted: !prefs.muted })}>
+                  {prefs.muted ? 'Unmute' : 'Mute'}
+                </button>
+                <small className="muted">Ambience is softer while a panel is open.</small>
+                {error && <span role="alert">Couldn’t sync sound settings. Change them to retry.</span>}
+              </div>
+            ) : 'Loading…'}
+          </Dialog>
+        )}
       </div>
     </Ctx.Provider>
   );

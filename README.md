@@ -94,3 +94,14 @@ The first checks movement, turning and pointer release and return around the map
 - `list` prints room and widget IDs. `goto:room-0` and `face:thing-0` reposition the player directly. Use these for setup, never as evidence a route is walkable.
 - `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. Each step reports the pose (x, z, yaw, pitch), target, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.
 In saved mode, `painting` uploads a yellow sun on blue over MCP, hangs it in the study and faces it after the live update.
+
+## Sound
+
+Click or press a key inside the walk to start ambience. Open Sound with V to adjust volume or mute. These settings follow a signed-in account across worlds. Sample walks keep them for that visit. Panels soften the mix, and a hidden tab suspends it. Each door crossfades over 1.5 seconds. The mixer retains recently heard loops for twelve seconds and prefetches up to two adjacent tracks. See [the CC0 recordings](public/sounds/README.md) and [MP3 upload contract](docs/mcp.md).
+
+The playtest prints the audio context, selected sound, master gain and each track's start, elapsed time and gain. `door` sets up at a doorway on the hall side. Walk through with keys. `listen` waits for an audible track and the previous one to fade out. Add `:resume` to check the start time stayed the same. In saved mode `mp3` uploads a short extract over MCP and assigns it to the study. `volume` sets the open slider and `master` checks the resulting gain.
+
+```sh
+pnpm play demo q listen:hall door:room-0 walk:w:3.5 listen:room walk:s:3.5 listen:hall:resume door:yard walk:w:4 listen:yard shot
+pnpm play saved q mp3 door:study walk:w:3.5 listen:upload painting shot v volume:37 click:Mute master:0 shot Escape reload q v click:Unmute Escape master:0.37
+```

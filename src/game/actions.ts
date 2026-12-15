@@ -12,7 +12,9 @@ export function interact(source: Source) {
 // Walking shortcuts only. Once a dialog opens it owns the keyboard.
 export function actionKey(e: KeyboardEvent, source: Source) {
   if (buildKey(e.code, e.repeat)) return true;
-  if (e.code === 'KeyM') {
+  if (e.code === 'KeyV') {
+    if (!e.repeat) game.set({ soundOpen: true });
+  } else if (e.code === 'KeyM') {
     if (!e.repeat) game.set({ mapOpen: true });
   } else if (e.code === 'KeyB') {
     if (!e.repeat && !game.get().hand && !game.get().saving) game.set({ catalogue: true });

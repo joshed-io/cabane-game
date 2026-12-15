@@ -33,7 +33,7 @@ export type Content = {
 };
 export type Place = { room: string; surface: string; x: number; y: number; size: number; turn: number };
 export type Thing = { id: string; kind: string; place: Place; title: string; flag: boolean; content: Content | null };
-export type RoomRow = { id: string; name: string; kind: string; style: string; width: number; depth: number; order: number; note: string };
+export type RoomRow = { sound?: string; volume?: number; id: string; name: string; kind: string; style: string; width: number; depth: number; order: number; note: string };
 export type Snapshot = {
   name: string;
   id: string;

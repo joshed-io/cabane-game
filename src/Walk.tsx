@@ -87,6 +87,7 @@ export default function Walk({ id, sample }: { id?: string; sample?: string }) {
   return (
     <>
       <Game
+        savedWorldId={id}
         source={source}
         world={world}
         pixels={isPixelMode(asked) ? asked : pixels}
