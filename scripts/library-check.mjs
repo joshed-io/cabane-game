@@ -39,7 +39,7 @@ await localGame(async (browser, origin) => {
         gallery: empty ? 'No pictures yet' : full ? '1 of 12' : '1 of 3',
         timer: empty ? '5:00' : '12:00',
       }[w?.kind];
-      let ok = false;
+      let matches = 0;
       window.__wc.scene().traverse((node) => {
         if (node.userData.widgetId !== id) return;
         node.traverse((mesh) => {
@@ -56,10 +56,10 @@ await localGame(async (browser, origin) => {
             lo = Math.min(lo, data[i]);
             hi = Math.max(hi, data[i]);
           }
-          if (hi - lo > 45) ok = true;
+          if (hi - lo > 45) matches++;
         });
       });
-      if (!ok) failed.push([id, label, fact]);
+      if (!matches || (w.kind === 'documents' && matches !== 1)) failed.push([id, label, fact, matches]);
     }
     return { failed, pixels };
   }, ids);
