@@ -53,7 +53,7 @@ function Picker() {
           label="Find a piece"
           value={query}
           onChange={(e) => search(e.target.value)}
-          hint="Arrows to browse · Enter to take · E to place · G to cancel"
+          hint="Arrows to browse · Enter to take · G to place · Esc to cancel"
         />
         {!matches.length && <p role="status">No matching pieces.</p>}
         {shapes
@@ -100,9 +100,6 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
   const actions = (
     <div className="arrange">
       <div className="row">
-        <button disabled={busy} onClick={() => take(w.kind, w)}>
-          Move
-        </button>
         <button disabled={busy} onClick={() => set(mode ? undefined : 'look')}>
           Change look
         </button>
@@ -147,12 +144,12 @@ export function CarryHint() {
   const floor = kinds[hand.kind]!.surfaces.includes('floor');
   return (
     <>
-      <div className="prompt-line carry" data-invalid={!!reason}>
+      <div className="carry" data-invalid={!!reason}>
         <b>{hand.kind}</b> · {Math.round(hand.size * 100)}% {floor && ' · ' + hand.turn * 90 + '°'} ·{' '}
-        {saving ? 'Saving…' : reason || 'E Place'}
+        {saving ? 'Saving…' : reason || 'G Place'}
         {issue && <div role="alert">{issue}</div>}
       </div>
-      <div className="hint">+ / − size · {floor && 'R turn · '}G cancel · Q mouse · 10 cm snap</div>
+      <div className="hint">+ / − size · {floor && 'R turn · '}Esc cancel · Q mouse · 10 cm snap</div>
     </>
   );
 }

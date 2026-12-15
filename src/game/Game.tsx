@@ -329,7 +329,7 @@ export function Game({
           camera={{ fov: 72, near: 0.05, far: 90 }}
         >
           <Scene layout={layout} source={source} depth={smooth} />
-          <Player layout={layout} start={start} />
+          <Player onExit={onExit} layout={layout} start={start} />
           <Carry layout={layout} />
           <Pace />
           <Probe />

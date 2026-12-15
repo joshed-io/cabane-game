@@ -79,34 +79,47 @@ await localGame(async (browser, origin) => {
     return event.thing;
   }
   await key('b');
+  await page.waitForFunction(() => window.__wc.audio().effects.ready === 2);
+  const effects = () => page.evaluate(() => window.__wc.audio().effects);
   await page
     .locator('.pieces button')
     .filter({ hasText: /^table/i })
     .click();
   await page.waitForFunction(() => window.__wc.state().reason === 'Aim at the floor');
-  await key('e');
+  await key('g');
   assert.equal(await page.evaluate(() => window.__wc.state().hand.kind), 'table');
+  assert.equal((await effects())['set-down'], 0);
   async function aimFloor(x) {
     await page.evaluate(({ x, z }) => window.__wc.stand(x, z, 0, -Math.atan2(1.6, 3)), { x, z: before.z });
     await page.waitForFunction(() => window.__wc.state().reason === '');
     await delay(350);
   }
   await aimFloor(before.x);
-  await key('e');
+  await key('g');
   await page.waitForFunction(() => !window.__wc.state().hand);
   const table = await lastEvent('thing.created');
   await page.waitForFunction((id) => window.__wc.widgets().includes(id), table);
   await page.evaluate(({ x, z }) => window.__wc.stand(x, z, 0, -Math.atan2(0.85, 3)), before);
   await page.waitForFunction((id) => window.__wc.state().target === id, table);
   await key('g');
+  await key('Escape');
+  assert.equal((await effects())['set-down'], 1);
+  await page.waitForFunction((id) => window.__wc.state().target === id, table);
+  await key('g');
   await key('r');
   await key('=');
   await aimFloor(before.x - 2);
   await key('e');
+  assert.equal(await page.evaluate(() => window.__wc.state().hand.id), table);
+  await key('g');
   await page.waitForFunction(() => !window.__wc.state().hand);
   assert.equal(await lastEvent('thing.moved'), table);
+  assert.equal((await effects()).lift, 3);
+  assert.equal((await effects())['set-down'], 2);
+  assert.equal((await mcp('list_events')).events.filter(e => e.type === 'thing.moved' && e.thing === table).length, 1);
   assert.deepEqual((await mcp('get_thing', { id: table })).place, { room: 'study', surface: 'floor', x: 3, y: 4, size: 1.1, turn: 1 });
   await page.evaluate((id) => window.__wc.open(id), table);
+  assert.equal(await page.getByRole('button', { name: 'Move', exact: true }).count(), 0);
   await click('Change look');
   await click('bench');
   await page.waitForFunction(() => !window.__wc.state().open);
@@ -139,7 +152,7 @@ await localGame(async (browser, origin) => {
     await page.waitForFunction(() => !window.__wc.state().locked);
     await key('m');
     await page.waitForFunction(() => window.__wc.state().locked && window.__wc.state().reason === '');
-    await key('e');
+    await key('g');
     await page.waitForFunction(() => window.__wc.widgets().includes('local-0'));
     await key('q');
     await page.waitForFunction(() => !window.__wc.state().locked);

@@ -7,20 +7,24 @@ import type { Source } from '../source/types';
 import { preview } from '../world/build';
 import type { Layout } from '../world/layout';
 import type { Widget } from '../world/schema';
+import { playEffect } from './audio';
 import { game, ghost, paused, useGame } from './store';
 
 export function take(kind: string, widget?: Widget) {
   const { size = 1, turn = 0 } = widget?.place ?? {};
   game.set({ hand: { kind, size, turn, id: widget?.id }, target: null, open: null, catalogue: false, issue: '', reason: 'Aim to place' });
+  playEffect('lift');
 }
 
-export function buildKey(code: string, repeat: boolean) {
+export function buildKey(code: string, repeat: boolean, source: Source) {
   const { hand, saving, target } = game.get();
   if (saving) return false;
   if (!hand) {
     if (code === 'KeyG' && target && !repeat) take(target.kind, target);
     else return false;
-  } else if (code === 'KeyG' || code === 'Escape') {
+  } else if (code === 'KeyG') {
+    if (!repeat) void drop(source);
+  } else if (code === 'Escape') {
     if (!repeat) game.set({ hand: null, issue: '' });
   } else if (code === 'KeyR') {
     if (!repeat && kinds[hand.kind]!.surfaces.includes('floor')) game.set({ hand: { ...hand, turn: (hand.turn + 1) % 4 }, issue: '' });
@@ -41,6 +45,7 @@ export async function drop(source: Source) {
     if (hand.id) await source.write('move_thing', { id: hand.id, place });
     else await source.write('create_thing', { kind: hand.kind, place });
     game.set({ hand: null });
+    playEffect('set-down');
   } catch (e) {
     game.set({ issue: explain(e) });
   } finally {

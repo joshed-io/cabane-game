@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { EYE_H, carryOver, slide, zoneAt, type Layout, type Placement } from '../world/layout';
 import { REACH, pick } from './aim';
 import { game, interactables, paused, player } from './store';
-import { toggleFullscreen } from './fullscreen';
+import { isFullscreen, toggleFullscreen } from './fullscreen';
 
 // The player: a camera at eye height that walks the floor plan.
 //
@@ -55,7 +55,9 @@ const typing = (e: KeyboardEvent): boolean => {
 /** Where a game opens, given its layout: a saved spot, or null for the hall's start. */
 export type StartAt = (layout: Layout) => { x: number; z: number; yaw: number; pitch: number } | null;
 
-export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
+export function Player({ layout, start, onExit }: { layout: Layout; start?: StartAt; onExit: () => void }) {
+  const exit = useRef(onExit);
+  exit.current = onExit;
   const { source } = useGameContext();
   const { camera, gl, scene } = useThree();
   const keys = useRef(new Set<string>());
@@ -115,9 +117,29 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
         holdAgain = false;
       }
     });
+    // A native release can precede its Escape keydown. Compare event timestamps,
+    // even if rendering stalls. A keyup ends the guard for the next press.
+    let releasedAt = -Infinity;
+    let freeingWithQ = false;
+    const fullscreen = (event: Event) => {
+      if (!isFullscreen()) releasedAt = event.timeStamp;
+    };
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (paused() || e.defaultPrevented) return;
+      if (e.code === 'Escape') {
+        if (e.repeat || e.isComposing || typing(e)) return;
+        if (game.get().hand) {
+          e.preventDefault();
+          actionKey(e, source);
+        } else if (document.pointerLockElement === canvas) {
+          free();
+        } else if (!game.get().locked && !isFullscreen() && e.timeStamp - releasedAt > 250) {
+          e.preventDefault();
+          exit.current();
+        }
+        return;
+      }
       if (actionKey(e, source)) {
         e.preventDefault();
         return;
@@ -130,14 +152,19 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       if (e.code === 'KeyQ') {
         // Lets the mouse go, or takes it back where the browser allows it from a key press.
         if (e.repeat || typing(e)) return;
-        if (document.pointerLockElement === canvas) free();
-        else hold();
+        if (document.pointerLockElement === canvas) {
+          freeingWithQ = true;
+          free();
+        } else hold();
         return;
       }
       if (e.code.startsWith('Arrow')) e.preventDefault();
       keys.current.add(e.code);
     };
-    const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    const up = (e: KeyboardEvent) => {
+      keys.current.delete(e.code);
+      if (e.code === 'Escape') releasedAt = -Infinity;
+    };
     const blur = () => keys.current.clear();
     // Chromium can report the cursor's jump from a panel button back to
     // the locked centre as mouse movement. Compare event times, since a slow frame can delay delivery.
@@ -150,12 +177,15 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     const click = () => {
       // The click that closed a panel isn't also a click on what's behind it.
       if (paused() || performance.now() - closedAt < 300) return;
-      if (document.pointerLockElement === canvas) interact(source);
+      if (document.pointerLockElement === canvas) interact();
       else hold();
     };
     const lock = (event: Event) => {
       lockedAt = event.timeStamp;
-      game.set({ locked: document.pointerLockElement === canvas });
+      const locked = document.pointerLockElement === canvas;
+      if (!locked && !freeingWithQ && !paused()) releasedAt = event.timeStamp;
+      freeingWithQ = false;
+      game.set({ locked });
     };
 
     window.addEventListener('keydown', down);
@@ -163,6 +193,8 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
     window.addEventListener('blur', blur);
     document.addEventListener('mousemove', move);
     document.addEventListener('pointerlockchange', lock);
+    document.addEventListener('fullscreenchange', fullscreen);
+    document.addEventListener('webkitfullscreenchange', fullscreen);
     canvas.addEventListener('click', click);
     return () => {
       unsubscribe();
@@ -171,6 +203,8 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       window.removeEventListener('blur', blur);
       document.removeEventListener('mousemove', move);
       document.removeEventListener('pointerlockchange', lock);
+      document.removeEventListener('fullscreenchange', fullscreen);
+      document.removeEventListener('webkitfullscreenchange', fullscreen);
       canvas.removeEventListener('click', click);
     };
   }, [gl, source]);
@@ -211,6 +245,8 @@ export function Player({ layout, start }: { layout: Layout; start?: StartAt }) {
       const view = camera.position.x + camera.position.y * 7 + camera.position.z * 13 + player.yaw * 17 + player.pitch * 19;
       const last = aimed.current;
       if (last.view !== view || last.layout !== layout || ++last.frames > 30) {
+        // A moved piece can be picked before the renderer updates its transform.
+        if (last.layout !== layout) scene.updateMatrixWorld();
         camera.updateMatrixWorld();
         raycaster.setFromCamera(centre, camera);
         const id = pick(raycaster, scene, interactables, (wid) => byId.get(wid)?.zone === zone);

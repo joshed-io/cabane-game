@@ -23,9 +23,10 @@ await localGame(async (browser, origin) => {
     // Let input and the next camera update reach the canvas before sampling.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const state = await page.evaluate(() => {
+      if (!window.__wc) return { menu: !!document.querySelector('a[href^="?world="]') };
       const { player: { x, z, yaw, pitch }, zone, target, open, mapOpen, catalogue, hand } = window.__wc.state();
       return { showroom: window.__wc.state().showroom, audio: window.__wc.audio(), pose: [x, z, yaw, pitch].map(n => +n.toFixed(3)), zone, target, open, mapOpen, catalogue,
-        carrying: !!hand, locked: !!document.pointerLockElement, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 120) };
+        aimed: document.querySelector('.crosshair')?.dataset.on, carrying: !!hand, reason: hand && window.__wc.state().reason, locked: !!document.pointerLockElement, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 120) };
     });
     console.log(action, JSON.stringify(state));
     assert.deepEqual(errors, []);
@@ -136,6 +137,21 @@ await localGame(async (browser, origin) => {
       case 'events':
         assert(account, 'Use saved for events');
         console.log((await account.mcp('list_events')).events.slice(-5));
+        break;
+      case 'arrange':
+        await page.locator('summary.arrange-toggle').click();
+        break;
+      case 'leave':
+        await page.keyboard.press('Escape');
+        await page.getByText('Enter world', { exact: true }).first().waitFor();
+        break;
+      case 'resume':
+        assert(account, 'Use saved for resume');
+        await page.locator('a[href="?world=' + account.world + '"]').first().evaluate(link => {
+          link.href += '&pixels=retro&steady';
+          link.click();
+        });
+        await ready();
         break;
       case 'reload':
         await page.reload();

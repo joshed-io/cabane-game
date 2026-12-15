@@ -61,7 +61,19 @@ try {
       console.log(shortcut, via, 'focus and pointer restored');
     }
   }
+  // Simulate the browser unlocking just before delivering the same Escape.
+  await page.evaluate(() => {
+    document.addEventListener('pointerlockchange', () => {
+      for (const type of ['keydown', 'keyup']) {
+        document.dispatchEvent(new KeyboardEvent(type, { code: 'Escape', key: 'Escape', bubbles: true }));
+      }
+    }, { once: true });
+    document.exitPointerLock();
+  });
+  await page.waitForFunction(() => !document.pointerLockElement && !window.__wc.state().locked);
   await key('q');
+  await held();
+  await key('Escape');
   await page.waitForFunction(() => !document.pointerLockElement);
   await key('f');
   await page.waitForFunction(() => document.fullscreenElement);
@@ -103,7 +115,8 @@ try {
   await key('Enter');
   await closed();
   assert.equal(await page.evaluate(() => window.__wc.state().hand.kind), 'bench');
-  await key('g');
+  await key('Escape');
+  assert.equal(await page.evaluate(() => window.__wc.state().hand), null);
   console.log('Keyboard travel, filter, arrows and carry passed');
 
   await page.goto('http://127.0.0.1:8787/?library&pixels=chunky&steady');

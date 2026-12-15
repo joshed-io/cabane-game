@@ -10,7 +10,7 @@ import { aimPoint } from './aim';
 import { game, interactables, player, toggleShowroom, useGame } from './store';
 import { canFullscreen, toggleFullscreen, useFullscreen } from './fullscreen';
 
-// Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
+// Everything drawn over the 3D view, in ordinary HTML: the crosshair, the panel a
 // widget opens, and the map.
 
 export function zoneName(layout: Layout, zone: number): string {
@@ -74,11 +74,6 @@ export function Hud({ onExit }: { onExit: () => void }) {
         </span>
       </div>
       {!busy && <div className="crosshair" data-on={target ? 'true' : 'false'} />}
-      {!busy && target && (
-        <div className="prompt-line">
-          <kbd>E</kbd> Open <b>{target.label}</b> · <kbd>G</kbd> Grab
-        </div>
-      )}
       {!busy && carrying && <CarryHint />}
       {!busy && !carrying && (
         <div className="hint">

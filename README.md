@@ -56,11 +56,11 @@ Optional **Settings → Doorbell** sends signed hints about player edits to your
 | `F` | Full screen on and off (or the Full screen button at the top). `Esc` also leaves it. |
 | `M` | The map. Choose a room by button or on the floor plan. Choose a flagged piece below the plan to stand in front of it. |
 | `B` | Browse the catalogue by content shape and pick something to carry. |
-| `G` | Grab what you are aiming at. Press again to cancel. |
+| `G` | Lift the piece under the gold square. Press G again to set it down on the 10 cm grid. A red footprint means the spot is blocked. |
 | `+` / `−`, `R` | Resize by 10 percentage points or turn a floor piece clockwise by 90°. |
-| `E`, click while carrying | Place on the 10 cm grid. A red footprint means the spot is blocked. |
+| `Esc` | Cancel a carry or close the open panel. When the mouse is free, hands empty and full screen off, save your place and leave. |
 
-Open a piece with **E** to move it, change its look or delete it with confirmation. On widgets, expand **Arrange** below the content for these actions. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The foyer and yard plot have fixed boundaries, like the rooms.
+Open a piece with **E** to change its look or delete it with confirmation. On widgets, expand **Arrange** below the content for these actions. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The foyer and yard plot have fixed boundaries, like the rooms.
 
 Inside a dialog, Tab cycles through its controls. Use Space to tick, Enter to choose and Ctrl or ⌘ with Enter to submit text. In the catalogue, type to filter, press Down to reach the pieces, then use the arrows and Enter to take one. Close with the button, a click outside, Escape or the same letter (E, M or B) outside a field. In full screen, use the letter or button to stay full screen if your browser reserves Escape.
 
@@ -83,7 +83,7 @@ Install Playwright and its Chromium browser, or set PLAYWRIGHT_MODULE to an exis
 ```sh
 pnpm play
 pnpm play demo q face:thing-0 e shot e
-pnpm play saved q m click:Study b type:note ArrowDown Enter e events approach:w e shot
+pnpm play saved q m click:Study b type:note ArrowDown Enter g events approach:w e shot
 pnpm play library -
 ```
 
@@ -92,14 +92,14 @@ The first checks movement, turning and pointer release and return around the map
 - Press a Playwright key like `q`, `b`, `Escape` or `Control+Enter`. Use `type:hello` in a field or `click:Study` for an exact button name.
 - `walk:w:1` holds W until displacement reaches at least one metre. `turn:ArrowLeft:0.5` uses radians. `approach:w` holds W until something comes into reach under the crosshair. These use real keyboard input and fail after eight seconds if blocked. Expect overshoot on slow machines.
 - `list` prints room and widget IDs. `goto:room-0` and `face:thing-0` reposition the player directly. Use these for setup, never as evidence a route is walkable.
-- `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. Each step reports the pose (x, z, yaw, pitch), target, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.
+- `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. In saved mode, `leave` presses Escape and waits for the menu, and `resume` re-enters the world in Retro. Use `arrange` to expand the actions in a widget dialog. Each step reports the pose (x, z, yaw, pitch), target, crosshair, carry status and placement reason, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.
 In saved mode, `painting` uploads a yellow sun on blue over MCP, hangs it in the study and faces it after the live update.
 
 ## Sound
 
-Click or press a key inside the walk to start ambience. Open Sound with V to adjust volume or mute. These settings follow a signed-in account across worlds. Sample walks keep them for that visit. Panels soften the mix, and a hidden tab suspends it. Each door crossfades over 1.5 seconds. The mixer retains recently heard loops for twelve seconds and prefetches up to two adjacent tracks. See [the CC0 recordings](public/sounds/README.md) and [MP3 upload contract](docs/mcp.md).
+Click or press a key inside the walk to start ambience. Open Sound with V to adjust volume or mute. These settings follow a signed-in account across worlds. Sample walks keep them for that visit. Lifting a piece (including taking one from the catalogue) and successfully setting it down play different short sounds. Both load on entry and follow volume and mute. Panels soften only the ambience, and a hidden tab suspends it. Each door crossfades over 1.5 seconds. The mixer retains recently heard loops for twelve seconds and prefetches up to two adjacent tracks. See [the CC0 recordings](public/sounds/README.md) and [MP3 upload contract](docs/mcp.md).
 
-The playtest prints the audio context, selected sound, master gain and each track's start, elapsed time and gain. `door` sets up at a doorway on the hall side. Walk through with keys. `listen` waits for an audible track and the previous one to fade out. Add `:resume` to check the start time stayed the same. In saved mode `mp3` uploads a short extract over MCP and assigns it to the study. `volume` sets the open slider and `master` checks the resulting gain.
+The playtest prints the number of decoded effects, their gain, the last effect and counts for each, the audio context, selected sound, master gain and each track's start, elapsed time and gain. `door` sets up at a doorway on the hall side. Walk through with keys. `listen` waits for an audible track and the previous one to fade out. Add `:resume` to check the start time stayed the same. In saved mode `mp3` uploads a short extract over MCP and assigns it to the study. `volume` sets the open slider and `master` checks the resulting gain.
 
 ```sh
 pnpm play demo q listen:hall door:room-0 walk:w:3.5 listen:room walk:s:3.5 listen:hall:resume door:yard walk:w:4 listen:yard shot

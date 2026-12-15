@@ -34,3 +34,13 @@ Keep account navigation in the shared header and give each route a PageTitle. Th
 Keep shape-specific reading above the editor in `src/ui/panels.tsx`. Space toggles a native checkbox by item id without clearing an unfinished item. Enter activates options. Ctrl or Command with Enter requests the same form submit as the button. Plain Enter inserts a newline.
 
 The map buttons use the same destinations as the floor plan. The catalogue opens on its filter. Down moves into results, Left and Right step between pieces and Up and Down use the nearest column in the rendered rows. Up from the first row returns to the filter. Enter in the filter takes the first match. Tab still reaches every piece.
+
+## Walking and arranging
+
+The centre square turns gold when a piece is in reach. E opens it. Arrange offers Change look and Delete. G lifts a piece and G sets it down, including pieces taken from the catalogue. Escape cancels the carry. The carry hint shows the placement result or the reason a spot is blocked.
+
+While walking, Escape with empty hands and a free pointer uses the same exit as Leave. Let the browser release pointer lock or full screen first. Player ignores key repeats and guards against an Escape delivered just after a native release. Q explicitly releases or recaptures the pointer. To check a saved move, cancellation and resume, run the following after building.
+
+```sh
+pnpm play saved q m click:Study b type:note ArrowDown Enter g approach:w shot g walk:d:1 shot g events shot e arrange shot Escape g Escape walk:d:0.4 turn:ArrowLeft:0.3 q leave resume shot reload shot
+```

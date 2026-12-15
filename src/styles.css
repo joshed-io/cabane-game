@@ -124,7 +124,7 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .hud-buttons button { pointer-events: auto; font-size: var(--small); padding: 0.25em 0.7em; }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: rgba(243,231,204,.75); box-shadow: 0 0 0 1px #000; }
 .crosshair[data-on='true'] { width: 12px; height: 12px; margin: -6px 0 0 -6px; background: transparent; border: 3px solid var(--gold); }
-.prompt-line { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); white-space: nowrap; font-size: 19px;
+.carry { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); white-space: nowrap; font-size: 19px;
   background: rgba(13,10,8,.78); border: 2px solid var(--gold); padding: 5px 14px; }
 .hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); white-space: nowrap; font-size: var(--small); color: var(--dim);
   background: rgba(13,10,8,.6); padding: 4px 12px; }
@@ -181,12 +181,12 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .pieces small { display:block; font-size:11px; opacity:.75; text-transform:uppercase; letter-spacing:.12em }
 .arrange { background:var(--wood-2); color:var(--paper); padding:10px; border-radius:4px }
 .arrange button { font-size:var(--small) }
-.prompt-line.carry { color:#9bffe8; max-width:90vw; white-space:normal; text-align:center }
-.prompt-line.carry[data-invalid=true],.carry [role=alert] { color:#ff9890 }
+.carry { color:#9bffe8; max-width:90vw; white-space:normal; text-align:center }
+.carry[data-invalid=true],.carry [role=alert] { color:#ff9890 }
 @media(max-width:820px) {
  .hud-buttons { gap:3px }
  .hud-buttons button { padding:.3em; font-size:12px }
- .hint,.prompt-line { width:max-content; max-width:94vw; white-space:normal; text-align:center; font-size:13px }
+ .hint,.carry { width:max-content; max-width:94vw; white-space:normal; text-align:center; font-size:13px }
 }
 
 /* Read from the top, then edit or arrange. */
