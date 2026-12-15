@@ -1,21 +1,8 @@
-// Run after pnpm build. The session, password and token stay in memory.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
-const origin = 'http://127.0.0.1:9912';
-const dir = mkdtempSync('.check-');
-const server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, PORT: '9912', DATA_DIR: dir }, stdio: 'inherit' });
-let browser;
-try {
-  for (let i = 0; i < 50; i++) {
-    if (server.exitCode !== null) throw Error('Local server exited');
-    if (await fetch(origin).catch(() => null)) break;
-    await delay(100);
-  }
-  browser = await chromium.launch();
+import { localGame, starter } from './local-game.mjs';
+
+await localGame(async (browser, origin) => {
   const page = await browser.newPage({ viewport: { width: 720, height: 450 } });
   const errors = [];
   page.on('pageerror', (e) => {
@@ -26,20 +13,7 @@ try {
   page.on('request', (r) => {
     if (r.url().includes('/Walk-')) walk = true;
   });
-  await page.goto(origin + '/?signup');
-  await page.getByText('Create the account').click();
-  await page.getByText('Enter a valid email address.').waitFor();
-  assert.equal(await page.locator('[aria-invalid=true]').count(), 3);
-  const password = randomUUID();
-  await page.locator('input[type=email]').fill('test@example.invalid');
-  for (const field of await page.locator('input[type=password]').all()) await field.fill(password);
-  await page.getByText('Create the account').click();
-  await page.getByText('Tokens', { exact: true }).click();
-  await page.locator('input[name=name]').fill('garden');
-  await page.getByText('Issue token').click();
-  await page.getByText('Copy token', { exact: true }).waitFor();
-  const token = await page.locator('.secret pre').textContent();
-  const world = new URL(page.url()).searchParams.get('tokens');
+  const { world, mcp } = await starter(page, origin);
   await page.goto(origin + '/?settings=' + world);
   await page.getByLabel('Daylight').selectOption('day');
   await page.getByText('Save settings').click();
@@ -62,21 +36,6 @@ try {
   console.log('Doorbell enabled, key hidden on reload, disabled');
   assert(!walk);
   console.log('Signup, starter world, token issue without loading the walk');
-  async function mcp(name, args = {}) {
-    const response = await fetch(origin + '/mcp', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        'MCP-Protocol-Version': '2025-11-25',
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    });
-    const { result, error } = await response.json();
-    if (error || !result || result.isError) throw Error(name + ': ' + (error?.message ?? result?.content[0].text ?? response.status));
-    return result.structuredContent;
-  }
   const url = origin + '/?world=' + world + '&pixels=retro&steady';
   await page.goto(url);
   await page.waitForFunction(() => window.__wc?.rooms().includes('study'));
@@ -191,8 +150,4 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Deletion, resume and built-in worlds passed');
-} finally {
-  await browser?.close();
-  server.kill();
-  rmSync(dir, { recursive: true, force: true });
-}
+});

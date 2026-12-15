@@ -75,3 +75,21 @@ Read [pages and dialogs](docs/ui.md) for shared controls and keyboard behavior. 
 - Run `pnpm build` and `pnpm test`. With Playwright and Chromium available, run `node scripts/reload-check.mjs` after building. It starts an isolated server, checks sign-up and token issuance, edits a running world over MCP, reads back a tick and verifies the player's position and resume. It also checks player building actions through MCP. Set PLAYWRIGHT_MODULE to the path of Playwright's index.mjs if installed separately.
 - With the built server running, `node scripts/draw-calls.mjs --budget` checks the 30-room, 300-thing stress world at spawn, eight hall stops, outside and in every room. Add `--carry` to take a piece through every stop. Limits are 100 draw calls and 800 objects walked per frame.
 - The ship workflow checks pushes. On main it applies migrations and deploys the cabanon Worker with the existing D1 binding. Its separate budget job measures the stress world.
+
+## Playtest a change locally
+
+Install Playwright and its Chromium browser, or set PLAYWRIGHT_MODULE to an existing Playwright index.mjs. Run `pnpm build` after edits. Each playtest launches the built game on a private loopback port with fresh SQLite storage. It closes the browser and removes the database on completion. No external account or key is needed.
+
+```sh
+pnpm play
+pnpm play demo q face:thing-0 e shot e
+pnpm play saved q m click:Study b type:note ArrowDown Enter e events approach:w e shot
+pnpm play library -
+```
+
+The first checks movement, turning and pointer release and return around the map. The second stages a view and uses E to interact. The third signs up, issues an in-memory token, enters the study via the map, places a note, reads the latest events over MCP, walks up to it and presses E. The last accepts one command per line until `quit` or EOF. Keep this session open to inspect a frame and choose the next action. Use `demo`, `library`, `stress` or `saved`.
+
+- Press a Playwright key like `q`, `b`, `Escape` or `Control+Enter`. Use `type:hello` in a field or `click:Study` for an exact button name.
+- `walk:w:1` holds W until displacement reaches at least one metre. `turn:ArrowLeft:0.5` uses radians. `approach:w` holds W until something comes into reach under the crosshair. These use real keyboard input and fail after eight seconds if blocked. Expect overshoot on slow machines.
+- `list` prints room and widget IDs. `goto:room-0` and `face:thing-0` reposition the player directly. Use these for setup, never as evidence a route is walkable.
+- `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. Each step reports the pose (x, z, yaw, pitch), target, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.

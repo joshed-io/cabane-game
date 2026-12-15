@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "play": "node scripts/play.mjs",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.mjs",
     "preview:cloudflare": "pnpm build && wrangler dev",

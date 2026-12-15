@@ -121,5 +121,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Cabanon on http://${HOST}:${PORT}, accounts in ${DATA}`);
+  console.log(`Cabanon on http://${HOST}:${server.address().port}, accounts in ${DATA}`);
 });
