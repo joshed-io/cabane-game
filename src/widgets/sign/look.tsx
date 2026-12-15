@@ -59,7 +59,9 @@ export default function Sign({ p, style, glow }: LookProps<SignBody>) {
           ctx.shadowColor = ink;
           ctx.shadowBlur = 6 * (ctx.canvas.width / w);
         }
-        const heading = widget.kind === 'slate' || widget.title.trim() || !widget.text.trim() ? (slate ? 36 : 22) : 0;
+        // A sign's words are its face, at the size they had before titles were lettered.
+        // Its title names it only while it has no words. A slate always carries its question.
+        const heading = slate || !widget.text.trim() ? (slate ? 36 : 22) : 0;
         if (heading) title(ctx, widget.label, m, m, w - 2 * m, heading, slate ? 17 : 13);
         if (slate) {
           ctx.fillStyle = '#95afa0';
@@ -72,9 +74,9 @@ export default function Sign({ p, style, glow }: LookProps<SignBody>) {
             widget.text,
             SIGN_FONT[look],
             m + 3,
-            m + heading + 3,
+            m + heading + (heading ? 3 : 0),
             w - 2 * m - 6,
-            h - 2 * m - heading - 3,
+            h - 2 * m - heading - (heading ? 3 : 0),
             small ? 30 : 19,
             small ? 9 : 10,
           );

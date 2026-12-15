@@ -115,6 +115,8 @@ export function nearest(room, things, kind, p, skip, boxes, dims) {
 const boards = [[1.4, 1], [2, 1.2], [2.6, 1.6], [3.2, 2.1]];
 const paper = [[1.4, 1], [1.4, 1.35], [1.55, 1.7], [1.8, 2.1]];
 const clips = [[1.5, 1.3], [1.7, 1.55], [1.9, 1.85], [2.1, 2.1]];
+// The clipboard and the plain list both grow with their rows.
+export const sheet = (kind) => kind === 'checklist' || kind === 'list';
 export function clipTier(count) {
   return count > 6 ? 3 : count > 4 ? 2 : count > 2 ? 1 : 0;
 }
@@ -130,7 +132,7 @@ export function wallBoxes(room, things) {
   const local = things.filter(t => t.place.room === room.id && t.place.surface !== 'floor');
   const boxes = new Map();
   for (const t of local.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
-    const clip = t.kind === 'checklist';
+    const clip = sheet(t.kind);
     if (!clip && kinds[t.kind].shape !== 'words') continue;
     const steps = clip ? clips : t.kind === 'note' ? paper : boards;
     const p = t.place;

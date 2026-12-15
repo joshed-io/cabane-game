@@ -1,5 +1,5 @@
 import { kinds } from '../../shared/kinds.mjs';
-import { wallBoxes, nearest, epsilon, obstruction } from '../../shared/space.mjs';
+import { wallBoxes, nearest, epsilon, obstruction, sheet } from '../../shared/space.mjs';
 import { CELL, PLAYER_R, poseAt, type Frame, zoneAt, type Layout, DOOR_H } from './layout';
 import type { Content, Place } from './schema';
 
@@ -49,7 +49,7 @@ export function preview(frame: Frame, origin: Point, direction: Point, hand: Han
         ? obstruction(room, kind, place) || 'No space here'
         : '';
   let footprint = kinds[kind]!.footprint;
-  if (id && (kinds[kind]!.shape === 'words' || kind === 'checklist') && surface !== 'floor') {
+  if (id && (kinds[kind]!.shape === 'words' || sheet(kind)) && surface !== 'floor') {
     const held = hand.content;
     const candidate = { id, kind, place, content: held ?? null, title: '', flag: false };
     const pieces = [...room.widgets.filter(w => w.id !== id), candidate];

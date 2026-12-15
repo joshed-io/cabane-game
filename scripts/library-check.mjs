@@ -25,7 +25,10 @@ await localGame(async (browser, origin) => {
     const failed = [];
     let pixels = 0;
     for (const id of ids) {
-      const label = window.__wc.writing(id)?.title;
+      // A sign, poster or chalkboard with words shows the words, not its title.
+      const w = window.__wc.writing(id);
+      const worded = ['sign', 'poster', 'chalkboard'].includes(w?.kind) && w.text?.trim();
+      const label = worded ? w.text.trim().split(/\r?\n/)[0].replace(/^[#*+-]+\s*/, '').split(/\s+/).slice(0, 3).join(' ') : w?.title;
       let ok = false;
       window.__wc.scene().traverse((node) => {
         if (node.userData.widgetId !== id) return;

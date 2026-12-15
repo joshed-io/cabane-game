@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Vector3, DoubleSide, type Group, type MeshBasicMaterial } from 'three';
 import { kinds } from '../../shared/kinds.mjs';
+import { sheet } from '../../shared/space.mjs';
 import { explain } from '../account/api';
 import type { Source } from '../source/types';
 import { aimPlace } from '../world/build';
@@ -64,7 +65,7 @@ export function Carry({ layout }: { layout: Layout }) {
   const direction = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     if (!hand || !root.current) return;
-    const current = hand.id && (kinds[hand.kind]!.shape === 'words' || hand.kind === 'checklist')
+    const current = hand.id && (kinds[hand.kind]!.shape === 'words' || sheet(hand.kind))
       ? layout.placements.find(p => p.widget.id === hand.id)?.widget : undefined;
     const hit = !paused() ? aimPlace(layout, camera.position, camera.getWorldDirection(direction),
       current ? { ...hand, content: current.content } : hand) : null;

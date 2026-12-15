@@ -8,3 +8,4 @@ export type Dimensions = [number, number];
 export function faceTier(text?: string): number;
 export function wallBoxes(room: Room, things: Thing[]): Map<string, Dimensions>;
 export function clipTier(count?:number):number;
+export function sheet(kind: string): boolean;

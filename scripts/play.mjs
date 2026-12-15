@@ -69,6 +69,14 @@ await localGame(async (browser, origin) => {
         await page.evaluate(([id,d])=>window.__wc.face(id,d),[dateId,kind==='calendar'?.85:1.8]);
         break;
       }
+      case 'sign': {
+        // sign:repeat opens its words with its own title, sign:apart doesn't.
+        assert(account && ['repeat','apart'].includes(value));
+        const text=(value==='repeat'?'The kitchen\n':'')+'food and health\n\nA door for now.';
+        const {id}=await account.mcp('create_thing',{kind:'sign',title:'The kitchen',place:{room:'study',surface:value==='repeat'?'right':'front'},content:{text}});
+        await page.waitForFunction(id=>window.__wc.face(id,1.9),id);
+        break;
+      }
       case 'clipboard': {
         assert(account);
         const items=['Pack a picnic','Find a trail','Lace up shoes','Fill the bottles','Sketch a map','Take a photo'].map((text,i)=>({text,id:String(i),done:i===1||i===2,detail:'Before the walk.'}));

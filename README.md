@@ -116,11 +116,12 @@ Replay with `pnpm play library q m click:bench shot l materials shot l shot m cl
 
 ## Lists and dates
 
-Use **checklist** for tasks, **list** for plain lines and **board** for a mix. The clipboard grows around its centre, counts completed tasks and shows the remaining overflow. A **slate** keeps the question above the chalk writing. **Upcoming** shows deadlines nearest first. Timeline, month and the desk calendar share the same [dated entries](docs/world-format.md). Arrange → Change look labels the switches that move between a desk and a wall.
+Use **checklist** for tasks, **list** for plain lines and **board** for a mix. The clipboard and the plain list grow around their centre and show the remaining overflow. The clipboard counts completed tasks. A sign's words are its face: its title shows only while it has no words. A **slate** keeps the question above the chalk writing. **Upcoming** shows deadlines nearest first. Timeline, month and the desk calendar share the same [dated entries](docs/world-format.md). Arrange → Change look labels the switches that move between a desk and a wall.
 
-In the Library each interactive room has an empty example on the left, a typical one in the centre and a crowded one on the right. After building, run `node scripts/library-check.mjs` to check contrast and the painted title of every example. It also runs with the drawing budget. The `exhibit:kind:state` step faces one example. In saved mode `dates:kind` checks refusal of an undated event and keeps one set of dates across looks. `clipboard` creates a six-task list and `tick` checks the first box in its open dialog and verifies it over MCP.
+In the Library each interactive room has an empty example on the left, a typical one in the centre and a crowded one on the right. After building, run `node scripts/library-check.mjs` to check contrast and the painted title of every example. It also runs with the drawing budget. The `exhibit:kind:state` step faces one example. In saved mode `dates:kind` checks refusal of an undated event and keeps one set of dates across looks. `sign:repeat` and `sign:apart` hang a titled sign whose words do or don't open with its title. `clipboard` creates a six-task list and `tick` checks the first box in its open dialog and verifies it over MCP.
 
 ```sh
 pnpm play library q m click:checklist walk:w:0.6 shot exhibit:checklist:full shot exhibit:slate:empty shot exhibit:upcoming:typical shot
 pnpm play saved q m click:Study dates:upcoming shot dates:timeline shot e shot Escape dates:calendar shot dates:month shot clipboard shot e tick Escape shot
+pnpm play saved q m click:Study sign:repeat shot sign:apart shot
 ```

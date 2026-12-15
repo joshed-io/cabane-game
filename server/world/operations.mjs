@@ -274,7 +274,9 @@ async function run(db, actor, name, args, origin, now) {
       const shape = shapeOf(old.kind, content);
       check(shapeOf(t.kind, content) === shape, 'Choose another of ' +
         Object.keys(kinds).filter(k => shapeOf(k, content) === shape).join(', '));
-      if (content && kinds[t.kind].requires) await validated(db, t.kind, content);
+      // Only a change of look re-checks stored entries: an old thing with an entry
+      // this kind can't date still takes a new title, flag or ref.
+      if (content && t.kind !== old.kind && kinds[t.kind].requires) await validated(db, t.kind, content);
       if (a.place) {
         check(kinds[old.kind].requires && kinds[t.kind].requires && (old.kind === 'calendar') !== (t.kind === 'calendar'),
           'Only include place when switching between desk and wall dates');

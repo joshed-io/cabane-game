@@ -1,5 +1,5 @@
 import { entryDate, eventText } from '../../shared/dates.mjs';
-import { faceTier, clipTier } from '../../shared/space.mjs';
+import { faceTier, clipTier, sheet } from '../../shared/space.mjs';
 import { shapeOf, type Shape } from '../../shared/kinds.mjs';
 import { resolveStyle, type Style } from './style';
 import { resolveOutsideStyle, type Outside } from './outside';
@@ -123,6 +123,6 @@ export function project(s: Snapshot, cache: WeakMap<Thing, Widget> = new WeakMap
     rooms: rooms.filter((r) => r !== hall && r !== yard),
     // A sound edit should never rebuild the floor, geometry and lighting.
     architecture: JSON.stringify([s.rooms.map(({ sound, volume, ...physical }) => physical), s.settings.yard, s.settings.time]),
-    structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place, t.kind === 'checklist' ? clipTier(t.content?.items?.length) : faceTier(t.content?.text)])]),
+    structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place, sheet(t.kind) ? clipTier(t.content?.items?.length) : faceTier(t.content?.text)])]),
   };
 }

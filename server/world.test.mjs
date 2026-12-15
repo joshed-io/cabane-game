@@ -528,6 +528,11 @@ it('checks dates through both doors, including patches and look changes', async 
     await call('update_thing', {id, kind, ...(kind === 'upcoming' ? {} : {place:{room:'study'}})});
     expect((await call('get_thing',{id})).content).toEqual(dates);
   }
+  // A thing stored before the check, holding an entry its kind can't date, still takes a title and a flag.
+  const { id: old } = await play('create_thing', { kind: 'list', content });
+  await db.run("UPDATE things SET data=json_set(data,'$.kind','timeline') WHERE id=?", [old]);
+  expect((await call('update_thing', { id: old, title: 'Renamed', flag: true })).title).toBe('Renamed');
+  await call('update_thing', { id: old, kind: 'upcoming' }, token, /upcoming entry orsay needs a valid date/);
   const legacy = {label:'Marks',points:[{t:'2026-12-10', v:1}]};
   await play('set_content', {id, content:legacy});
   await call('update_items', {id,items:dates.items},token,/legacy/);

@@ -47,6 +47,6 @@ Before the player's scale, signs, posters, chalkboards and slates use 1.4 × 1, 
 
 ## Lists and dates
 
-A checklist grows from 1.5 × 1.3 to 2.1 × 2.1 m at size one using the same clearance checks as signs. Its clipboard counts ticks and strikes out finished rows. Plain lists have no ticks. On a board, set `done: false` for a new task and omit done for a notice. A slate uses its title as the question and its text as the current answer.
+A checklist or a plain list grows from 1.5 × 1.3 to 2.1 × 2.1 m at size one using the same clearance checks as signs. A sign, poster or chalkboard letters its words alone and shows its title only while it has no words. Its clipboard counts ticks and strikes out finished rows. Plain lists have no ticks. On a board, set `done: false` for a new task and omit done for a notice. A slate uses its title as the question and its text as the current answer.
 
 A dated item has id, text and date (YYYY-MM-DD). Detail and link are optional. Timeline also supports years and year-months. The date field wins. Old entries can start the detail or text with a date, including punctuation after it. Upcoming leaves past dates off the wall. Calendar shows the next date on a desk. Month marks the month of the next date, falling back to the last recorded month. Old series months still read point t and retain the series dialog. A change to or from a desk requires an explicit move in [update_thing](mcp.md#dated-entries). The four list looks preserve all entries, including past events, in date order in the dialog.
