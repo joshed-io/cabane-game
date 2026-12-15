@@ -4,6 +4,8 @@
   "name": "cabanon",
   "main": "worker/index.mjs",
   "compatibility_date": "2026-11-01",
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "cabanon" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

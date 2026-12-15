@@ -6,7 +6,7 @@ import { operate } from './operations.mjs';
 import { picture, reservationOwner } from './pictures.mjs';
 import { check, parse, str } from './schema.mjs';
 
-export async function worldRoute(req, url, db, { send, waitUntil, cleanState, signedIn, json, readJson, readBody, now }) {
+export async function worldRoute(req, url, db, { files, send, waitUntil, cleanState, signedIn, json, readJson, readBody, now }) {
   const { pathname, origin } = url;
   const [, , , world, section, key, extra] = pathname.split('/');
   const image = section === 'pictures' && key && extra === undefined;
@@ -28,11 +28,11 @@ export async function worldRoute(req, url, db, { send, waitUntil, cleanState, si
       token.world,
       token.id,
     ]);
-    return rpc ? mcp(req, scoped, token.name, origin, now, json, readBody) : picture(scoped, key, req, now, json);
+    return rpc ? mcp(req, scoped, token.name, origin, now, json, readBody) : picture(scoped, key, req, now, json, db, files);
   }
   if (image && method === 'PUT') {
     const owner = await reservationOwner(db, world, key, now);
-    return picture(scope(db, owner, world), key, req, now, json);
+    return picture(scope(db, owner, world), key, req, now, json, db, files);
   }
   const user = await signedIn(req);
   check(user, 'signed_out', 401);
@@ -97,7 +97,7 @@ export async function worldRoute(req, url, db, { send, waitUntil, cleanState, si
       ]);
     return json(200, { saved: true });
   }
-  if (image) return picture(scoped, key, req, now, json);
+  if (image) return picture(scoped, key, req, now, json, db, files);
   if (section === 'tokens') {
     if (!key && method === 'GET') return json(200, { tokens: await scoped.all('SELECT id,name,last_use FROM tokens WHERE @scope') });
     if (key && method === 'DELETE') {

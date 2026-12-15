@@ -18,7 +18,7 @@ Open `http://127.0.0.1:8787`. Try `/?demo` or `/?library` without signing in. Cr
 
 ## Run on Cloudflare Workers and D1
 
-Use the same checkout and dependencies. Choose a unique Worker name in `wrangler.jsonc`. Keep the binding `DB`. For a new installation sign in to your own Cloudflare account and create an empty database once.
+Use the same checkout and dependencies. Choose a unique Worker name in `wrangler.jsonc`. Keep the bindings `DB` and `FILES`. Create a private R2 bucket for this installation and set its bucket_name in wrangler.jsonc. Node stores uploads beside SQLite under files/. Back up both together. A five-minute job removes objects after cascading deletes and retries interrupted uploads’ cleanup. It also moves legacy pictures in batches of four, clearing each database blob only after byte-for-byte read-back. The original URLs work throughout. For a new installation sign in to your own Cloudflare account and create an empty database once.
 
 ```sh
 pnpm exec wrangler login
@@ -93,3 +93,4 @@ The first checks movement, turning and pointer release and return around the map
 - `walk:w:1` holds W until displacement reaches at least one metre. `turn:ArrowLeft:0.5` uses radians. `approach:w` holds W until something comes into reach under the crosshair. These use real keyboard input and fail after eight seconds if blocked. Expect overshoot on slow machines.
 - `list` prints room and widget IDs. `goto:room-0` and `face:thing-0` reposition the player directly. Use these for setup, never as evidence a route is walkable.
 - `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. Each step reports the pose (x, z, yaw, pitch), target, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.
+In saved mode, `painting` uploads a yellow sun on blue over MCP, hangs it in the study and faces it after the live update.

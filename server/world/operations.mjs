@@ -27,7 +27,7 @@ async function validated(db, kind, value) {
     }
     if (ids.length) {
       const rows = await db.all(
-        'SELECT id FROM pictures WHERE @scope AND bytes IS NOT NULL AND id IN (SELECT value FROM json_each(?))',
+        'SELECT id FROM pictures WHERE @scope AND mime LIKE \'image/%\' AND id IN (SELECT value FROM json_each(?))',
         json(ids),
       );
       check(rows.length === new Set(ids).size, 'Use uploaded picture ids from this world', 404);

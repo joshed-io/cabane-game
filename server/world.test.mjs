@@ -6,6 +6,10 @@ import { randomId } from './crypto.mjs';
 import { scope } from './world/store.mjs';
 import { tools } from './world/schema.mjs';
 
+import { disk } from './disk.mjs';
+import { maintain } from './files.mjs';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+let folder, files;
 let db, api, cookie, base, token;
 const host = 'https://game.example';
 function request(path, body, headers = {}, method = 'POST') {
@@ -41,14 +45,15 @@ async function call(name, args = {}, t = token, error) {
 const mint = (name) => session(base + '/tokens', { name });
 beforeEach(async () => {
   db = await openSqlite();
-  api = createApi({ store: createStore(db) });
+  files = disk(folder = mkdtempSync('.check-'));
+  api = createApi({ files, store: createStore(db) });
   const r = await request('/api/signup', { email: 'test@example.invalid', password: randomId(32) });
   cookie = r.headers.get('set-cookie').split(';')[0];
   const { worlds } = await session('/api/worlds', undefined, 'GET');
   base = '/api/worlds/' + worlds[0].id;
   token = (await mint('home')).token;
 });
-afterEach(() => db.close());
+afterEach(() => { db.close(); rmSync(folder, { recursive: true, force: true }); });
 
 it('discovers the same tools with current metadata and legacy initialization', async () => {
   expect((await (await rpc('initialize', { protocolVersion: '2025-11-25' })).json()).result.protocolVersion).toBe('2025-11-25');
@@ -408,4 +413,19 @@ it('checks resolved Node destinations before connecting', async () => {
   for (const ip of ['10.0.0.1', '127.0.0.1', '169.254.169.254', '::1', '::ffff:127.0.0.1', 'fc00::1', 'fe80::1'])
     expect(publicAddress(ip)).toBe(false);
   expect(publicAddress('1.1.1.1')).toBe(true);
+});
+
+it('retains the original on failed verification and removes files after cascading deletes', async () => {
+  const { picture, url } = await call('start_upload');
+  await db.run("UPDATE pictures SET bytes=?,mime='image/png' WHERE id=?", [png, picture]);
+  await expect(maintain(db, { ...files, get: async () => new Response('bad') })).rejects.toThrow(/verification/);
+  const read = async () => new Uint8Array(await (await request(url, undefined, { cookie }, 'GET')).arrayBuffer());
+  expect(await read()).toEqual(png);
+  await maintain(db, files);
+  expect(await db.first('SELECT bytes,size FROM pictures')).toEqual({ bytes: null, size: png.length });
+  expect(await read()).toEqual(png);
+  await db.run('DELETE FROM worlds');
+  await db.run('UPDATE file_cleanup SET due=0');
+  await maintain(db, files);
+  expect(readdirSync(folder)).toEqual([]);
 });

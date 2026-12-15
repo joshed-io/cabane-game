@@ -90,7 +90,7 @@ function cleanState(body) {
   return state;
 }
 
-export function createApi({ store, send, secureCookies = true, log = console.error, now = Date.now } = {}) {
+export function createApi({ files, store, send, secureCookies = true, log = console.error, now = Date.now } = {}) {
   const COOKIE = secureCookies ? '__Host-session' : 'session';
   async function limit(name, who) {
     const { max, ms } = LIMITS[name];
@@ -157,7 +157,7 @@ export function createApi({ store, send, secureCookies = true, log = console.err
 
     if (!store) return json(503, { error: 'accounts_unavailable' });
     if (url.pathname === '/mcp' || /^\/api\/worlds(?:\/|$)/.test(url.pathname)) {
-      return worldRoute(request, url, store.db, { send, waitUntil, cleanState, signedIn, json, readJson, readBody, now: now() });
+      return worldRoute(request, url, store.db, { files, send, waitUntil, cleanState, signedIn, json, readJson, readBody, now: now() });
     }
     if (!sameSiteWrite(request, url)) return json(403, { error: 'cross_site_refused' });
 

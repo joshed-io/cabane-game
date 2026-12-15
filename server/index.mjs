@@ -11,6 +11,8 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { send as sendDoorbell } from './send.mjs';
+import { disk } from './disk.mjs';
+import { maintain } from './files.mjs';
 import { createApi } from './api.mjs';
 import { openSqlite } from './sqlite.mjs';
 import { createStore } from './store.mjs';
@@ -24,7 +26,11 @@ const DATA = resolve(process.env.DATA_DIR ?? join(ROOT, '.data'));
 
 mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const store = createStore(await openSqlite(join(DATA, 'game.db')));
+const files = disk(join(DATA, 'files'));
+await maintain(store.db, files);
+setInterval(() => maintain(store.db, files).catch(() => console.error('File maintenance failed')), 300000).unref();
 const api = createApi({
+  files,
   store, send: sendDoorbell,
   secureCookies: process.env.SECURE_COOKIES ? process.env.SECURE_COOKIES === '1' : !LOOPBACK,
 });

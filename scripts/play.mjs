@@ -63,6 +63,29 @@ await localGame(async (browser, origin) => {
         dir ??= mkdtempSync('shots/play-');
         console.log(await saveFrame());
         break;
+      case 'painting': {
+        assert(account);
+        const png = await page.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#164972';
+          ctx.fillRect(0, 0, 300, 150);
+          ctx.fillStyle = '#ffd778';
+          ctx.beginPath();
+          ctx.arc(150, 75, 50, 0, 2 * Math.PI);
+          ctx.fill();
+          return canvas.toDataURL().split(',')[1];
+        });
+        const { url, picture } = await account.mcp('start_upload');
+        const result = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: Buffer.from(png, 'base64') });
+        assert.equal(result.status, 201);
+        const loaded = page.waitForResponse(r => r.url() === url && r.ok());
+        const { id } = await account.mcp('create_thing', { kind: 'painting', place: { room: 'study' }, content: { pictures: [{ picture }] } });
+        await page.waitForFunction(id => window.__wc.face(id), id);
+        await loaded;
+        await page.waitForTimeout(600);
+        break;
+      }
       case 'events':
         assert(account, 'Use saved for events');
         console.log((await account.mcp('list_events')).events.slice(-5));
