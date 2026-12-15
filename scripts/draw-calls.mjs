@@ -97,11 +97,39 @@ try {
   // Check the actual scene at spawn, before turning or moving. The aiming
   // square hides the centre pixel, and a short hall may end before the fog.
   if (flag('--budget') && !args.some(a => /^https?:/.test(a))) {
-    const fog = await page.evaluate(() => {
+    const readFog = () => page.evaluate(() => {
       const { fog, background } = window.__wc.scene();
       return [fog.color.getHexString(), background.getHexString(), fog.near, fog.far];
     });
-    assert.deepEqual(fog, ['0d0a08', '0d0a08', 7, 42], 'Unexpected hall fog at spawn');
+    const indoor = ['0d0a08', '0d0a08', 7, 42];
+    assert.deepEqual(await readFog(), indoor, 'Unexpected hall fog at spawn');
+
+    const door = await page.evaluate(() => window.__wc.yard()?.door);
+    if (door) {
+      // Sample 5 cm either side of the outer sill and halfway through the door.
+      // Both headings must ease away from the yard fog, even when backing out.
+      const sample = async (offset, yaw) => {
+        await page.evaluate(([x, z, yaw]) => window.__wc.stand(x, z, yaw, 0), [door.cx * 2 + offset, door.cz * 2 + 1, yaw]);
+        await settle();
+        const fog = await readFog();
+        assert.equal(fog[0], fog[1], 'Fog and background disagree at the door');
+        return fog;
+      };
+      const rgb = (hex) => hex.match(/../g).map((channel) => parseInt(channel, 16));
+      for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+        const outside = await sample(-0.05, yaw);
+        const inside = await sample(0.05, yaw);
+        const middle = await sample(1, yaw);
+        const innerColour = rgb(inside[0]);
+        assert.ok(rgb(outside[0]).every((c, i) => Math.abs(c - innerColour[i]) <= 2), 'Fog colour jumps at the sill');
+        for (const i of [2, 3]) {
+          assert.ok(Math.abs(outside[i] - inside[i]) < 0.2, 'Fog distance jumps at the sill');
+          assert.ok(indoor[i] < middle[i] && middle[i] < inside[i], 'Missing fog transition inside the door');
+        }
+      }
+      await page.evaluate(() => window.__wc.goto('hall'));
+      await settle();
+    }
   }
 
   const rooms = await page.evaluate(() => window.__wc.rooms());

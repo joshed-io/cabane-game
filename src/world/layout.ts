@@ -457,17 +457,17 @@ function yardGrid(house: Layout, outside: Outside, m: Margins): Layout {
 }
 /**
  * How far outside the player is, from 0 (inside) to 1 (in the yard): it rises
- * across the front door, from a step inside it to its outer edge. The light
- * and the fog follow it.
+ * across the front door to its outer edge. Light reaches another 1.5 m
+ * into the hall. Fog can finish its transition at the inner edge instead.
  */
-export function outdoorness(layout: Layout, x: number, z: number): number {
+export function outdoorness(layout: Layout, x: number, z: number, hallReach = 1.5): number {
   const yard = layout.yard;
   if (!yard) return 0;
   const zone = zoneAt(layout, x, z);
   if (zone === yard.zone) return 1;
   if (zone !== 0) return 0;
   const outer = yard.door.cx * CELL;
-  const inner = outer + CELL + 1.5;
+  const inner = outer + CELL + hallReach;
   if (x > inner || Math.abs(z - cellCentre(yard.door.cz)) > CELL * 1.5) return 0;
   return Math.max(0, Math.min(1, (inner - x) / (inner - outer)));
 }
