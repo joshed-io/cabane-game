@@ -66,9 +66,15 @@ export function Daylight({ layout, depth, phase, now }: { layout: Layout; depth:
     const t = smooth(outdoorness(layout, player.x, player.z));
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
-      fog.color.lerpColors(c.fogIn, c.fogOut, t);
-      fog.near = lerp(INSIDE.fogNear, OUTSIDE.fogNear, t);
-      fog.far = lerp(INSIDE.fogFar, OUTSIDE.fogFar, t);
+      // Spawn is already in the daylight transition. Indoors, only blend in
+      // horizon fog while looking west toward the door. Ease through the
+      // turn to keep oblique views down the east-going hall dark too.
+      const west = Math.sin(player.yaw);
+      const inYard = zoneAt(layout, player.x, player.z) === layout.yard!.zone;
+      const horizon = inYard ? 1 : t * smooth(Math.min(1, Math.max(0, west * 2)));
+      fog.color.lerpColors(c.fogIn, c.fogOut, horizon);
+      fog.near = lerp(INSIDE.fogNear, OUTSIDE.fogNear, horizon);
+      fog.far = lerp(INSIDE.fogFar, OUTSIDE.fogFar, horizon);
       if (scene.background instanceof THREE.Color) scene.background.copy(fog.color);
     }
     if (ambient.current) {

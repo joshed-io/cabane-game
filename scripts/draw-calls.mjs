@@ -24,6 +24,8 @@
 // the check that keeps a big cabin cheap; it counts and doesn't time, and takes
 // about a minute and a half. `--quick` measures the hall's start, three of its
 // stops, the yard and every fifth room.
+import assert from 'node:assert/strict';
+
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const base = process.env.GAME_URL ?? 'http://127.0.0.1:8787';
@@ -91,6 +93,16 @@ try {
           check();
         }),
     );
+
+  // Check the actual scene at spawn, before turning or moving. The aiming
+  // square hides the centre pixel, and a short hall may end before the fog.
+  if (flag('--budget') && !args.some(a => /^https?:/.test(a))) {
+    const fog = await page.evaluate(() => {
+      const { fog, background } = window.__wc.scene();
+      return [fog.color.getHexString(), background.getHexString(), fog.near, fog.far];
+    });
+    assert.deepEqual(fog, ['0d0a08', '0d0a08', 7, 42], 'Unexpected hall fog at spawn');
+  }
 
   const rooms = await page.evaluate(() => window.__wc.rooms());
   const hasYard = await page.evaluate(() => window.__wc.yard() !== null);
