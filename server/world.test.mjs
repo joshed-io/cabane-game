@@ -429,3 +429,34 @@ it('retains the original on failed verification and removes files after cascadin
   await maintain(db, files);
   expect(readdirSync(folder)).toEqual([]);
 });
+
+it('accepts private MP3s only for sound and shares room changes across both doors', async () => {
+  const { sound, url, max_bytes } = await call('start_upload', { type: 'sound' });
+  expect(max_bytes).toBe(5000000);
+  const patch = { id: 'study', sound, volume: 0.4 };
+  await call('update_room', patch, token, /uploaded sound/);
+  const headers = { 'content-type': 'audio/mpeg' };
+  expect((await upload(url, png, headers)).status).toBe(415);
+  expect((await upload(url, new Uint8Array(max_bytes + 1), headers)).status).toBe(413);
+  const body = new Uint8Array(max_bytes);
+  body.set([255,251,144,0]);
+  expect((await upload(url, body, headers)).status).toBe(201);
+  expect((await request(url, undefined, { cookie }, 'GET')).headers.get('content-type')).toBe('audio/mpeg');
+  await call('create_thing', { kind: 'frame', content: { pictures: [{ picture: sound }] } }, token, /uploaded picture/);
+  await call('update_room', patch);
+  expect(await play('update_room', patch)).toMatchObject(patch);
+  await call('update_room', { ...patch, volume: 2 }, token, /between/);
+  await play('update_room', { id: 'study', sound: 'none' });
+  expect((await call('get_world')).rooms.find(r => r.id === 'study').sound).toBe('none');
+  const other = await session('/api/worlds', { name: 'Other' });
+  const b = await session('/api/worlds/' + other.id + '/tokens', { name: 'other' });
+  await call('update_room', patch, b.token, /uploaded sound/);
+});
+it('keeps listening preferences with the account and out of MCP', async () => {
+  const path = '/api/worlds/audio';
+  const audio = { muted: true, volume: 0.24 };
+  await session(path, audio, 'PUT');
+  expect(await session(path, undefined, 'GET')).toEqual(audio);
+  expect((await request(path, undefined, auth(token), 'GET')).status).toBe(401);
+  expect((await request(path, { ...audio, volume: -1 }, { cookie }, 'PUT')).status).toBe(400);
+});

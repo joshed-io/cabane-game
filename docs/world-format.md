@@ -28,3 +28,7 @@ A flag lights a marker and the room's lantern. Either writer can change the flag
 ## Live changes
 
 The walking client reads the world and cursor, then fills content in batches. Every two seconds while visible it pages through events and reads the affected ids. Room and world changes refresh the plan metadata. A cursor reset reloads the snapshot. The player stays at the same spot when possible, falling back to the room entrance or the hall when the room goes away. Saved poses are private account settings.
+
+## Ambience
+
+Each room may set `sound` to `hall`, `room`, `yard`, `none` or the id returned by a successful MP3 upload. An omitted sound follows the room kind. Optional `volume` runs from 0 to 1 and defaults to 1. The player's master volume and mute are private to the account. See [the recordings](../public/sounds/README.md).

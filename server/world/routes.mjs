@@ -37,6 +37,17 @@ export async function worldRoute(req, url, db, { files, send, waitUntil, cleanSt
   const user = await signedIn(req);
   check(user, 'signed_out', 401);
   if (!image && method !== 'GET') check(/^application\/json(?:;|$)/i.test(req.headers.get('content-type')), 'Send application/json', 415);
+  if (pathname === '/api/worlds/audio') {
+    if (method === 'GET') {
+      const row = await db.first('SELECT volume,muted FROM users WHERE id=?', [user.id]);
+      return json(200, { volume: row.volume, muted: Boolean(row.muted) });
+    }
+    check(method === 'PUT', 'Use GET or PUT', 405);
+    const { volume, muted } = await readJson(req);
+    check(typeof muted === 'boolean' && typeof volume === 'number' && volume >= 0 && volume <= 1, 'Choose mute and volume');
+    await db.run('UPDATE users SET volume=?,muted=? WHERE id=?', [volume, Number(muted), user.id]);
+    return json(200, { saved: true });
+  }
   if (pathname === '/api/worlds') {
     const worlds = await db.all('SELECT id,name,seq FROM worlds WHERE owner=?', [user.id]);
     if (method === 'GET') return json(200, { worlds });

@@ -2,22 +2,22 @@ import { stage } from '../files.mjs';
 import { randomId } from '../crypto.mjs';
 import { check } from './schema.mjs';
 
-const MAX = 1_000_000;
+const cap = category => category === 'sound' ? 5_000_000 : 1_000_000;
 const lifetime = 900000;
-export async function reserve(db, origin, now) {
+export async function reserve(db, origin, now, category = 'picture') {
   const picture = randomId();
   await db.run('DELETE FROM pictures WHERE @scope AND mime IS NULL AND created<=?', now - lifetime);
   // Check capacity in the insert so simultaneous reservations share the limit.
   const row = await db.first(
     `WITH target AS (SELECT id FROM worlds WHERE owner=? AND id=?)
-     INSERT INTO pictures(world,id,created) SELECT id,?,? FROM target
+     INSERT INTO pictures(world,id,created,category) SELECT id,?,?,? FROM target
      WHERE (SELECT COUNT(*) FROM pictures WHERE world=target.id)<100 RETURNING id`,
     picture,
-    now,
+    now, category,
   );
-  check(row, 'Picture limit reached (100 per world)', 409);
+  check(row, 'Picture limit shared with sounds (100 files per world)', 409);
   const url = origin + '/api/worlds/' + db.id + '/pictures/' + picture;
-  return { picture, url, max_bytes: MAX, expires: now + lifetime };
+  return { [category]: picture, url, max_bytes: cap(category), expires: now + lifetime };
 }
 const unavailable = 'Use a fresh start_upload address from this world';
 
@@ -49,9 +49,14 @@ export async function picture(db, id, req, now, json, raw, files) {
     });
   }
   check(req.method === 'PUT', 'Use PUT or GET', 405);
-  check(req.body && Number(req.headers.get('content-length') ?? 0) <= MAX, 'Send at most 1 MB', 413);
-  check(await db.first('SELECT id FROM pictures WHERE @scope AND id=? AND mime IS NULL AND created>?', id, now - lifetime), unavailable, 404);
+
+  const reservation = await db.first('SELECT category FROM pictures WHERE @scope AND id=? AND mime IS NULL AND created>?', id, now - lifetime);
+  check(reservation, unavailable, 404);
+  const { category } = reservation;
+  const MAX = cap(category);
+  const limit = 'Send at most ' + MAX + ' bytes';
   const length = Number(req.headers.get('content-length'));
+  check(req.body && length >= 0 && length <= MAX, limit, 413);
   const chunks = [];
   let size = 0;
   const reader = req.body.getReader();
@@ -60,7 +65,7 @@ export async function picture(db, id, req, now, json, raw, files) {
     if (done) break;
     if (size + value.length > MAX) {
       await reader.cancel();
-      check(false, 'Send at most 1 MB', 413);
+      check(false, limit, 413);
     }
     chunks.push(value);
     size += value.length;
@@ -82,7 +87,11 @@ export async function picture(db, id, req, now, json, raw, files) {
         : head.startsWith('RIFF') && head.endsWith('WEBP')
           ? 'image/webp'
           : null;
-  check(mime && mime === req.headers.get('content-type'), 'Send PNG, JPEG, GIF or WebP with matching Content-Type', 415);
+  const mp3 = size >= 4 && ((head.startsWith('ID3') && size >= 10 && prefix[3] >= 2 && prefix[3] <= 4) ||
+    (prefix[0] === 255 && (prefix[1] & 0xe6) === 0xe2 && (prefix[1] & 24) !== 8 &&
+      (prefix[2] & 0xf0) !== 0xf0 && (prefix[2] & 12) !== 12));
+  const type = category === 'sound' ? (mp3 ? 'audio/mpeg' : null) : mime;
+  check(type && type === req.headers.get('content-type'), 'Send the reserved file type with matching Content-Type', 415);
   // HTTP fixes the length for normal PUTs. Chunked clients are bounded
   // above and buffered because R2 needs a known length.
   const body = new ReadableStream({
@@ -99,12 +108,12 @@ export async function picture(db, id, req, now, json, raw, files) {
     `WITH target AS (SELECT id,world FROM pictures WHERE @scope AND id=?)
      UPDATE pictures SET object_key=?,size=?,mime=? WHERE (id,world) IN target
      AND mime IS NULL AND created>? RETURNING id`,
-    id, key, length || size, mime, now - lifetime,
+    id, key, length || size, type, now - lifetime,
   );
   if (!row) {
     await files.delete(key);
     await raw.run('DELETE FROM file_cleanup WHERE object_key=?', [key]);
   }
   check(row, unavailable, 404);
-  return json(201, { picture: id });
+  return json(201, { [category]: id });
 }

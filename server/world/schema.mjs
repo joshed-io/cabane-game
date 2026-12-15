@@ -78,6 +78,8 @@ export function parse(s, v, path = 'arguments') {
   return v;
 }
 const room = {
+  sound: id,
+  volume: num(0, 1),
   name: id,
   note: str(2000, 0),
   kind: one(rooms),
@@ -127,7 +129,7 @@ export const tools = {
     ['things'],
   ),
   list_events: tool('Read changes after a seq. Reload get_world if reset is true.', cursor),
-  start_upload: tool('Keep url private. PUT image bytes to it once within 15 minutes with matching Content-Type and no credentials. Use picture after 201.'),
+  start_upload: tool('Keep url private. PUT once within 15 minutes without credentials. Default picture (1 MB) or type sound (audio/mpeg, 5 MB). Use picture or sound after 201.', { type: one(['picture','sound']) }),
 };
 export const guide = {
   kinds,
@@ -136,6 +138,7 @@ export const guide = {
   styles,
 
   rules: [
+    'start_upload({type:"sound"}): PUT MP3 to the private url with Content-Type audio/mpeg. After 201 use update_room with id, sound (returned id, hall, room, yard or none) and optional volume 0–1. Pictures and sounds share 100 slots.',
     'Check existing refs before writing. Each ref is unique across this world.',
     'Place centres in metres. Walls are 3 m high. On floor y runs away from door, turn is clockwise quarter turns. Supply both x and y or neither.',
     'Use HTTPS for links and public images. Each pictures entry needs either picture (uploaded id) or url. Content limit 48 KiB.',

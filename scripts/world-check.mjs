@@ -1,5 +1,6 @@
 // One throwaway account. Keep both cookie and bearer in this process only.
 // See docs/mcp.md for SDK installation and cleanup.
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -90,7 +91,16 @@ try {
       ['thing.created', 'garden'],
     ],
   );
-  console.log('Room, upsert replay, shared edits, actors, picture round trip and cursor passed');
+  const mp3 = readFileSync(new URL('../public/sounds/room.mp3', import.meta.url));
+  const audio = await call('start_upload', { type: 'sound' });
+  assert.equal(new URL(audio.url).origin, origin);
+  assert.equal((await fetch(audio.url, { method: 'PUT', headers: { 'Content-Type': 'audio/mpeg' }, body: mp3 })).status, 201);
+  const bytes = await fetch(audio.url, { headers });
+  assert.equal(bytes.status, 200);
+  assert.ok(mp3.equals(Buffer.from(await bytes.arrayBuffer())));
+  await call('update_room', { id: room.id, sound: audio.sound, volume: 0.7 });
+  assert.equal((await call('get_world')).rooms.find(r => r.id === room.id).sound, audio.sound);
+  console.log('Room, upsert replay, shared edits, actors, picture and MP3 round trips and cursor passed');
 } finally {
   await client.close();
   await session(base + '/tokens/' + id, {}, 'DELETE');

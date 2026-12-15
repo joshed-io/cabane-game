@@ -54,7 +54,11 @@ async function run(db, actor, name, args, origin, now) {
   if (name === 'get_guide') return guide;
   const w = await db.world();
   check(w, 'World not found', 404);
-  if (name === 'start_upload') return reserve(db, origin, now);
+  if (name === 'start_upload') return reserve(db, origin, now, a.type);
+  if (a.sound && !['hall', 'room', 'yard', 'none'].includes(a.sound)) {
+    check(await db.first("SELECT id FROM pictures WHERE @scope AND id=? AND mime='audio/mpeg'", a.sound),
+      'Use hall, room, yard, none or an uploaded sound from this world');
+  }
   const { id, after = 0, limit = 50 } = a;
   if (name === 'list_events') {
     const reset = after < w.seq - 1000 || after > w.seq;

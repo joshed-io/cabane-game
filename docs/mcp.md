@@ -41,7 +41,9 @@ Existing refs match across writers. Only content is replaced. A replay returns u
 - `move_thing` takes an id and a complete new place. Either writer can move any object. `delete_thing` permanently removes it.
 - A place has room, surface, centre x and y in metres, size (0.25–3, default 1) and floor turn (0–3 clockwise quarter turns). Wall x runs from the left facing the wall, y from the floor up to 3 m. Floor x and y start in the left corner by the door, y away from it. Supply both coordinates or let the server find the closest free centre to the middle. Creation without place prefers the study, then the hall. Refusals suggest a free spot when possible.
 - `list_events` takes after (exclusive seq) and limit (1–100). Follow next while more. Events identify actor, target and changed fields. Fetch affected rows again. On reset, reload the world. The last 1,000 changes remain. Times are Unix milliseconds.
-- `start_upload` gives a picture id and a one-use upload URL for 15 minutes. Keep both private until upload succeeds and exclude picture paths from logs. PUT up to 1,000,000 bytes directly to the returned URL without credentials (existing clients may still send the world bearer token). Expect 201. Send a matching image/png, image/jpeg, image/gif or image/webp Content-Type. GET the same URL with a world token or owner's session. Use the picture id in content. Capacity per world is 100 pictures, 400 things, 50 rooms and 20 named tokens.
+- `start_upload` gives a picture id and a one-use upload URL for 15 minutes. Keep both private until upload succeeds and exclude picture paths from logs. PUT up to 1,000,000 bytes directly to the returned URL without credentials (existing clients may still send the world bearer token). Expect 201. Send a matching image/png, image/jpeg, image/gif or image/webp Content-Type. GET the same URL with a world token or owner's session. Use the picture id in content. Capacity per world is 100 files, 400 things, 50 rooms and 20 named tokens.
+
+For a sound, call `start_upload({"type":"sound"})`. Keep both the returned `sound` id and one-use URL private until the upload succeeds. Check the URL belongs to the installation and PUT raw MP3 bytes (at most 5,000,000) with Content-Type audio/mpeg within 15 minutes, without credentials. After HTTP 201 use `update_room({"id":"study","sound":"<returned id>","volume":0.7})` with the actual room id from `get_world`. Alternatively use `hall`, `room`, `yard` or `none` as the sound. Optional volume ranges from 0 to 1. Pictures and sounds share 100 slots per world including active reservations. Reads require a world token or the owner's session and are privately cacheable.
 
 ## Edit one entry
 
@@ -62,6 +64,8 @@ Use the existing session cookie, same origin and JSON writes. GET or POST `/api/
 POST tool arguments to `/ops/:name` for the same operations. Events identify session writes as `player` and bearer writes by token name. Both can change the room description through `update_room` with `note`.
 
 The browser batches up to 16 owned thing reads with POST `/things` and an `ids` array under the same world path. It saves the last pose with PUT `/state`. PATCH `/settings` takes name, time (auto, day, dusk or night), yard (boolean) and pixels. A settings change emits `world.updated`. Saving a pose leaves the world cursor alone.
+
+The signed-in owner reads or replaces account sound preferences with GET or PUT at `/api/worlds/audio` using `{"volume":0.6,"muted":false}`. This does not emit a world event.
 
 When the server confirms a rolled-back transaction with HTTP 409 and `stale: true`, the browser retries twice with jitter. Ambiguous failures and other conflicts are surfaced without replay.
 
