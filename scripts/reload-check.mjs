@@ -134,6 +134,15 @@ await localGame(async (browser, origin) => {
   await page.waitForFunction((id) => !window.__wc.widgets().includes(id), table);
   assert.equal(await lastEvent('thing.deleted'), table);
   console.log('Catalogue, blocked drop, furniture grab, move, turn, resize, swap and confirmed deletion passed via MCP');
+  // A free Escape uses Leave's save path, including the direction of view.
+  const pose = { x: before.x - 1, z: before.z, yaw: 0.73, pitch: -0.21 };
+  await page.evaluate(({ x, z, yaw, pitch }) => window.__wc.stand(x, z, yaw, pitch), pose);
+  await key('Escape');
+  await page.getByText('Enter world').waitFor();
+  await page.goto(url);
+  await page.waitForFunction(() => window.__wc?.state().zone === 1);
+  assert.deepEqual(await page.evaluate(() => window.__wc.state().player), pose);
+  console.log('Free Escape saved position and facing');
   for (const name of ['demo', 'library']) {
     await page.goto(origin + '/?' + name + '&pixels=retro&steady');
     await page.waitForFunction(() => window.__wc?.widgets().length);
