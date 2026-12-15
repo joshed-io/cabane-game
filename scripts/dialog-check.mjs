@@ -108,15 +108,16 @@ try {
 
   await page.goto('http://127.0.0.1:8787/?library&pixels=chunky&steady');
   await page.waitForFunction(() => window.__wc?.widgets().length);
-  let top;
+  const centred = async (kind) => {
+    const box = await modal.boundingBox();
+    assert(Math.abs(box.y * 2 + box.height - page.viewportSize().height) <= 2, kind + ' is centred');
+  };
   for (const [i, kind] of Object.keys(kinds).entries()) {
     // The sample has three things in the hall and yard before one per kind.
     assert(await page.evaluate((id) => window.__wc.open(id), 'thing-' + (i + 3)), kind);
     await modal.waitFor();
     await inside();
-    const box = await modal.boundingBox();
-    top ??= box.y;
-    assert.equal(box.y, top, kind);
+    await centred(kind);
     assert(await modal.locator('.panel-body').evaluate((el) => el.scrollWidth <= el.clientWidth), kind);
     if (kind === 'clock' || ['pictures', 'number', 'series', 'words', 'pages', 'feed'].includes(kinds[kind].shape))
       assert(await modal.evaluate((el) => el === document.activeElement), kind);
@@ -142,7 +143,7 @@ try {
         .filter({ hasText: 'keyboard draft' })
         .first()
         .waitFor();
-      assert.equal((await modal.boundingBox()).y, top);
+      await centred(kind);
     }
     await key('Escape');
     await closed();

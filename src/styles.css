@@ -131,7 +131,7 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 
 /* ---- panels ---- */
 .panel::backdrop { background: rgba(8,6,4,.65); }
-.panel { margin: 5dvh auto auto; max-height: 90dvh; padding: 0; width: min(780px, 94vw); max-width: 94vw;  overflow-wrap: anywhere;
+.panel { margin: auto; max-height: 90dvh; padding: 0; width: min(780px, 94vw); max-width: 94vw;  overflow-wrap: anywhere;
   color: var(--ink); background: var(--wood); border: 0; border-radius: 12px;
   box-shadow: 0 0 0 1px var(--edge), 0 20px 70px rgba(0,0,0,.7); }
 .panel[open] { display: flex; flex-direction: column; }
