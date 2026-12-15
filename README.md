@@ -137,3 +137,10 @@ In saved play, `piece:kind` makes a local deck, jar, timer or tray. `revise` tur
 ```sh
 pnpm play saved q m click:Study piece:flashcards shot e shot revise shot ArrowLeft shot Escape piece:jar e click:+1 verify:value:8 Escape shot piece:timer e set:12 verify:minutes:12 click:Start shot Escape shot piece:tray shot e tick click:Next shot Escape shot
 ```
+
+For keyboard regression checks, `card-keys` clicks the card, turns and navigates, checks Space with Next focused and types in the answer field. `plus-three` tabs to +1 and verifies three consecutive Space presses against the stored value and three player events. `tray-ends` checks that both end stops retain focus and ignore further presses.
+
+```sh
+pnpm play saved q m click:Study piece:flashcards e card-keys Space shot ArrowRight shot Escape piece:jar e plus-three shot Escape shot piece:tray e tray-ends shot tick Escape shot
+pnpm play library q exhibit:documents:full shot e shot Escape exhibit:documents:typical shot exhibit:tray:typical shot
+```

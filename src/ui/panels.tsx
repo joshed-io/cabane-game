@@ -28,37 +28,53 @@ function ValueForm({ widget: w, minutes = false }: PanelProps & { minutes?: bool
   const [draft, set] = useState<string>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  async function save(next: number) {
-    if (busy) return;
+  // The write resolves before the snapshot refresh. Keep a running total for
+  // quick presses and send each change in order, even if the panel closes.
+  const counter = useRef({ value, pending: 0, tail: Promise.resolve(), sent: [] as number[] });
+  useEffect(() => {
+    // A refresh can skip several writes or echo just the first of a burst.
+    const queue = counter.current;
+    const index = queue.sent.indexOf(value);
+    if (index >= 0) queue.sent.splice(0, index + 1);
+    else queue.sent.length = 0;
+    if (!queue.sent.length) queue.value = value;
+  }, [c, value]);
+
+  function save(change: (previous: number) => number) {
+    const queue = counter.current;
+    queue.pending++;
     wait(true);
     fail('');
-    try {
-      const content = minutes ? { minutes: next } : { ...c, label: c?.label ?? w.label, value: next };
-      await source.write('set_content', { id: w.id, content });
-      set(undefined);
-    } catch (e) {
-      fail(explain(e));
-    } finally {
-      wait(false);
-    }
+    queue.tail = queue.tail.then(async () => {
+      const next = change(queue.value);
+      if (next !== queue.value) queue.sent.push(next);
+      try {
+        const content = minutes ? { minutes: next } : { ...c, label: c?.label ?? w.label, value: next };
+        await source.write('set_content', { id: w.id, content });
+        queue.value = next;
+        set(undefined);
+      } catch (e) {
+        if (queue.sent.at(-1) === next) queue.sent.pop();
+        fail(explain(e));
+      } finally {
+        queue.pending--;
+        if (!queue.pending) wait(false);
+      }
+    });
   }
   return (
     <>
       {!minutes && (
         <div className="row">
-          <button disabled={busy} onClick={() => save(value - 1)}>
-            −1
-          </button>
-          <button disabled={busy} onClick={() => save(value + 1)}>
-            +1
-          </button>
+          <button onClick={() => save((n) => n - 1)}>−1</button>
+          <button onClick={() => save((n) => n + 1)}>+1</button>
         </div>
       )}
       <form
         className="editor"
         onSubmit={(e) => {
           e.preventDefault();
-          void save(Number(draft ?? value));
+          if (!busy) save(() => Number(draft ?? value));
         }}
       >
         <label className="field">
@@ -74,7 +90,7 @@ function ValueForm({ widget: w, minutes = false }: PanelProps & { minutes?: bool
             onChange={(e) => set(e.target.value)}
           />
         </label>
-        <button disabled={busy}>Set</button>
+        <button aria-disabled={busy}>Set</button>
       </form>
       {error && <p role="alert">{error}</p>}
     </>
@@ -116,18 +132,36 @@ function Deck({ widget }: PanelProps) {
     flip(false);
     turn.current?.focus();
   }
+  useEffect(() => {
+    // A click on reading text leaves focus on the dialog, outside the deck.
+    const dialog = turn.current?.closest('dialog');
+    if (!dialog) return;
+    function keys(e: KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.isComposing ||
+        target.isContentEditable ||
+        target.closest('input,textarea,select')
+      )
+        return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        move(e.key === 'ArrowRight' ? 1 : -1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (!e.repeat) flip((side) => !side);
+      }
+    }
+    dialog.addEventListener('keydown', keys);
+    return () => dialog.removeEventListener('keydown', keys);
+  }, [current, cards.length]);
   if (!card) return <p>No cards yet.</p>;
   return (
-    <section
-      className="deck"
-      onKeyDown={(e) => {
-        if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          e.preventDefault();
-          move(e.key === 'ArrowRight' ? 1 : -1);
-        }
-      }}
-    >
+    <section className="deck">
       <div aria-live="polite">
         <small>
           {current + 1} of {cards.length} · {back ? 'Back' : 'Front'}
@@ -147,7 +181,7 @@ function Deck({ widget }: PanelProps) {
           Next
         </button>
       </div>
-      <small>Space to turn · ← → to move</small>
+      <small>Space to turn · ← → to move · Enter to activate a button</small>
     </section>
   );
 }
@@ -259,13 +293,13 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
       {tray &&
         (rows.length ? (
           <div className="row">
-            <button disabled={!current} onClick={() => show(current - 1)}>
+            <button aria-disabled={!current} onClick={() => current > 0 && show(current - 1)}>
               Previous
             </button>
             <span aria-live="polite">
               {current + 1} of {rows.length}
             </span>
-            <button disabled={current + 1 >= rows.length} onClick={() => show(current + 1)}>
+            <button aria-disabled={current + 1 >= rows.length} onClick={() => current + 1 < rows.length && show(current + 1)}>
               Next
             </button>
           </div>

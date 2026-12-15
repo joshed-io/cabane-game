@@ -40,7 +40,7 @@ button.quiet { color: var(--dim); background: transparent; border-color: transpa
 button.danger:hover:not(:disabled) { background: #612a20; border-color: var(--bad); }
 button:active:not(:disabled) { filter: brightness(.92); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-button:disabled { opacity: .55; cursor: default; }
+button:disabled, button[aria-disabled=true] { opacity: .55; cursor: default; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sm); }
 .field, .copy { display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: var(--xs); }
 .field small:empty, .copy [role=status]:empty { display: none; }

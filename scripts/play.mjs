@@ -122,6 +122,57 @@ await localGame(async (browser, origin) => {
         await page.waitForFunction(([id, d]) => window.__wc.face(id, d) && window.__wc.state().target === id, [id, deck ? 1.35 : 0.86]);
         break;
       }
+      case 'card-keys': {
+        const deck = page.locator('.deck');
+        const status = deck.locator('small').first();
+        const count = piece.content.cards.length;
+        await deck.locator('article p').first().click();
+        await page.keyboard.press('Space');
+        assert.equal(await status.innerText(), '1 of ' + count + ' · Back');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await status.innerText(), '2 of ' + count + ' · Front');
+        await deck.locator('article').click();
+        await page.keyboard.press('ArrowLeft');
+        assert.equal(await status.innerText(), '1 of ' + count + ' · Front');
+        await page.keyboard.press('Tab');
+        assert(await deck.getByRole('button', {name:'Next'}).evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Space');
+        assert.equal(await status.innerText(), '1 of ' + count + ' · Back');
+        await page.keyboard.press('Space');
+        await page.getByRole('button', {name:'Answer deck prompt'}).click();
+        await page.keyboard.type('two words');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.locator('textarea').inputValue(), 'two words');
+        assert.equal(await status.innerText(), '1 of ' + count + ' · Front');
+        await page.keyboard.press('Escape');
+        break;
+      }
+      case 'plus-three': {
+        const plus = page.getByRole('button', { name: '+1', exact: true });
+        await page.keyboard.press('Tab');
+        for (let i = 0; i < 3; i++) {
+          assert(await plus.evaluate(el => el === document.activeElement), 'Lost focus on +1');
+          await page.keyboard.press('Space');
+        }
+        const expected = piece.content.value + 3;
+        await page.waitForFunction(n => document.querySelector('input[type=number]')?.valueAsNumber === n, expected);
+        assert(await plus.evaluate(el => el === document.activeElement));
+        const { events } = await account.mcp('list_events', { after: piece.seq });
+        assert.deepEqual(events.map(e => [e.type, e.actor]), Array(3).fill(['thing.content', 'player']));
+        assert.equal((await account.mcp('get_thing', {id:piece.id})).content.value, expected);
+        break;
+      }
+      case 'tray-ends': {
+        for (const [name, position] of [['Next', '3 of 3'], ['Previous', '1 of 3']]) {
+          const button = page.getByRole('button', { name, exact: true });
+          await button.click();
+          await page.keyboard.press('Space');
+          assert(await button.evaluate(el => el === document.activeElement), 'Lost focus on ' + name);
+          await page.keyboard.press('Space');
+          assert.equal(await page.locator('.row [aria-live]').innerText(), position);
+        }
+        break;
+      }
       case 'revise': {
         const cards = piece.content.cards;
         const deck = page.locator('.deck');
