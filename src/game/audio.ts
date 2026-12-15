@@ -29,8 +29,7 @@ class Mixer {
   context = new AudioContext();
   master = this.context.createGain();
   voices = new Map<string, Voice>();
-  loads = new Map<string, { abort: AbortController; data: Promise<ArrayBuffer | null> }>();
-  decoding = new Set<string>();
+  loads = new Map<string, { abort: AbortController; prepare: () => Promise<AudioBuffer | null> }>();
   current = '';
   level = 1;
   masterLevel = -1;
@@ -39,25 +38,24 @@ class Mixer {
     this.master.connect(this.context.destination);
   }
   load(id: string) {
-    if (this.loads.has(id) || this.voices.has(id) || this.decoding.has(id)) return;
+    if (this.loads.has(id) || this.voices.has(id)) return;
     const url = ['hall', 'room', 'yard'].includes(id) ? '/sounds/' + id + '.mp3'
       : '/api/worlds/' + this.worldId + '/pictures/' + encodeURIComponent(id);
     const abort = new AbortController();
     const data = fetch(url, { signal: abort.signal }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-    this.loads.set(id, { abort, data });
+    let decoded: Promise<AudioBuffer | null> | undefined;
+    const prepare = () => decoded ??= data.then(bytes =>
+      bytes && !abort.signal.aborted ? this.context.decodeAudioData(bytes) : null,
+    ).catch(() => null);
+    this.loads.set(id, { abort, prepare });
   }
   async start(id: string) {
     const load = this.loads.get(id);
-    if (!load || this.decoding.has(id)) return;
-    this.decoding.add(id);
-    try {
-      const data = await load.data;
-      if (this.current !== id) return;
-      if (this.loads.get(id) !== load) return;
-      if (!data) throw Error('Download failed');
-      this.loads.delete(id);
-      const buffer = await this.context.decodeAudioData(data);
-      if (this.current !== id || this.context.state === 'closed') return;
+    if (!load) return;
+    const buffer = await load.prepare();
+    if (this.current !== id || this.loads.get(id) !== load || this.context.state === 'closed') return;
+    this.loads.delete(id);
+    if (buffer) {
       const source = this.context.createBufferSource();
       source.loop = true;
       source.loopStart = overlap(buffer);
@@ -68,19 +66,10 @@ class Mixer {
       const started = this.context.currentTime;
       source.start(started, source.loopStart);
       this.voices.set(id, { source, gain, started, target: 0 });
-      this.mix();
-    } catch {
-      // Bad audio must never break walking.
-      if (this.current === id) this.mix();
+    } else {
       console.warn('Room sound unavailable');
-    } finally {
-      this.decoding.delete(id);
-      // A quick return may have cancelled this request while it was awaiting bytes.
-      if (this.current === id && load.abort.signal.aborted) {
-        this.load(id);
-        void this.start(id);
-      }
     }
+    this.mix();
   }
   mix() {
     const now = this.context.currentTime;
@@ -109,7 +98,7 @@ class Mixer {
       this.masterLevel = master;
       this.master.gain.setTargetAtTime(master, this.context.currentTime, 0.04);
     }
-    // Keep only compressed neighbours. From the hall choose the two closest
+    // From the hall choose the two closest
     // doors so even a fifty-room world never downloads all its tracks.
     const near = [id];
     if (zone === 0) {
@@ -130,6 +119,11 @@ class Mixer {
       // Start both ramps together once decoding finishes, even on a slow connection.
       if (id === 'none' || this.voices.has(id)) this.mix();
       else void this.start(id);
+    }
+    // Warm up nearby defaults after the current track starts. User uploads
+    // stay compressed until entry since their decoded sizes are unknown.
+    if (this.voices.has(id) || id === 'none') {
+      for (const key of near) if (['hall', 'room', 'yard'].includes(key)) void this.loads.get(key)?.prepare();
     }
     for (const [key, v] of this.voices) if (v.retired !== undefined && this.context.currentTime - v.retired > 12) {
       v.source.stop();

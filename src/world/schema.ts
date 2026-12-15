@@ -119,7 +119,8 @@ export function project(s: Snapshot, cache: WeakMap<Thing, Widget> = new WeakMap
     hall,
     outside,
     rooms: rooms.filter((r) => r !== hall && r !== yard),
-    architecture: JSON.stringify([s.rooms, s.settings.yard, s.settings.time]),
+    // A sound edit should never rebuild the floor, geometry and lighting.
+    architecture: JSON.stringify([s.rooms.map(({ sound, volume, ...physical }) => physical), s.settings.yard, s.settings.time]),
     structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place])]),
   };
 }
