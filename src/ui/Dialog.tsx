@@ -22,7 +22,7 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
     box.showModal();
     // The editor waits for Tab: a caret in it would swallow the letter that closes the dialog.
     const action = box.querySelector<HTMLElement>(
-      '.panel-body :is(button,input,textarea,select,a[href],summary):not(:disabled,.editor *,.arrange-toggle,.arrange-menu *)',
+      '.panel-body :is(button,input,textarea,select,a[href],summary):not(:disabled,.editor *,.edit-start,.arrange-toggle,.arrange-menu *)',
     );
     (action ?? box).focus({ preventScroll: true });
     const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
@@ -34,6 +34,12 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
       box.close();
     };
   }, []);
+
+  function escape() {
+    const editor = ref.current?.querySelector<HTMLButtonElement>('.cancel-edit')?.form;
+    if (editor) editor.reset();
+    else onClose();
+  }
 
   useLayoutEffect(() => {
     // Listen above the dialog too: disabling the focused control during a save
@@ -64,7 +70,7 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
         return;
       e.stopPropagation();
       e.preventDefault();
-      if (!e.repeat) onClose();
+      if (!e.repeat) e.key === 'Escape' ? escape() : onClose();
     };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
@@ -78,7 +84,7 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        escape();
       }}
       onPointerDown={(e) => {
         backdrop.current = e.target === e.currentTarget;

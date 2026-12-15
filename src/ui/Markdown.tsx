@@ -4,7 +4,7 @@ import { marked } from 'marked';
 export function Markdown({ text }: { text: string }) {
   const html = useMemo(
     () =>
-      DOMPurify.sanitize(marked.parse(text, { async: false }), {
+      DOMPurify.sanitize(marked.parse(text, { async: false, breaks: true }), {
         ALLOWED_TAGS: [
           'p',
           'strong',

@@ -120,12 +120,14 @@ await localGame(async (browser, origin) => {
   assert.deepEqual((await mcp('get_thing', { id: table })).place, { room: 'study', surface: 'floor', x: 3, y: 4, size: 1.1, turn: 1 });
   await page.evaluate((id) => window.__wc.open(id), table);
   assert.equal(await page.getByRole('button', { name: 'Move', exact: true }).count(), 0);
+  await page.locator('.arrange-toggle').click();
   await click('Change look');
   await click('bench');
   await page.waitForFunction(() => !window.__wc.state().open);
   assert.equal(await lastEvent('thing.updated'), table);
   assert.equal((await mcp('get_thing', { id: table })).kind, 'bench');
   await page.evaluate((id) => window.__wc.open(id), table);
+  await page.locator('.arrange-toggle').click();
   await click('Delete…');
   await click('Keep it');
   assert.equal(await lastEvent('thing.updated'), table);

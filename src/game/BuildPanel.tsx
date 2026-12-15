@@ -129,7 +129,6 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
       {error && <p role="alert">{error}</p>}
     </div>
   );
-  if (!w.shape && !['timer', 'clock'].includes(w.kind)) return actions;
   return (
     <details className="arrange-menu">
       <summary className="arrange-toggle">Arrange</summary>

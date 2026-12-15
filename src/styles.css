@@ -207,6 +207,8 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .item label { display: flex; align-items: flex-start; gap: var(--md); cursor: pointer; }
 .item input { flex: none; width: 1.2em; height: 1.2em; margin: .15em 0; accent-color: var(--gold); }
 .item input:checked + span { text-decoration: line-through; color: var(--dim); }
+.item label span, .card { white-space: pre-line; }
+.edit-start { justify-self: start; }
 .item :is(.markdown, a) { margin-left: calc(1.2rem + var(--md)); font-size: var(--small); }
 .item .markdown { color: var(--dim); }
 .reading { display: grid; gap: var(--xs); padding-block: var(--lg); color: var(--dim); font-variant-numeric: tabular-nums; }

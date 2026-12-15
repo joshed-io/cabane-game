@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { explain } from '../account/api';
 import { useGameContext } from '../game/context';
 import { imageUrl, type Widget } from '../world/schema';
@@ -51,6 +51,14 @@ export function Panel({ widget: w }: { widget: Widget }) {
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
   const { id, shape } = w;
+  const editable = shape === 'words' || shape === 'question';
+  const [editing, edit] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  function read() {
+    edit(false);
+    requestAnimationFrame(() => editButton.current?.closest('dialog')?.focus());
+  }
   const c = w.content ?? {};
   async function write(name: string, args: object, keepDraft = false) {
     if (busy) return;
@@ -58,7 +66,10 @@ export function Panel({ widget: w }: { widget: Widget }) {
     fail('');
     try {
       await source.write(name, { id, ...args });
-      if (!keepDraft) set(undefined);
+      if (!keepDraft) {
+        set(undefined);
+        if (editing) read();
+      }
     } catch (e) {
       fail(explain(e));
     } finally {
@@ -70,7 +81,7 @@ export function Panel({ widget: w }: { widget: Widget }) {
     shape &&
     {
       words: ['Edit text', 'Save text'],
-      question: ['Your answer', 'Answer'],
+      question: ['Your answer', 'Save answer'],
       pages: ['New page', 'Add page'],
       feed: ['New line', 'Add line'],
       list: ['New item', 'Add item'],
@@ -91,9 +102,12 @@ export function Panel({ widget: w }: { widget: Widget }) {
     <>
       {w.kind === 'timer' && <Timer id={id} />}
       {w.kind === 'clock' && <Clock />}
-      {shape === 'words' && (
+      {!shape && !['timer', 'clock'].includes(w.kind) && (
+        <p>{w.place.surface === 'floor' ? 'Freestanding' : 'Wall-mounted'} {w.kind} · {Math.round(w.place.size * 100)}% size</p>
+      )}
+      {shape === 'words' && !editing && (
         <>
-          <Markdown text={c.text ?? ''} />
+          {c.text ? <Markdown text={c.text} /> : <p>Blank {w.kind}</p>}
           <Link url={c.link} />
         </>
       )}
@@ -168,19 +182,31 @@ export function Panel({ widget: w }: { widget: Widget }) {
               <div>{card.back}</div>
             </details>
           ))}
-          {c.options?.map((o) => (
+          {!editing && c.options?.map((o) => (
             <button key={o.id} aria-pressed={c.answer === o.id} aria-disabled={busy} onClick={() => answer(o.id)}>
               {c.answer === o.id ? '✓ ' : ''}
               {o.text}
             </button>
           ))}
-          {c.answer && <p>Answer · {c.options?.find((o) => o.id === c.answer)?.text ?? c.answer}</p>}
+          {!editing && c.answer && !c.options?.some((o) => o.id === c.answer) && <Markdown text={c.answer} />}
         </>
       )}
-      {!w.content && shape && <p>Nothing here yet.</p>}
-      {editor && (
+      {!w.content && shape && shape !== 'words' && !editing && <p>Nothing here yet.</p>}
+      {editable && !editing && (
+        <button className="edit-start" ref={editButton} onClick={() => {
+          edit(true);
+          requestAnimationFrame(() => field.current?.focus());
+        }}>
+          {shape === 'words' ? 'Edit' : c.answer ? 'Edit answer' : 'Answer'}
+        </button>
+      )}
+      {editor && (!editable || editing) && (
         <form
           className="editor"
+          onReset={editable ? (e) => {
+            e.preventDefault();
+            if (!busy) read();
+          } : undefined}
           onSubmit={(e) => {
             e.preventDefault();
             if (draft !== undefined && (text.trim() || shape === 'words')) void submit();
@@ -190,7 +216,8 @@ export function Panel({ widget: w }: { widget: Widget }) {
             {editor[0]}
             <textarea
               readOnly={busy}
-              rows={shape === 'words' || shape === 'pages' ? 4 : 2}
+              ref={field}
+              rows={editable ? 10 : shape === 'pages' ? 4 : 2}
               maxLength={32000}
               value={text}
               onChange={(e) => set(e.target.value)}
@@ -206,6 +233,10 @@ export function Panel({ widget: w }: { widget: Widget }) {
             <button className="primary" disabled={busy || draft === undefined || (!text.trim() && shape !== 'words')}>
               {editor[1]}
             </button>
+            {editable && <button className="cancel-edit" type="button" disabled={busy} onClick={() => {
+              set(undefined);
+              read();
+            }}>Cancel</button>}
             <small>Ctrl or ⌘ + Enter</small>
           </div>
         </form>

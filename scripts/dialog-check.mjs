@@ -44,12 +44,18 @@ try {
         assert(await modal.locator('.close').evaluate((el) => el === document.activeElement));
         if (shortcut === 'e') {
           const field = modal.locator('textarea');
-          await field.focus();
+          assert.equal(await field.count(), 0);
+          await modal.locator('.edit-start').click();
+          assert.equal(await modal.locator('.markdown').count(), 0);
           await key('Home');
           await page.keyboard.type('embgfq');
           assert(!(await page.evaluate(() => document.pointerLockElement || document.fullscreenElement || window.__wc.state().hand)));
           await inside();
           assert((await field.inputValue()).startsWith('embgfq'));
+          await key('Escape');
+          await modal.locator('.edit-start').click();
+          assert((await field.inputValue()).startsWith('embgfq'));
+          await modal.locator('.cancel-edit').click();
         }
       }
       if (via === 'outside') await page.mouse.click(5, 5);
@@ -132,6 +138,8 @@ try {
     await inside();
     await centred(kind);
     assert(await modal.locator('.panel-body').evaluate((el) => el.scrollWidth <= el.clientWidth), kind);
+    assert.equal(await modal.locator('details.arrange-menu:not([open])').count(), 1, kind);
+    if (['words', 'question'].includes(kinds[kind].shape)) assert.equal(await modal.locator('textarea').count(), 0);
     if (kind === 'clock' || ['pictures', 'number', 'series', 'words', 'pages', 'feed'].includes(kinds[kind].shape))
       assert(await modal.evaluate((el) => el === document.activeElement), kind);
     if (kind === 'list') {
@@ -149,10 +157,11 @@ try {
     }
     if (['note', 'list', 'book', 'journal', 'choice'].includes(kind)) {
       const field = modal.locator('textarea');
+      if (['note', 'choice'].includes(kind)) await modal.locator('.edit-start').click();
       await field.fill('keyboard draft');
       await key(kind === 'book' ? 'Meta+Enter' : 'Control+Enter');
       await modal
-        .locator(kind === 'choice' ? '.panel-body > p' : kind === 'list' ? '.item span' : '.markdown')
+        .locator(kind === 'list' ? '.item span' : '.markdown')
         .filter({ hasText: 'keyboard draft' })
         .first()
         .waitFor();
