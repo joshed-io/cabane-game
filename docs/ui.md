@@ -44,3 +44,5 @@ While walking, Escape with empty hands and a free pointer uses the same exit as 
 ```sh
 pnpm play saved q m click:Study b type:note ArrowDown Enter g approach:w shot g walk:d:1 shot g events shot e arrange shot Escape g Escape walk:d:0.4 turn:ArrowLeft:0.3 q leave resume shot reload shot
 ```
+
+For text editing and the wall preview, replay the notice steps in the README. A single line break survives both the sanitized Markdown view and the canvas. Headings, emphasis and list markers have a canvas rendering. Open E for the full reading and links. Shape-specific controls stay above Arrange on every kind.

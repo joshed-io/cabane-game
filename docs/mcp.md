@@ -89,3 +89,5 @@ function valid(rawBody, signature, key) {
 ```
 
 Check the expected world id. Ignore already processed cursors to avoid replays. Use a separate world token to read `list_events` from the last processed cursor, including all pages. Filter for the player and handle reset as described above. Poll periodically to cover missed or suppressed notifications.
+
+For words, write ordinary lines, # headings, **bold**, *italics* and lists. Leave up to 3.2 × 2.1 m around a sign's centre at size one for longer writing. A note uses up to 1.8 × 2.1 m. The catalogue gives minimum footprints. A tight space keeps the sign smaller and an ellipsis signals more in the dialog. See [written faces](world-format.md#written-faces).

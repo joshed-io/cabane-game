@@ -18,7 +18,7 @@ await localGame(async (browser, origin) => {
   await page.goto(origin + '/?' + query + '&pixels=retro&steady');
   const ready = () => page.waitForFunction(() => window.__wc?.scene() && window.__wc.widgets().length);
   await ready();
-  let dir, count = 0, uploaded;
+  let notice, dir, count = 0, uploaded;
   const starts = new Map();
   async function observe(action) {
     // Let input and the next camera update reach the canvas before sampling.
@@ -68,6 +68,38 @@ await localGame(async (browser, origin) => {
         refusing = true;
         await page.route('**/ops/create_thing', route => route.fulfill({ status: 409, json: { error: 'Place taken' } }), { times: 1 });
         break;
+      case 'notice': {
+        assert(account);
+        const place = { room: 'study', surface: 'back', x: 4, y: 1.5 };
+        const paragraph = 'Build a city together. Leave space for a garden and a quiet path to the lake. Put the blocks back on the shelves before you go.';
+        const texts = {
+          short: 'Welcome to play',
+          room: '# The playroom\n*Make something together*\n\nBuild a **city** with a garden.\n- Share the blocks\n- Keep a path clear',
+          long: Array(5).fill(paragraph).join('\n\n'),
+        };
+        const text = texts[value] ?? texts.room;
+        const setup = !notice;
+        if (!notice) ({ id: notice } = await account.mcp('create_thing', { kind: 'sign', place, content: { text } }));
+        else await account.mcp('set_content', { id: notice, content: { text } });
+        if (value === 'near') {
+          await account.mcp('set_content', { id: notice, content: { text: texts.short } });
+          await account.mcp('create_thing', { kind: 'clock', place: { ...place, x: 5.5 } });
+          await account.mcp('set_content', { id: notice, content: { text } });
+        }
+        if (value === 'edge') await account.mcp('move_thing', { id: notice, place: { ...place, x: 0.8 } });
+        const width = { short: 1.4, room: 2.6, long: 3.2, near: 2, edge: 1.4 }[value];
+        assert(width);
+        await page.waitForFunction(([id, text, width]) => {
+          const face = window.__wc.writing(id);
+          return face?.text === text && face.footprint[0] === width;
+        }, [notice, text, width], { timeout: 30000 }).catch(async error => {
+          console.log(await page.evaluate(id => window.__wc.writing(id), notice), errors);
+          throw error;
+        });
+        if (setup || value === 'edge') await page.evaluate(id => window.__wc.face(id, 3), notice);
+        console.log('Notice', value, width);
+        break;
+      }
       case 'extend':
         assert(account);
         await account.mcp('create_room', { name: 'Extension', width: 7 });

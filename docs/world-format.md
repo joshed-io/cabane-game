@@ -38,3 +38,9 @@ The walking client reads the world and cursor, then fills content in batches. Ev
 ## Ambience
 
 Each room may set `sound` to `hall`, `room`, `yard`, `none` or the id returned by a successful MP3 upload. An omitted sound follows the room kind. Optional `volume` runs from 0 to 1 and defaults to 1. The player's master volume and mute are private to the account. See [the recordings](../public/sounds/README.md).
+
+## Written faces
+
+A wall piece with the words shape always owns its catalogue footprint. Once all these minimums are reserved, the game tries progressively smaller boards around each fixed centre, in stable thing id order. Existing expanded faces count as obstacles for placement. A change to the writing or room can change how much extra space is available. The saved centre and size never change on their own. Both services use `wallBoxes` from shared/space.mjs with the current text. The client also uses these dimensions for the carry preview and yard stands.
+
+Before the player's scale, signs, posters, chalkboards and slates use 1.4 × 1, 2 × 1.2, 2.6 × 1.6 or 3.2 × 2.1 m. Notes use 1.4 × 1, 1.4 × 1.35, 1.55 × 1.7 or 1.8 × 2.1 m. The paper can be narrower than this reservation. An easel grows its canvas upward on its stand and keeps its floor footprint. Font metrics affect wrapping only. The wall is a preview and the dialog has the complete text.
