@@ -35,10 +35,6 @@ export const HAND = '"Helvetica Neue", Helvetica, Arial, sans-serif';
  * `box` is no longer used and is kept so existing looks need no change.
  */
 const wallFit: Record<string, number> = {
-  sign: 0.76,
-  poster: 0.72,
-  chalkboard: 0.76,
-  slate: 0.76,
   board: 0.86,
   month: 0.74,
   gauge: 0.95,
@@ -48,7 +44,6 @@ const wallFit: Record<string, number> = {
   scoreboard: 0.92,
   painting: 0.92,
   gallery: 0.92,
-  note: 0.78,
 };
 export function Interactable({
   p,

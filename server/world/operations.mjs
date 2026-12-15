@@ -96,6 +96,14 @@ async function run(db, actor, name, args, origin, now) {
   const roomFor = (id) => rooms.find((r) => r.id === id);
   if (name === 'get_world') return { ...w, settings: JSON.parse(w.settings), rooms, things };
   const plan = spaces(rooms);
+  // Only placement needs the short text samples. Keep get_world and stored
+  // metadata free of content, including during a batch of upserts.
+  const samples = new Map();
+  if (['create_thing', 'move_thing', 'update_thing', 'upsert_things'].includes(name)) {
+    const rows = await db.all("SELECT id, substr(json_extract(content, '$.text'), 1, 512) AS sample FROM things WHERE @scope AND content IS NOT NULL");
+    for (const row of rows) if (row.sample) samples.set(row.id, row.sample);
+  }
+  const occupied = () => things.map(t => samples.has(t.id) ? { ...t, content: { text: samples.get(t.id) } } : t);
   // A pre-existing unsupported piece can stay until its owner lifts it.
   // Don't let a new door or a shorter passage strand another one.
   function checkPlan(next) {
@@ -156,9 +164,10 @@ async function run(db, actor, name, args, origin, now) {
       title,
       flag,
       ref,
-      place: locate(place ? plan.get(place.room) : (plan.get('study') ?? plan.get('hall')), things, kind, place ?? {}),
+      place: locate(place ? plan.get(place.room) : (plan.get('study') ?? plan.get('hall')), occupied(), kind, place ?? {}),
     };
     things.push(t);
+    if (content?.text) samples.set(t.id, content.text);
     change(
       'thing.created',
       { thing: t.id, room: t.place.room },
@@ -175,6 +184,7 @@ async function run(db, actor, name, args, origin, now) {
     const content = await validated(db, t.kind, value);
     const old = row ?? (await read(t.id));
     check(old, 'Read the world again', 409);
+    if (content.text !== undefined) samples.set(t.id, content.text);
     if (json(content) === old.content) return false;
     change(
       'thing.content',
@@ -259,11 +269,11 @@ async function run(db, actor, name, args, origin, now) {
             .filter((k) => kinds[k].shape === shape)
             .join(', '),
       );
-      if (t.kind !== old.kind) locate(plan.get(t.place.room), things, t.kind, t.place, id);
+      if (t.kind !== old.kind) locate(plan.get(t.place.room), occupied(), t.kind, t.place, id);
       break;
     }
     case 'move_thing': {
-      t.place = locate(plan.get(a.place.room), things, t.kind, a.place, id);
+      t.place = locate(plan.get(a.place.room), occupied(), t.kind, a.place, id);
       type = 'thing.moved';
       break;
     }

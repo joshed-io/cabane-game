@@ -1,8 +1,8 @@
 import { kinds } from './kinds.mjs';
 const clamp = (x, min, max) => Math.max(min, Math.min(x, max));
 export const epsilon = 1e-8;
-function halves(kind, { size, turn }) {
-  const dims = kinds[kind].footprint.map((v) => (v * size) / 2);
+function halves(kind, { size, turn }, footprint = kinds[kind].footprint) {
+  const dims = footprint.map((v) => (v * size) / 2);
   return turn % 2 ? dims.reverse() : dims;
 }
 
@@ -59,14 +59,14 @@ export function obstruction(room, kind, p) {
 // Expand obstacles by the new footprint. The closest legal centre is
 // either at the requested x or along a vertical edge of one of these
 // rectangles. At each x sweep the blocked y intervals in sorted order.
-export function nearest(room, things, kind, p, skip) {
+export function nearest(room, things, kind, p, skip, boxes, dims) {
   const floor = p.surface === 'floor';
   if ((room.kind === 'hall' && p.surface === 'back') || (p.surface === 'end' && room.kind !== 'hall')) return;
   const depth = room.len ?? room.depth;
   const min = p.surface === 'right' ? 2 * (room.depth - depth) : 0;
   const width = 2 * (['left', 'right'].includes(p.surface) ? depth : room.width);
   const height = floor ? 2 * depth : 3;
-  const [w, h] = halves(kind, p);
+  const [w, h] = halves(kind, p, dims);
   if (w * 2 > width || h * 2 > height) return;
   const x0 = p.x ?? min + width / 2,
     y0 = p.y ?? height / 2;
@@ -74,8 +74,15 @@ export function nearest(room, things, kind, p, skip) {
   for (const t of things) {
     const q = t.place;
     if (t.id === skip || q?.room !== room.id || q.surface !== p.surface) continue;
-    const [a, b] = halves(t.kind, q);
+    const [a, b] = halves(t.kind, q, boxes?.get(t.id));
     blocks.push([q.x - a - w, q.x + a + w, q.y - b - h, q.y + b + h]);
+  }
+  // Growth only asks whether the exact centre is free. Skip the search
+  // for alternative positions, including on crowded walls during a carry.
+  if (dims) {
+    if (x0 < min + w - epsilon || x0 > min + width - w + epsilon || y0 < h - epsilon || y0 > height - h + epsilon) return;
+    if (blocks.some(([a,b,c,d]) => x0 > a+epsilon && x0 < b-epsilon && y0 > c+epsilon && y0 < d-epsilon)) return;
+    return p;
   }
   blocks.sort((a, b) => a[2] - b[2]);
   let best,
@@ -101,4 +108,35 @@ export function nearest(room, things, kind, p, skip) {
     if (distance < epsilon) break;
   }
   return best;
+}
+
+// A face can spend spare wall space, never a neighbour's base footprint.
+// Score a bounded prefix identically without a browser font on the server.
+const boards = [[1.4, 1], [2, 1.2], [2.6, 1.6], [3.2, 2.1]];
+const paper = [[1.4, 1], [1.4, 1.35], [1.55, 1.7], [1.8, 2.1]];
+export function faceTier(text = '') {
+  const lines = text.slice(0, 512).split(/\r?\n/);
+  const score = lines.reduce((n, line) => n + Math.max(line.length, 16) + (/^#/.test(line) ? 12 : 0), 0);
+  return score <= 44 && lines.length <= 2 ? 0 : score <= 80 ? 1 : score <= 145 ? 2 : 3;
+}
+
+// Resolve competing claims in stable id order, independent of fetch order.
+// Derived dimensions stay out of both the place and the stored thing.
+export function wallBoxes(room, things) {
+  const local = things.filter(t => t.place.room === room.id && t.place.surface !== 'floor');
+  const boxes = new Map();
+  for (const t of local.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
+    if (kinds[t.kind].shape !== 'words') continue;
+    const steps = t.kind === 'note' ? paper : boards;
+    const p = t.place;
+    for (let i = faceTier(t.content?.text); i > 0; i--) {
+      const dims = steps[i];
+      const spot = nearest(room, local, t.kind, p, t.id, boxes, dims);
+      if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) <= epsilon) {
+        boxes.set(t.id, dims);
+        break;
+      }
+    }
+  }
+  return boxes;
 }

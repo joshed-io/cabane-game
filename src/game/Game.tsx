@@ -207,6 +207,10 @@ function installDebug(layout: Layout): () => void {
     },
     audio: soundState,
     rooms: () => layout.plans.map((p) => p.room.id),
+    writing: (id: string) => {
+      const p = layout.placements.find(p => p.widget.id === id);
+      return p ? { text: p.widget.content?.text, footprint: p.footprint } : null;
+    },
     widgets: () => layout.placements.map((p) => p.widget.id),
     props: () => layout.props.map((p) => p.key),
     state: () => ({ ...game.get(), target: game.get().target?.id ?? null, open: game.get().open?.id ?? null, player: { ...player } }),

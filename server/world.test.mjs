@@ -495,3 +495,17 @@ it('keeps a legacy doorway piece readable and movable without silently repairing
   await play('move_thing',{ id, place:{ ...old, x:1 } });
   expect((await call('get_thing',{ id })).place.x).toBe(1);
 });
+
+it('reserves the grown board without moving it or exposing content in metadata', async () => {
+  const place = { room: 'study', surface: 'back', x: 4, y: 1.5 };
+  const { id } = await call('create_thing', { kind: 'sign', place, content: { text: 'Play' } });
+  const clock = { kind: 'clock', place: { ...place, x: 5.5 } };
+  const content = { text: 'A new paragraph. '.repeat(30) };
+  await play('set_content', { id, content });
+  await call('create_thing', clock, token, /overlapping/);
+  await call('set_content', { id, content: { text: 'Small' } });
+  await call('create_thing', clock);
+  await call('set_content', { id, content });
+  expect((await call('get_thing', { id })).place).toMatchObject(place);
+  expect((await call('get_world')).things.find(t => t.id === id)).not.toHaveProperty('content');
+});

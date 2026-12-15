@@ -1,3 +1,4 @@
+import { faceTier } from '../../shared/space.mjs';
 import { kinds, type Shape } from '../../shared/kinds.mjs';
 import { resolveStyle, type Style } from './style';
 import { resolveOutsideStyle, type Outside } from './outside';
@@ -121,6 +122,6 @@ export function project(s: Snapshot, cache: WeakMap<Thing, Widget> = new WeakMap
     rooms: rooms.filter((r) => r !== hall && r !== yard),
     // A sound edit should never rebuild the floor, geometry and lighting.
     architecture: JSON.stringify([s.rooms.map(({ sound, volume, ...physical }) => physical), s.settings.yard, s.settings.time]),
-    structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place])]),
+    structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place, faceTier(t.content?.text)])]),
   };
 }

@@ -1,6 +1,7 @@
+import { letter } from '../../game/lettering';
 import type { SignBody, SignLook } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, fitText, grain, inkOn, shade } from '../../game/textures';
+import { drawnTexture, grain, inkOn, shade } from '../../game/textures';
 
 const SIGN_FONT: Record<SignLook, string> = {
   plaque: 'Georgia, "Times New Roman", serif',
@@ -12,9 +13,12 @@ const SIGN_FONT: Record<SignLook, string> = {
 /** Words on the wall, as large as the sign allows: a painted plaque, a cloth banner, a chalked slate or a neon. */
 export default function Sign({ p, style, glow }: LookProps<SignBody>) {
   const widget = p.widget;
-  const wide = p.span === 2;
-  const [PW, PH] = wide ? [360, 96] : [172, 66];
+  const [width, height] = p.footprint ?? [1.4, 1];
+  const small = width === 1.4;
   const { look } = widget;
+  const W = small ? (look === 'banner' ? 1.2 : 1.3) : width - (look === 'banner' ? 0.2 : 0.1);
+  const H = small ? 0.5 : height - 0.1;
+  const [PW, PH] = small ? [172, 66] : [Math.round(W * 100), Math.round(H * 100)];
   const ground = look === 'neon' ? '#17141c' : (widget.colour ?? (look === 'plaque' ? '#3b2a1c' : look === 'banner' ? '#efe6cf' : '#27302c'));
   const ink = look === 'neon' ? (widget.colour ?? '#ff6fae') : look === 'chalk' ? '#eef2e6' : inkOn(ground, '#2b2118', '#f3e2b8');
   const tex = useTexture(
@@ -49,29 +53,19 @@ export default function Sign({ p, style, glow }: LookProps<SignBody>) {
             ctx.fillRect(Math.floor(r() * w), Math.floor(r() * h), 20 + Math.floor(r() * 50), 2 + Math.floor(r() * 4));
           }
         }
-        const max = wide ? 44 : 30;
-        const sizes = Array.from({ length: Math.floor((max - 7) / 1.5) + 1 }, (_, i) => max - i * 1.5);
-        const fit = fitText(ctx, widget.text, w - 2 * m - 6, h - 2 * m - 2, sizes, (px) => `bold ${px}px ${SIGN_FONT[look]}`, 1.12);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
         ctx.fillStyle = ink;
         if (look === 'neon') {
-          // The tube's halo, then the tube.
           ctx.shadowColor = ink;
-          ctx.shadowBlur = fit.px * 0.5 * (ctx.canvas.width / w);
-          fit.lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (fit.lines.length - 1) / 2) * fit.lh));
-          ctx.shadowBlur = 0;
+          ctx.shadowBlur = 6 * (ctx.canvas.width / w);
         }
-        fit.lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (fit.lines.length - 1) / 2) * fit.lh + 1));
+        letter(ctx, widget.text, SIGN_FONT[look], m + 3, m, w - 2 * m - 6, h - 2 * m, small ? 30 : 19, small ? 9 : 13);
         if (look !== 'neon') grain(ctx, r, w, h, look === 'chalk' ? 0.02 : 0.03);
       }),
     [widget.id, widget.text, look, ground, ink, style.accent, PW, PH],
   );
-  const W = PW / 100;
-  const H = PH / 100;
   const frame = look === 'chalk' ? style.wood : shade(ground, -0.08);
   return (
-    <Interactable p={p} box={{ size: [W + 0.2, H + 0.3, 0.3], at: [0, 0, 0.15] }}>
+    <Interactable p={p} box={{ size: [width, height, 0.3], at: [0, 0, 0.15] }}>
       {look === 'banner' ? (
         <>
           {/* A rod on two brackets, and the cloth hanging from it. */}

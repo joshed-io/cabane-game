@@ -660,7 +660,9 @@ export function textAtlas(entries: Array<{ text: string } & TextOpts>, w: number
 
 /** A free drawing on a canvas, for a widget's face. */
 export function drawnTexture(w: number, h: number, key: string, paint: Painter): THREE.CanvasTexture {
-  return canvasTexture(w, h, hash(key), paint, false);
+  // Bound large lettering textures to 2× in Smooth (4× for the small plaque).
+  const large = w * h > 12500 && /^(sign|note):/.test(key);
+  return canvasTexture(w, h, hash(key), paint, false, large ? 0.5 : 1);
 }
 
 export { FONT, grain };

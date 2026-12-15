@@ -26,7 +26,7 @@ function ViewOf(props: LookProps) {
       {View && <View {...props} />}
       {flagged && (
         <group position={[p.x, p.y, p.z]} rotation={[0, p.rotY, 0]}>
-          <Marker y={(p.mount === 'wall' ? 0.8 : 0.65) * p.widget.place.size} color={ATTENTION} />
+          <Marker y={(p.mount === 'wall' ? Math.max(0.8, (p.footprint?.[1] ?? 1) / 2 + 0.2) : 0.65) * p.widget.place.size} color={ATTENTION} />
         </group>
       )}
     </>
@@ -122,6 +122,7 @@ export const WidgetView = memo(
   ViewOf,
   (a, b) =>
     a.p.widget === b.p.widget &&
+    a.p.footprint === b.p.footprint &&
     a.p.x === b.p.x &&
     a.p.z === b.p.z &&
     a.p.rotY === b.p.rotY &&

@@ -64,7 +64,10 @@ export function Carry({ layout }: { layout: Layout }) {
   const direction = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     if (!hand || !root.current) return;
-    const hit = !paused() ? aimPlace(layout, camera.position, camera.getWorldDirection(direction), hand) : null;
+    const current = hand.id && kinds[hand.kind]!.shape === 'words'
+      ? layout.placements.find(p => p.widget.id === hand.id)?.widget : undefined;
+    const hit = !paused() ? aimPlace(layout, camera.position, camera.getWorldDirection(direction),
+      current ? { ...hand, content: current.content } : hand) : null;
     if (game.get().issue && JSON.stringify(ghost.hit?.place) !== JSON.stringify(hit?.place)) game.set({ issue: '' });
     ghost.hit = hit;
     ghost.hand = hand;
@@ -72,16 +75,16 @@ export function Carry({ layout }: { layout: Layout }) {
     const outside = game.get().zone === layout.yard?.zone;
     game.set({ reason: hit?.reason ?? (outside ? 'Step onto the yard plot' : 'Aim into the room or hall') });
     if (!hit) return;
-    const { pose, place } = hit;
+    const { pose, place, footprint } = hit;
+    root.current.scale.set(hand.size * footprint[0], hand.size * footprint[1], 1);
     const floor = place.surface === 'floor';
     root.current.position.set(pose.x, floor ? 0.035 : place.y, pose.z);
     root.current.rotation.set(floor ? -Math.PI / 2 : 0, pose.rotY, 0, 'YXZ');
     tint.current!.color.set(hit.reason ? '#ff3030' : '#72ffe0');
   });
   if (!hand) return null;
-  const [w, h] = kinds[hand.kind]!.footprint;
   return (
-    <group ref={root} scale={[hand.size * w, hand.size * h, 1]}>
+    <group ref={root}>
       <mesh userData={{ aim: false }} renderOrder={20}>
         <planeGeometry />
         <meshBasicMaterial

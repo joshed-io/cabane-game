@@ -1,13 +1,13 @@
 import { kinds } from '../../shared/kinds.mjs';
-import { nearest, epsilon, obstruction } from '../../shared/space.mjs';
+import { wallBoxes, nearest, epsilon, obstruction } from '../../shared/space.mjs';
 import { CELL, PLAYER_R, poseAt, type Frame, zoneAt, type Layout, DOOR_H } from './layout';
-import type { Place } from './schema';
+import type { Content, Place } from './schema';
 
-export type Hand = { id?: string; kind: string; size: number; turn: number };
+export type Hand = { content?: Content | null; id?: string; kind: string; size: number; turn: number };
 type Point = { x: number; y: number; z: number };
 export function fits(frame: Frame, kind: string, p: Place, skip?: string) {
   if (!kinds[kind]!.surfaces.includes(p.surface)) return false;
-  const free = nearest(frame.room, frame.room.widgets, kind, p, skip);
+  const free = nearest(frame.room, frame.room.widgets, kind, p, skip, frame.boxes);
   return !!free && Math.hypot(free.x - p.x, free.y - p.y) <= epsilon;
 }
 
@@ -48,7 +48,14 @@ export function preview(frame: Frame, origin: Point, direction: Point, hand: Han
       : !fits(frame, kind, place, id)
         ? obstruction(room, kind, place) || 'No space here'
         : '';
-  return { place, pose, reason };
+  let footprint = kinds[kind]!.footprint;
+  if (id && kinds[kind]!.shape === 'words' && surface !== 'floor') {
+    const held = hand.content;
+    const candidate = { id, kind, place, content: held ?? null, title: '', flag: false };
+    const pieces = [...room.widgets.filter(w => w.id !== id), candidate];
+    footprint = wallBoxes(room, pieces).get(id) ?? footprint;
+  }
+  return { place, pose, reason, footprint };
 }
 
 // A threshold belongs to a zone but sits outside its furnishing rectangle.

@@ -1,13 +1,19 @@
+import { letter } from '../../game/lettering';
 import type { NoteBody } from './fields';
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, fitText, FONT, grain, plainText, wrapText } from '../../game/textures';
+import { drawnTexture, FONT, grain, wrapText } from '../../game/textures';
 
 /** A sheet of paper on the wall: its title, and the start of what it says. */
 export default function Note({ p, style }: LookProps<NoteBody>) {
-  const written = p.widget.text ? plainText(p.widget.text) : '';
+  const written = p.widget.text ?? '';
+  const [, height] = p.footprint ?? [1.4, 1];
+  const H = height === 1 ? 0.67 : height - 0.1;
+  const W = H * 0.75;
+  const pw = height === 1 ? 96 : Math.round(W * 112);
+  const ph = height === 1 ? 128 : Math.round(H * 112);
   const tex = useTexture(
     () =>
-      drawnTexture(96, 128, `note:${p.widget.id}`, (ctx, r, w, h) => {
+      drawnTexture(pw, ph, `note:${p.widget.id}`, (ctx, r, w, h) => {
         ctx.fillStyle = '#efe6cf';
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = '#3a2f25';
@@ -17,12 +23,8 @@ export default function Note({ p, style }: LookProps<NoteBody>) {
         const lines = wrapText(ctx, p.widget.label, w - 14, 2);
         lines.forEach((l, i) => ctx.fillText(l, w / 2, 9 + i * 14));
         const top = 14 + lines.length * 15;
-        if (written && written !== '-') {
-          // What the note says, as far as the paper goes. The panel has all of it.
-          ctx.textAlign = 'left';
-          const body = fitText(ctx, written, w - 16, h - top - 8, [8, 7, 6], (px) => `${px}px ${HAND}`, 1.25);
-          ctx.fillStyle = '#3a2f25';
-          body.lines.forEach((l, i) => ctx.fillText(l, 8, top + i * body.lh));
+        if (written) {
+          letter(ctx, written, HAND, 8, top, w - 16, h - top - 8, height === 1 ? 11 : 14, 8, true);
         } else {
           // An empty note shows ruled lines.
           ctx.fillStyle = '#8b7d6a';
@@ -30,13 +32,13 @@ export default function Note({ p, style }: LookProps<NoteBody>) {
         }
         grain(ctx, r, w, h, 0.02);
       }),
-    [p.widget.id, p.widget.label, written],
+    [p.widget.id, p.widget.label, written, pw, ph],
   );
   return (
-    <Interactable p={p} box={{ size: [0.9, 1.1, 0.3], at: [0, 0, 0.15] }}>
-      <Box size={[0.74, 0.96, 0.03]} at={[0, 0, 0.015]} color={style.wood} />
-      <Face size={[0.64, 0.86]} at={[0, 0, 0.034]} map={tex} glow={0.12} />
-      <Box size={[0.05, 0.05, 0.03]} at={[0, 0.39, 0.05]} color="#b3402e" />
+    <Interactable p={p} box={{ size: [W + 0.08, H + 0.08, 0.3], at: [0, 0, 0.15] }}>
+      <Box size={[W + 0.08, H + 0.08, 0.03]} at={[0, 0, 0.015]} color={style.wood} />
+      <Face size={[W, H]} at={[0, 0, 0.034]} map={tex} glow={0.12} />
+      <Box size={[0.05, 0.05, 0.03]} at={[0, H / 2 - 0.03, 0.05]} color="#b3402e" />
     </Interactable>
   );
 }

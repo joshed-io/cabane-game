@@ -1,4 +1,4 @@
-import { spaces, type Space } from '../../shared/space.mjs';
+import { spaces, wallBoxes, type Dimensions, type Space } from '../../shared/space.mjs';
 import { kinds } from '../../shared/kinds.mjs';
 import type { Decor, Place, Room, Widget, World } from './schema';
 import type { Outside, OutsideStyle, SkyName, YardPlace } from './outside';
@@ -18,6 +18,7 @@ export type Dir = 'N' | 'S' | 'E' | 'W';
 
 export type Placement = {
   widget: Widget;
+  footprint?: Dimensions;
   /** Zone the widget is in: a room's index + 1, or 0 for the hall. */
   zone: number;
   /** On a wall, on the floor, or on a table's top (then `y` is the top's height). */
@@ -67,7 +68,7 @@ export type Obstacle = { x: number; z: number; r: number };
 
 /** A table the game put in a room for the things that sit on one. Its front faces the door, like anything on the floor. */
 export type Table = { key: string; zone: number; x: number; z: number; rotY: number; size: number; wide: boolean };
-export type Frame = { room: Space; x0: number; z0: number; angle: number };
+export type Frame = { boxes?: Map<string, Dimensions>; room: Space; x0: number; z0: number; angle: number };
 export type Layout = {
   frames: Frame[];
   cols: number;
@@ -156,12 +157,13 @@ export function facePose(face: Face, y: number, off = 0.04): Pose {
 // A frame starts at the left corner by the door. Rotate its local
 // right and forward axes into world space once, including south rooms.
 function furnish(l: Layout, room: Space, zone: number, x0: number, z0: number, angle: number) {
-  const frame = { room, x0, z0, angle };
+  const frame = { room, x0, z0, angle, boxes: wallBoxes(room, room.widgets) };
   l.frames[zone] = frame;
   for (const widget of room.widgets) {
     const { surface, size, y } = widget.place;
     const pos = { ...poseAt(frame, widget.place), zone };
     const key = widget.id;
+    const footprint = frame.boxes.get(key) ?? kinds[widget.type]!.footprint;
     const wall = surface !== 'floor';
     const table = widget.type === 'table';
     const desk = !wall && !table && widget.type !== 'easel' && (widget.shape || widget.type === 'timer');
@@ -169,7 +171,7 @@ function furnish(l: Layout, room: Space, zone: number, x0: number, z0: number, a
     if (table || desk) l.tables.push({ ...pos, key, size, wide: table });
     if (!wall && widget.type !== 'rug' && widget.type !== 'flowers') l.obstacles.push({ x: pos.x, z: pos.z, r: 0.4 * size });
     if (wall && zone === l.yard?.zone) {
-      const [w, h] = kinds[widget.type]!.footprint;
+      const [w, h] = footprint;
       l.yard.stands.push({ ...pos, key, y, width: w * size, height: h * size });
     }
 
@@ -187,6 +189,7 @@ function furnish(l: Layout, room: Space, zone: number, x0: number, z0: number, a
     l.placements.push({
       ...pos,
       widget,
+      footprint,
       span: 1,
       mount: wall ? 'wall' : desk ? 'table' : 'floor',
       y: wall ? y : desk ? TABLE.top * size : 0,
