@@ -15,7 +15,7 @@ Use the authorized Streamable HTTP connection at the installation's `/mcp`. The 
 
 ## Make the smallest useful edit
 
-Give a room one purpose. Place a short cue where it can be seen from the entrance and put longer reading in a panel. Leave clear paths, especially across doorways. The server checks overlaps and bounds but can suggest a spot blocking a door. Inspect the result. A room id alone in `place` lets the server choose a free spot once. Leave the player's position, size, turn, look and room intact unless asked to rearrange them.
+Give a room one purpose. Place a short cue where it can be seen from the entrance and put longer reading in a panel. Leave clear paths, especially across doorways. The server protects each doorway and its first metre of floor. Inspect the longer approach. Use the full hall with left x or floor y measured from the entrance. Right x is twice hall.depth minus that distance. Use end for its far wall and back only outside the hall. A room id alone in `place` lets the server choose a free spot once. Leave the player's position, size, turn, look and room intact unless asked to rearrange them.
 
 Choose a stable, namespaced ref. Match it across the entire world. Keep the mapping to the thing id so a deleted or renamed piece stays gone on the next refresh. Resolve collisions with another writer before editing. For example, after checking the study exists and this ref is new, call `upsert_things` with
 

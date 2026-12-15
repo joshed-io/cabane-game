@@ -60,7 +60,7 @@ Optional **Settings → Doorbell** sends signed hints about player edits to your
 | `+` / `−`, `R` | Resize by 10 percentage points or turn a floor piece clockwise by 90°. |
 | `Esc` | Cancel a carry or close the open panel. When the mouse is free, hands empty and full screen off, save your place and leave. |
 
-Open a piece with **E** to change its look or delete it with confirmation. On widgets, expand **Arrange** below the content for these actions. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The foyer and yard plot have fixed boundaries, like the rooms.
+Open a piece with **E** to change its look or delete it with confirmation. On widgets, expand **Arrange** below the content for these actions. Looks keep the content and must fit the current surface. You can walk or use the map while carrying. The original stays in place until you drop it. The whole hall takes pieces, including the passage and far wall. Leave doorways clear. A red preview explains the refusal and shows Esc to cancel. The yard plot still has fixed boundaries.
 
 Inside a dialog, Tab cycles through its controls. Use Space to tick, Enter to choose and Ctrl or ⌘ with Enter to submit text. In the catalogue, type to filter, press Down to reach the pieces, then use the arrows and Enter to take one. Close with the button, a click outside, Escape or the same letter (E, M or B) outside a field. In full screen, use the letter or button to stay full screen if your browser reserves Escape.
 
@@ -92,6 +92,7 @@ The first checks movement, turning and pointer release and return around the map
 - Press a Playwright key like `q`, `b`, `Escape` or `Control+Enter`. Use `type:hello` in a field or `click:Study` for an exact button name.
 - `walk:w:1` holds W until displacement reaches at least one metre. `turn:ArrowLeft:0.5` uses radians. `approach:w` holds W until something comes into reach under the crosshair. These use real keyboard input and fail after eight seconds if blocked. Expect overshoot on slow machines.
 - `list` prints room and widget IDs. `goto:room-0` and `face:thing-0` reposition the player directly. Use these for setup, never as evidence a route is walkable.
+- `stand:x:z:yaw:pitch` sets up an exact test view in world metres and radians. In saved mode, `places` prints stored placements after checking every id reached the scene, `extend` adds a seven-cell room over MCP and `refuse` simulates a conflict on the next player create. Try `pnpm play saved q door:study b type:note ArrowDown Enter shot stand:26:24:0:0 g places extend reload places shot`.
 - `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. In saved mode, `leave` presses Escape and waits for the menu, and `resume` re-enters the world in Retro. Use `arrange` to expand the actions in a widget dialog. Each step reports the pose (x, z, yaw, pitch), target, crosshair, carry status and placement reason, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.
 In saved mode, `painting` uploads a yellow sun on blue over MCP, hangs it in the study and faces it after the live update.
 

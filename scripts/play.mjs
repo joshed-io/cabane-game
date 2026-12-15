@@ -10,8 +10,9 @@ await localGame(async (browser, origin) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.setDefaultTimeout(15000);
   const errors = [];
+  let refusing = false;
   page.on('pageerror', e => errors.push(e.message));
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('console', msg => { if (refusing && msg.text().includes('409 (Conflict)')) { refusing = false; return; } if (msg.type() === 'error') errors.push(msg.text()); });
   const account = mode === 'saved' ? await starter(page, origin) : null;
   const query = account ? 'world=' + account.world : mode;
   await page.goto(origin + '/?' + query + '&pixels=retro&steady');
@@ -26,7 +27,7 @@ await localGame(async (browser, origin) => {
       if (!window.__wc) return { menu: !!document.querySelector('a[href^="?world="]') };
       const { player: { x, z, yaw, pitch }, zone, target, open, mapOpen, catalogue, hand } = window.__wc.state();
       return { showroom: window.__wc.state().showroom, audio: window.__wc.audio(), pose: [x, z, yaw, pitch].map(n => +n.toFixed(3)), zone, target, open, mapOpen, catalogue,
-        aimed: document.querySelector('.crosshair')?.dataset.on, carrying: !!hand, reason: hand && window.__wc.state().reason, locked: !!document.pointerLockElement, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 120) };
+        aimed: document.querySelector('.crosshair')?.dataset.on, carrying: !!hand, issue: window.__wc.state().issue, reason: hand && window.__wc.state().reason, locked: !!document.pointerLockElement, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 120) };
     });
     console.log(action, JSON.stringify(state));
     assert.deepEqual(errors, []);
@@ -54,6 +55,28 @@ await localGame(async (browser, origin) => {
         } finally {
           await page.keyboard.up(value);
         }
+        break;
+      }
+      case 'stand': {
+        const pose = step.split(':').slice(1).map(Number);
+        assert(pose.length === 4 && pose.every(Number.isFinite));
+        await page.evaluate(p => window.__wc.stand(...p), pose);
+        break;
+      }
+      case 'refuse':
+        assert(account);
+        refusing = true;
+        await page.route('**/ops/create_thing', route => route.fulfill({ status: 409, json: { error: 'Place taken' } }), { times: 1 });
+        break;
+      case 'extend':
+        assert(account);
+        await account.mcp('create_room', { name: 'Extension', width: 7 });
+        break;
+      case 'places': {
+        assert(account);
+        const { things } = await account.mcp('get_world');
+        await page.waitForFunction(ids => ids.every(id => window.__wc.widgets().includes(id)), things.map(t => t.id));
+        console.log('Placed', JSON.stringify(things.map(t => [t.kind, t.place])));
         break;
       }
       case 'goto':
