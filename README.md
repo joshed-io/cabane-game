@@ -105,3 +105,9 @@ The playtest prints the audio context, selected sound, master gain and each trac
 pnpm play demo q listen:hall door:room-0 walk:w:3.5 listen:room walk:s:3.5 listen:hall:resume door:yard walk:w:4 listen:yard shot
 pnpm play saved q mp3 door:study walk:w:3.5 listen:upload painting shot v volume:37 click:Mute master:0 shot Escape reload q v click:Unmute Escape master:0.37
 ```
+
+## Compare materials
+
+Open `/?library`, press M, choose **bench**, then press L or click **Real materials**. L toggles the comparison during this Library visit. Refresh for the painted default. Other rooms and saved worlds keep their usual look.
+
+Replay with `pnpm play library q m click:bench shot l materials shot l shot m click:table shot`. The `materials` step waits for the model, maps and light. The printed `showroom` field reports off, loading, ready or failed. With the built server running, `node scripts/draw-calls.mjs --showroom --budget` checks twelve directions at the bench room entrance. See [assets and costs](docs/assets.md) and [CC0 credits](src/game/showroom/CREDITS.md).

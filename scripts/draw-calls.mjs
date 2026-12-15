@@ -27,7 +27,7 @@
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const base = process.env.GAME_URL ?? 'http://127.0.0.1:8787';
-const where = flag('--library') ? 'library' : flag('--demo') ? 'demo' : 'stress';
+const where = flag('--showroom') || flag('--library') ? 'library' : flag('--demo') ? 'demo' : 'stress';
 const url = args.find((a) => /^https?:/.test(a)) ?? `${base}/?${where}&pixels=retro&steady`;
 
 /**
@@ -111,6 +111,14 @@ try {
     ...rooms.filter((_, i) => !flag('--quick') || i % 5 === 0).map((r) => ({ place: r, go: r, looks: around(8) })),
   ];
 
+  if (flag('--showroom')) {
+    await page.keyboard.press('m');
+    await page.getByRole('button', { name: 'bench', exact: true }).click();
+    await page.keyboard.press('l');
+    await page.waitForFunction(() => window.__wc.state().showroom === 'ready', null, { timeout: 60000 });
+    const room = rooms[await page.evaluate(() => window.__wc.state().zone) - 1];
+    places.splice(0, places.length, { place: room, go: room, looks: around(12, true) });
+  }
   const rows = [];
   for (const spec of places) {
     const { place } = spec;

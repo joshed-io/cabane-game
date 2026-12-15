@@ -24,7 +24,7 @@ await localGame(async (browser, origin) => {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const state = await page.evaluate(() => {
       const { player: { x, z, yaw, pitch }, zone, target, open, mapOpen, catalogue, hand } = window.__wc.state();
-      return { audio: window.__wc.audio(), pose: [x, z, yaw, pitch].map(n => +n.toFixed(3)), zone, target, open, mapOpen, catalogue,
+      return { showroom: window.__wc.state().showroom, audio: window.__wc.audio(), pose: [x, z, yaw, pitch].map(n => +n.toFixed(3)), zone, target, open, mapOpen, catalogue,
         carrying: !!hand, locked: !!document.pointerLockElement, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 120) };
     });
     console.log(action, JSON.stringify(state));
@@ -34,6 +34,9 @@ await localGame(async (browser, origin) => {
   async function act(step) {
     const [cmd, value, amount] = step.split(':');
     switch (cmd) {
+      case 'materials':
+        await page.waitForFunction(() => window.__wc.state().showroom === 'ready', null, { timeout: 60000 });
+        break;
       case 'approach':
       case 'walk':
       case 'turn': {
@@ -151,7 +154,7 @@ await localGame(async (browser, origin) => {
   }
   async function saveFrame() {
     const path = dir + '/' + ++count + '.png';
-    await page.screenshot({ path });
+    await page.screenshot({ path, timeout: 60000 });
     return path;
   }
 
