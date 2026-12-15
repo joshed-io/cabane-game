@@ -34,3 +34,12 @@ For a sound, call `start_upload({"type":"sound"})`. Keep both the returned `soun
 Use checklist for tasks and list for plain lines. A board item with explicit done is a task. Omit done for a notice. Leave up to 2.1 × 2.1 m around a clipboard or list centre at size one. A sign with words does not show its title. Use the slate title for the question and text for the answer.
 
 Read requires on each kind in get_guide. For upcoming, timeline, calendar and month send items with id, text and date (YYYY-MM-DD). A missing or unreadable date refuses the write and identifies the entry. Old prefixes in detail or text still read. A month also accepts the earlier series, which must be replaced with dated items before patching. Switching between calendar and a wall date look requires place on update_thing. The same entries survive the move.
+
+## Signs, study and counters
+
+The catalogue has 43 choices. The Library and MCP still accept all 46 kinds, including `poster`, `chalkboard` and `journal`. For a banner use `create_thing({"kind":"sign","look":"banner","content":{"text":"Welcome"}})`. Use `update_thing` with the id, kind `sign` and a top-level `look` of `plaque`, `banner`, `chalk` or `neon`. The finish survives a whole text replacement. An existing ref in a batch receives only content.
+
+- A tray counts unfinished items. Patch an individual tick by id with `update_items`. Documents count pages. A gallery shows the first picture and the total.
+- Use `flashcards` with `{"prompt":"Recall","cards":[{"id":"lake","front":"The lake","back":"Le lac"}]}`. Turning a card doesn't write an answer. Use quiz for a question on a stand and choice for options on a wall.
+- A jar, progress bar or gauge takes number content. Read it first, keep the label, maximum and unit and send the new value with `set_content`. The player’s buttons do the same.
+- Timer content is `{"minutes":12}`. Use whole minutes from 1 to 1440. An unconfigured timer defaults to five. Only the duration persists. A running or paused session keeps its original length until reset or completion.

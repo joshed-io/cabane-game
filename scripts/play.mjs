@@ -19,7 +19,7 @@ await localGame(async (browser, origin) => {
   await page.goto(origin + '/?' + query + '&pixels=retro&steady');
   const ready = () => page.waitForFunction(() => window.__wc?.scene() && window.__wc.widgets().length);
   await ready();
-  let dateId, savedItems, clipId, notice, dir, count = 0, uploaded;
+  let piece, dateId, savedItems, clipId, notice, dir, count = 0, uploaded;
   const starts = new Map();
   async function observe(action) {
     // Let input and the next camera update reach the canvas before sampling.
@@ -38,9 +38,15 @@ await localGame(async (browser, origin) => {
     const [cmd, value, amount] = step.split(':');
     switch (cmd) {
       case 'exhibit': {
-        assert.equal(mode,'library');
-        const id=amount==='typical'?'thing-'+(Object.keys(kinds).indexOf(value)+3):value+'-'+amount;
-        assert(await page.evaluate(([id,d])=>window.__wc.face(id,d),[id,value==='calendar'?.86:1.9]));
+        assert.equal(mode, 'library');
+        const id = amount === 'typical' ? 'thing-' + (Object.keys(kinds).indexOf(value) + 3) : value + '-' + amount;
+        const distance = ['calendar', 'timer', 'tray', 'documents', 'jar', 'frame', 'photobook', 'book', 'diary', 'answerphone'].includes(
+          value,
+        )
+          ? 0.86
+          : 1.9;
+        // Entering a cold room mounts the target before its precise aim point exists.
+        await page.waitForFunction(([id, d]) => window.__wc.face(id, d) && window.__wc.state().target === id, [id, distance]);
         break;
       }
       case 'dates': {
@@ -90,6 +96,62 @@ await localGame(async (browser, origin) => {
         await box.click();
         await page.waitForFunction(()=>document.querySelector('.item input')?.checked);
         assert.equal((await account.mcp('get_thing',{id:clipId})).content.items[0].done,true);
+        break;
+      }
+      case 'piece': {
+        assert(account);
+        const deck = value === 'flashcards';
+        const cards = Array.from({ length: 20 }, (_, i) => ({ id: String(i), front: 'Question ' + (i + 1), back: 'Answer ' + (i + 1) }));
+        const items = ['First paper', 'Second paper', 'Third paper'].map((text, i) => ({ id: String(i), text }));
+        const fixtures = {
+          flashcards: { title: 'Revision', content: { prompt: 'Say the answer aloud', cards } },
+          jar: { title: 'Walks', content: { label: 'Walks', value: 7, max: 12, unit: 'km' } },
+          timer: { title: 'Quiet time' },
+          tray: { title: 'Inbox', content: { items } },
+        };
+        assert(fixtures[value]);
+        const data = deck && amount ? JSON.parse(readFileSync(0, 'utf8'))[Number(amount)] : fixtures[value];
+        const { id, seq } = await account.mcp('create_thing', {
+          kind: value,
+          title: data.title,
+          content: data.content,
+          place: { room: 'study', surface: 'floor', x: 2 + Object.keys(fixtures).indexOf(value) * 1.5, y: 4 },
+        });
+        piece = { id, seq, content: data.content };
+        if (value === 'tray') clipId = id;
+        await page.waitForFunction(([id, d]) => window.__wc.face(id, d) && window.__wc.state().target === id, [id, deck ? 1.35 : 0.86]);
+        break;
+      }
+      case 'revise': {
+        const cards = piece.content.cards;
+        const deck = page.locator('.deck');
+        for (let i = 0; i < cards.length; i++) {
+          for (const side of ['Front', 'Back']) {
+            assert.equal(await deck.locator('small').first().innerText(), i + 1 + ' of ' + cards.length + ' · ' + side);
+            assert((await deck.locator('article').innerText()).trim().length);
+            if (side === 'Front') await page.keyboard.press('Space');
+          }
+          if (i < cards.length - 1) await page.keyboard.press('ArrowRight');
+        }
+        console.log('Turned', cards.length, 'cards');
+        break;
+      }
+      case 'set': {
+        await page.getByRole('spinbutton').fill(value);
+        await page.getByRole('button', { name: 'Set', exact: true }).click();
+        await page.waitForFunction(() => !document.querySelector('input[type=number]')?.readOnly);
+        break;
+      }
+      case 'verify': {
+        const { id, seq } = piece;
+        const { content } = await account.mcp('get_thing', { id });
+        assert.equal(content[value], Number(amount));
+        const { events } = await account.mcp('list_events', { after: seq });
+        assert.deepEqual(
+          events.map((e) => [e.type, e.actor]),
+          [['thing.content', 'player']],
+        );
+        console.log(value, content[value], events);
         break;
       }
       case 'materials':

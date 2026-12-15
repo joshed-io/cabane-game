@@ -1,5 +1,5 @@
 // Run against pnpm build && pnpm start. Uses the disposable demo and library.
-import { kinds } from '../shared/kinds.mjs';
+import { kinds, catalogue } from '../shared/kinds.mjs';
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const browser = await chromium.launch();
@@ -69,9 +69,12 @@ try {
   }
   // Simulate the browser unlocking just before delivering the same Escape.
   await page.evaluate(() => {
-    document.addEventListener('pointerlockchange', () => {
+    document.addEventListener('pointerlockchange', (release) => {
       for (const type of ['keydown', 'keyup']) {
-        document.dispatchEvent(new KeyboardEvent(type, { code: 'Escape', key: 'Escape', bubbles: true }));
+        // Model one gesture even when the software renderer stalls delivery.
+        const key = new KeyboardEvent(type, { code: 'Escape', key: 'Escape', bubbles: true });
+        Object.defineProperty(key, 'timeStamp', {value: release.timeStamp + 1});
+        document.dispatchEvent(key);
       }
     }, { once: true });
     document.exitPointerLock();
@@ -103,6 +106,7 @@ try {
   await closed();
   assert.notDeepEqual(await page.evaluate(() => window.__wc.state().player), start);
   await key('b');
+  assert.equal(await modal.locator('.picker .pieces button').count(),catalogue.length);
   await focused('.picker input');
   await page.keyboard.type('embgfq');
   assert.equal(await modal.locator('input').inputValue(), 'embgfq');
@@ -140,7 +144,7 @@ try {
     assert(await modal.locator('.panel-body').evaluate((el) => el.scrollWidth <= el.clientWidth), kind);
     assert.equal(await modal.locator('details.arrange-menu:not([open])').count(), 1, kind);
     if (['words', 'question'].includes(kinds[kind].shape)) assert.equal(await modal.locator('textarea').count(), 0);
-    if (kind === 'clock' || ['pictures', 'number', 'series', 'words', 'pages', 'feed'].includes(kinds[kind].shape))
+    if (kind === 'clock' || ['pictures', 'series', 'words', 'pages', 'feed'].includes(kinds[kind].shape))
       assert(await modal.evaluate((el) => el === document.activeElement), kind);
     if (['list','timeline','month','calendar','upcoming'].includes(kind)) assert.equal(await modal.locator('input[type=checkbox]').count(), 0);
     if (kind === 'checklist') {

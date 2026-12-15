@@ -29,6 +29,16 @@ await localGame(async (browser, origin) => {
       const w = window.__wc.writing(id);
       const worded = ['sign', 'poster', 'chalkboard'].includes(w?.kind) && w.text?.trim();
       const label = worded ? w.text.trim().split(/\r?\n/)[0].replace(/^[#*+-]+\s*/, '').split(/\s+/).slice(0, 3).join(' ') : w?.title;
+      const full = id.endsWith('-full'), empty = id.endsWith('-empty');
+      const count = empty ? 0 : full ? 12 : 2;
+      const fact = {
+        tray: count+' waiting',
+        documents: empty ? '0 papers' : full ? '12 papers' : '1 paper',
+        flashcards: count+' cards',
+        quiz: empty ? 'No question yet' : full ? 'What comes next?' : 'Which trail today?',
+        gallery: empty ? 'No pictures yet' : full ? '1 of 12' : '1 of 3',
+        timer: empty ? '5:00' : '12:00',
+      }[w?.kind];
       let ok = false;
       window.__wc.scene().traverse((node) => {
         if (node.userData.widgetId !== id) return;
@@ -38,6 +48,7 @@ await localGame(async (browser, origin) => {
           pixels += canvas.width * canvas.height;
           const words = ' ' + canvas.words.join(' ') + ' ';
           if (!words.includes(' ' + label + ' ')) return;
+          if (fact && !words.includes(' ' + fact + ' ')) return;
           const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
           let lo = 255,
             hi = 0;
@@ -48,7 +59,7 @@ await localGame(async (browser, origin) => {
           if (hi - lo > 45) ok = true;
         });
       });
-      if (!ok) failed.push([id, label]);
+      if (!ok) failed.push([id, label, fact]);
     }
     return { failed, pixels };
   }, ids);

@@ -22,12 +22,13 @@ For the exact length and openings, use `spaces(get_world.rooms)` in [shared/spac
 | list | Items with optional ticks, dates, details and links | Add an item or tick a task |
 | pages | Titled or dated entries | Append a page |
 | feed | Latest 100 lines | Add a line |
-| question | Prompt, options, cards and answer | Choose an option or write an answer |
+| question | Prompt, options, cards and answer | Choose, answer or turn a card |
 | series | Label and dated numeric points | Read the series |
-| number | Label, value, optional maximum and unit | Read the value |
+| number | Label, value, optional maximum and unit | Set or change by one |
+| duration | Whole minutes from 1 to 1440 | Set, start, pause or reset |
 | pictures | Uploaded picture ids or HTTPS images with captions | View pictures |
 
-Give public image servers permission to serve cross-origin requests for the 3D texture, or upload the bytes instead. The clock follows local time. Each timer runs for five minutes in the current tab. Furniture and decor carry no content.
+Give public image servers permission to serve cross-origin requests for the 3D texture, or upload the bytes instead. The clock follows local time. Timers default to five minutes. The length persists and a countdown runs only in the current tab. Furniture and decor carry no content.
 
 A flag lights a marker and the room's lantern. Either writer can change the flag independently of the content. Replacing the whole content also replaces any ticks and answers. Read the current thing before doing so.
 

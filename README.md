@@ -125,3 +125,15 @@ pnpm play library q m click:checklist walk:w:0.6 shot exhibit:checklist:full sho
 pnpm play saved q m click:Study dates:upcoming shot dates:timeline shot e shot Escape dates:calendar shot dates:month shot clipboard shot e tick Escape shot
 pnpm play saved q m click:Study sign:repeat shot sign:apart shot
 ```
+
+## Study and counters
+
+Choose Sign in B and use E → Arrange → Change look for plaque, banner, chalk or neon. Old posters, chalkboards and journals remain in the Library and in saved worlds. See [the MCP examples](docs/mcp.md#signs-study-and-counters).
+
+E opens a deck on its first card. Space flips it and the left and right arrows change cards. Trays show a paper at a time. Set a jar, progress bar or gauge directly, or use −1 and +1. Set a timer in whole minutes, then Start. Reset to change the length.
+
+In saved play, `piece:kind` makes a local deck, jar, timer or tray. `revise` turns every card by keyboard, `set:N` submits the number field and `verify:field:N` checks the stored value and one player event since creation. For an authorized local test, `piece:flashcards:0` takes the first of a JSON array of decks on stdin.
+
+```sh
+pnpm play saved q m click:Study piece:flashcards shot e shot revise shot ArrowLeft shot Escape piece:jar e click:+1 verify:value:8 Escape shot piece:timer e set:12 verify:minutes:12 click:Start shot Escape shot piece:tray shot e tick click:Next shot Escape shot
+```

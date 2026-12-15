@@ -105,3 +105,12 @@ Timeline also accepts a year or year-month. Legacy date prefixes in detail or te
 Both sessions and tokens check the resulting entries on creation, upsert, full replacement, item patches and kind or metadata edits. A missing or unreadable date refuses the write with a message such as `timeline entry orsay needs a valid date (YYYY-MM-DD)`. No part of a refused batch commits. Empty collections are valid.
 
 For a switch between a wall date look and calendar, supply a place in the same `update_thing` call, e.g. `{"id":"events","kind":"calendar","place":{"room":"study","surface":"floor"}}`. The usual placement checks apply. The id and content stay intact.
+
+## Signs, study and counters
+
+The catalogue has 43 choices. The Library and MCP still accept all 46 kinds, including `poster`, `chalkboard` and `journal`. For a banner use `create_thing({"kind":"sign","look":"banner","content":{"text":"Welcome"}})`. Use `update_thing` with the id, kind `sign` and a top-level `look` of `plaque`, `banner`, `chalk` or `neon`. The finish survives a whole text replacement. An existing ref in a batch receives only content.
+
+- A tray counts unfinished items. Patch an individual tick by id with `update_items`. Documents count pages. A gallery shows the first picture and the total.
+- Use `flashcards` with `{"prompt":"Recall","cards":[{"id":"lake","front":"The lake","back":"Le lac"}]}`. Turning a card doesn't write an answer. Use quiz for a question on a stand and choice for options on a wall.
+- A jar, progress bar or gauge takes number content. Read it first, keep the label, maximum and unit and send the new value with `set_content`. The player’s buttons do the same.
+- Timer content is `{"minutes":12}`. Use whole minutes from 1 to 1440. An unconfigured timer defaults to five. Only the duration persists. A running or paused session keeps its original length until reset or completion.
