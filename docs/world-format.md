@@ -19,7 +19,7 @@ For the exact length and openings, use `spaces(get_world.rooms)` in [shared/spac
 | Shape | What appears in the world | Player action |
 | --- | --- | --- |
 | words | Text, optional link | Edit text |
-| list | Items, ticks, optional details and links | Tick or add one item by id |
+| list | Items with optional ticks, dates, details and links | Add an item or tick a task |
 | pages | Titled or dated entries | Append a page |
 | feed | Latest 100 lines | Add a line |
 | question | Prompt, options, cards and answer | Choose an option or write an answer |
@@ -27,7 +27,7 @@ For the exact length and openings, use `spaces(get_world.rooms)` in [shared/spac
 | number | Label, value, optional maximum and unit | Read the value |
 | pictures | Uploaded picture ids or HTTPS images with captions | View pictures |
 
-Use an ISO date in a calendar or timeline item's detail or at the start of its text. For a month use ISO dates in point t. Give public image servers permission to serve cross-origin requests for the 3D texture, or upload the bytes instead. The clock follows local time. Each timer runs for five minutes in the current tab. Furniture and decor carry no content.
+Give public image servers permission to serve cross-origin requests for the 3D texture, or upload the bytes instead. The clock follows local time. Each timer runs for five minutes in the current tab. Furniture and decor carry no content.
 
 A flag lights a marker and the room's lantern. Either writer can change the flag independently of the content. Replacing the whole content also replaces any ticks and answers. Read the current thing before doing so.
 
@@ -44,3 +44,9 @@ Each room may set `sound` to `hall`, `room`, `yard`, `none` or the id returned b
 A wall piece with the words shape always owns its catalogue footprint. Once all these minimums are reserved, the game tries progressively smaller boards around each fixed centre, in stable thing id order. Existing expanded faces count as obstacles for placement. A change to the writing or room can change how much extra space is available. The saved centre and size never change on their own. Both services use `wallBoxes` from shared/space.mjs with the current text. The client also uses these dimensions for the carry preview and yard stands.
 
 Before the player's scale, signs, posters, chalkboards and slates use 1.4 × 1, 2 × 1.2, 2.6 × 1.6 or 3.2 × 2.1 m. Notes use 1.4 × 1, 1.4 × 1.35, 1.55 × 1.7 or 1.8 × 2.1 m. The paper can be narrower than this reservation. An easel grows its canvas upward on its stand and keeps its floor footprint. Font metrics affect wrapping only. The wall is a preview and the dialog has the complete text.
+
+## Lists and dates
+
+A checklist grows from 1.5 × 1.3 to 2.1 × 2.1 m at size one using the same clearance checks as signs. Its clipboard counts ticks and strikes out finished rows. Plain lists have no ticks. On a board, set `done: false` for a new task and omit done for a notice. A slate uses its title as the question and its text as the current answer.
+
+A dated item has id, text and date (YYYY-MM-DD). Detail and link are optional. Timeline also supports years and year-months. The date field wins. Old entries can start the detail or text with a date, including punctuation after it. Upcoming leaves past dates off the wall. Calendar shows the next date on a desk. Month marks the month of the next date, falling back to the last recorded month. Old series months still read point t and retain the series dialog. A change to or from a desk requires an explicit move in [update_thing](mcp.md#dated-entries). The four list looks preserve all entries, including past events, in date order in the dialog.

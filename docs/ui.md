@@ -31,7 +31,7 @@ Keep account navigation in the shared header and give each route a PageTitle. Th
 
 ## In-game controls
 
-Words and answers open for reading. Edit replaces the text with its source. Escape returns to reading with the draft kept until close, Cancel discards it and Save returns to reading. Pages, feeds and lists keep an empty append field below existing entries. Space toggles a native checkbox by item id without clearing an unfinished item. Enter activates options. Ctrl or Command with Enter requests the same form submit as the button. Plain Enter inserts a newline.
+Words and answers open for reading. Edit replaces the text with its source. Escape returns to reading with the draft kept until close, Cancel discards it and Save returns to reading. Pages, feeds and lists keep an empty append field below existing entries. On checklists, trays and board tasks, Space toggles a native checkbox by item id without clearing an unfinished item. Enter activates options. Ctrl or Command with Enter requests the same form submit as the button. Plain Enter inserts a newline.
 
 The map buttons use the same destinations as the floor plan. The catalogue opens on its filter. Down moves into results, Left and Right step between pieces and Up and Down use the nearest column in the rendered rows. Up from the first row returns to the filter. Enter in the filter takes the first match. Tab still reaches every piece.
 
@@ -45,4 +45,4 @@ While walking, Escape with empty hands and a free pointer uses the same exit as 
 pnpm play saved q m click:Study b type:note ArrowDown Enter g approach:w shot g walk:d:1 shot g events shot e arrange shot Escape g Escape walk:d:0.4 turn:ArrowLeft:0.3 q leave resume shot reload shot
 ```
 
-For text editing and the wall preview, replay the notice steps in the README. A single line break survives both the sanitized Markdown view and the canvas. Headings, emphasis and list markers have a canvas rendering. Open E for the full reading and links. Shape-specific controls stay above Arrange on every kind.
+For text editing and the wall preview, replay the notice steps in the README. A single line break survives both the sanitized Markdown view and the canvas. Headings, emphasis and list markers have a canvas rendering. Open E for the full reading and links. Kind and shape controls stay above Arrange on every kind.

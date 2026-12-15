@@ -37,7 +37,7 @@ pnpm exec wrangler d1 execute DB --remote --command "DELETE FROM users WHERE ema
 Existing refs match across writers. Only content is replaced. A replay returns untouched refs and advances no cursor. A batch commits together. On conflict, read again before retrying.
 
 - Read `get_thing` by id. Use `set_content` to replace one content object or `add_lines` to append feed lines by stable id. The latest 100 remain. Markdown is data for the renderer to sanitize. Use absolute HTTPS links. A content object takes up to 48 KiB, a JSON request up to 256 KiB.
-- `update_thing` changes title, flag, ref or kind. A swap must fit the current surface and share the same content shape.
+- `update_thing` changes title, flag, ref or kind. A swap keeps the content shape and must fit the current surface except for the explicit desk switch below.
 - `move_thing` takes an id and a complete new place. Either writer can move any object. `delete_thing` permanently removes it.
 - The [whole hall](world-format.md#hall-coordinates) is available. Use `end` instead of `back` there. Left x and floor y measure metres from the entrance. Right x = twice foyer depth in cells minus metres from the entrance. Keep footprints out of door bays and their first metre of floor. A room edit can require moving a thing first.
 - A place has room, surface, centre x and y in metres, size (0.25–3, default 1) and floor turn (0–3 clockwise quarter turns). Wall x runs from the left facing the wall, y from the floor up to 3 m. Floor x and y start in the left corner by the door, y away from it. Supply both coordinates or let the server find the closest free centre to the middle. Creation without place prefers the study, then the hall. Refusals suggest a free spot when possible.
@@ -91,3 +91,17 @@ function valid(rawBody, signature, key) {
 Check the expected world id. Ignore already processed cursors to avoid replays. Use a separate world token to read `list_events` from the last processed cursor, including all pages. Filter for the player and handle reset as described above. Poll periodically to cover missed or suppressed notifications.
 
 For words, write ordinary lines, # headings, **bold**, *italics* and lists. Leave up to 3.2 × 2.1 m around a sign's centre at size one for longer writing. A note uses up to 1.8 × 2.1 m. The catalogue gives minimum footprints. A tight space keeps the sign smaller and an ellipsis signals more in the dialog. See [written faces](world-format.md#written-faces).
+
+## Dated entries
+
+Check `get_guide.kinds[kind].requires`. For `upcoming`, `calendar`, `month` and `timeline`, use the list shape with a local date on each item.
+
+```json
+{"kind":"upcoming","title":"Closing soon","content":{"items":[{"id":"orsay","date":"2027-01-10","text":"Exhibition","detail":"Room 41"}]}}
+```
+
+Timeline also accepts a year or year-month. Legacy date prefixes in detail or text still work, including punctuation. A legacy month series can be read or replaced whole. Convert its points to dated items with stable ids before patching or changing to other date looks.
+
+Both sessions and tokens check the resulting entries on creation, upsert, full replacement, item patches and kind or metadata edits. A missing or unreadable date refuses the write with a message such as `timeline entry orsay needs a valid date (YYYY-MM-DD)`. No part of a refused batch commits. Empty collections are valid.
+
+For a switch between a wall date look and calendar, supply a place in the same `update_thing` call, e.g. `{"id":"events","kind":"calendar","place":{"room":"study","surface":"floor"}}`. The usual placement checks apply. The id and content stay intact.

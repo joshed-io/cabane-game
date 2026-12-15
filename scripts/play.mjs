@@ -1,3 +1,4 @@
+import { kinds } from '../shared/kinds.mjs';
 // Play the local build in short, replayable steps. See README for the command vocabulary.
 import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
@@ -18,7 +19,7 @@ await localGame(async (browser, origin) => {
   await page.goto(origin + '/?' + query + '&pixels=retro&steady');
   const ready = () => page.waitForFunction(() => window.__wc?.scene() && window.__wc.widgets().length);
   await ready();
-  let notice, dir, count = 0, uploaded;
+  let dateId, savedItems, clipId, notice, dir, count = 0, uploaded;
   const starts = new Map();
   async function observe(action) {
     // Let input and the next camera update reach the canvas before sampling.
@@ -36,6 +37,53 @@ await localGame(async (browser, origin) => {
   async function act(step) {
     const [cmd, value, amount] = step.split(':');
     switch (cmd) {
+      case 'exhibit': {
+        assert.equal(mode,'library');
+        const id=amount==='typical'?'thing-'+(Object.keys(kinds).indexOf(value)+3):value+'-'+amount;
+        assert(await page.evaluate(([id,d])=>window.__wc.face(id,d),[id,value==='calendar'?.86:1.9]));
+        break;
+      }
+      case 'dates': {
+        assert(account);
+        const kind=value;
+        const items=['Musée du quai','Salon des artistes','Visite du jardin','Exposition de paysages','Sur la rivière'].map((text,i)=>{
+          const day=new Date();
+          day.setDate(day.getDate()+[26,1,-2,8,14][i]);
+          return {id:String(i),text,date:day.toISOString().slice(0,10)};
+        });
+        if(!dateId){
+          await assert.rejects(account.mcp('create_thing',{kind:'timeline',content:{items:[{id:'orsay',text:'Closing'}]}}),e=>{
+            console.log(e.message);
+            return /timeline entry orsay needs a valid date/.test(e.message);
+          });
+          ({id:dateId}=await account.mcp('create_thing',{kind,title:'Closing soon at the museum and in the garden',place:{room:'study',surface:'back',x:4,y:1.5},content:{items}}));
+          savedItems=items;
+        }else{
+          const desk=kind==='calendar';
+          const place=desk?{room:'study',surface:'floor',x:4,y:4}:{room:'study',surface:'back',x:4,y:1.5};
+          const before=await account.mcp('get_thing',{id:dateId});
+          await account.mcp('update_thing',{id:dateId,kind,...(desk!==(before.kind==='calendar')?{place}:{})});
+        }
+        assert.deepEqual((await account.mcp('get_thing',{id:dateId})).content.items,savedItems);
+        await page.waitForFunction(([id,k])=>window.__wc.writing(id)?.kind===k,[dateId,kind]);
+        await page.evaluate(([id,d])=>window.__wc.face(id,d),[dateId,kind==='calendar'?.85:1.8]);
+        break;
+      }
+      case 'clipboard': {
+        assert(account);
+        const items=['Pack a picnic','Find a trail','Lace up shoes','Fill the bottles','Sketch a map','Take a photo'].map((text,i)=>({text,id:String(i),done:i===1||i===2,detail:'Before the walk.'}));
+        ({id:clipId}=await account.mcp('create_thing',{kind:'checklist',title:'Before the walk',place:{room:'study',surface:'left',x:4,y:1.5},content:{items}}));
+        await page.waitForFunction(id=>window.__wc.face(id,1.9),clipId);
+        break;
+      }
+      case 'tick': {
+        assert(account && clipId);
+        const box=page.getByRole('checkbox').first();
+        await box.click();
+        await page.waitForFunction(()=>document.querySelector('.item input')?.checked);
+        assert.equal((await account.mcp('get_thing',{id:clipId})).content.items[0].done,true);
+        break;
+      }
       case 'materials':
         await page.waitForFunction(() => window.__wc.state().showroom === 'ready', null, { timeout: 60000 });
         break;

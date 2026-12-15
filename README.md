@@ -113,3 +113,14 @@ pnpm play saved q mp3 door:study walk:w:3.5 listen:upload painting shot v volume
 Open `/?library`, press M, choose **bench**, then press L or click **Real materials**. L toggles the comparison during this Library visit. Refresh for the painted default. Other rooms and saved worlds keep their usual look.
 
 Replay with `pnpm play library q m click:bench shot l materials shot l shot m click:table shot`. The `materials` step waits for the model, maps and light. The printed `showroom` field reports off, loading, ready or failed. With the built server running, `node scripts/draw-calls.mjs --showroom --budget` checks twelve directions at the bench room entrance. See [assets and costs](docs/assets.md) and [CC0 credits](src/game/showroom/CREDITS.md).
+
+## Lists and dates
+
+Use **checklist** for tasks, **list** for plain lines and **board** for a mix. The clipboard grows around its centre, counts completed tasks and shows the remaining overflow. A **slate** keeps the question above the chalk writing. **Upcoming** shows deadlines nearest first. Timeline, month and the desk calendar share the same [dated entries](docs/world-format.md). Arrange → Change look labels the switches that move between a desk and a wall.
+
+In the Library each interactive room has an empty example on the left, a typical one in the centre and a crowded one on the right. After building, run `node scripts/library-check.mjs` to check contrast and the painted title of every example. It also runs with the drawing budget. The `exhibit:kind:state` step faces one example. In saved mode `dates:kind` checks refusal of an undated event and keeps one set of dates across looks. `clipboard` creates a six-task list and `tick` checks the first box in its open dialog and verifies it over MCP.
+
+```sh
+pnpm play library q m click:checklist walk:w:0.6 shot exhibit:checklist:full shot exhibit:slate:empty shot exhibit:upcoming:typical shot
+pnpm play saved q m click:Study dates:upcoming shot dates:timeline shot e shot Escape dates:calendar shot dates:month shot clipboard shot e tick Escape shot
+```
