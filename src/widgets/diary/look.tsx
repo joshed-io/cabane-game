@@ -1,7 +1,8 @@
+import { title } from '../../game/lettering';
 type DiaryBody = { title?: string; colour?: string };
 
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, FONT, fitText, shade, wrapText } from '../../game/textures';
+import { drawnTexture, FONT, shade, wrapText } from '../../game/textures';
 
 /**
  * A diary lying open, with a ribbon: the date on the left page, and on the
@@ -32,10 +33,7 @@ export default function Diary({ p, style }: LookProps<DiaryBody>) {
         ctx.fillStyle = '#2b2118';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const name = fitText(ctx, widget.title ?? widget.label, w / 2 - 16, 18, [9, 8, 7], (px) => `bold ${px}px ${FONT}`);
-        ctx.font = `bold ${name.px}px ${FONT}`;
-        ctx.globalAlpha = 0.7;
-        name.lines.slice(0, 2).forEach((l, i) => ctx.fillText(l, w / 4, 13 + i * name.lh));
+        title(ctx, widget.label, 5, 4, w / 2 - 10, 30, 10);
         ctx.globalAlpha = 1;
         ctx.font = `10px ${FONT}`;
         ctx.fillText(d.toLocaleDateString('en-GB', { weekday: 'long' }), w / 4, 42);

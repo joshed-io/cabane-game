@@ -1,6 +1,7 @@
+import { title } from '../../game/lettering';
 import type { JarBody } from './fields';
 import { Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, fitText, FONT, grain, shade } from '../../game/textures';
+import { drawnTexture, FONT, grain, shade } from '../../game/textures';
 
 const R = 0.085;
 const H = 0.22;
@@ -13,19 +14,18 @@ export default function Jar({ p }: LookProps<JarBody>) {
   const level = Math.max(0.002, share * (H - 0.02));
   const label = useTexture(
     () =>
-      drawnTexture(64, 40, `jar:${widget.id}:${widget.value}:${widget.label}`, (ctx, r, w, h) => {
+      drawnTexture(64, 56, `jar:${widget.id}:${widget.value}:${widget.label}`, (ctx, r, w, h) => {
         ctx.fillStyle = '#f1e8d2';
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = '#2b2118';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = `bold 17px ${FONT}`;
-        ctx.fillText(`${widget.value}`, w / 2, 14);
-        const t = fitText(ctx, widget.label, w - 6, 14, [9, 8, 7, 6], (px) => `${px}px ${FONT}`, 1.1);
-        t.lines.forEach((l, i) => ctx.fillText(l, w / 2, 31 + (i - (t.lines.length - 1) / 2) * t.lh));
+        ctx.fillText(widget.content ? String(widget.value) : '—', w / 2, 14);
+        title(ctx, widget.label, 2, 23, w - 4, 32, 10, 5);
         grain(ctx, r, w, h, 0.02);
       }),
-    [widget.id, widget.value, widget.label],
+    [widget.id, widget.content, widget.value, widget.label],
   );
   return (
     <Interactable p={p} box={{ size: [0.32, 0.34, 0.32], at: [0, 0.15, 0] }}>
@@ -47,7 +47,7 @@ export default function Jar({ p }: LookProps<JarBody>) {
         <cylinderGeometry args={[R + 0.006, R + 0.006, 0.03, 28]} />
         <meshLambertMaterial color={shade(fill, -0.35)} />
       </mesh>
-      <Face size={[0.12, 0.075]} at={[0, H * 0.45, R + 0.002]} map={label} glow={0.12} />
+      <Face size={[0.12, 0.105]} at={[0, H * 0.45, R + 0.002]} map={label} glow={0.12} />
     </Interactable>
   );
 }

@@ -1,7 +1,7 @@
 import { Dialog } from '../ui/Dialog';
 import { Confirm, Field } from '../ui/controls';
 import { useState } from 'react';
-import { kinds } from '../../shared/kinds.mjs';
+import { kinds, shapeOf } from '../../shared/kinds.mjs';
 import { explain } from '../account/api';
 import type { Widget } from '../world/schema';
 import { fits } from '../world/build';
@@ -83,12 +83,14 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
   const [mode, set] = useState<'look'>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
+  const remount = (kind: string) => kinds[w.kind]!.requires && kinds[kind]!.requires && (w.kind === 'calendar') !== (kind === 'calendar');
   async function save(kind?: string) {
     if (busy) return;
     wait(true);
     fail('');
     try {
-      if (kind) await source.write('update_thing', { id: w.id, kind });
+      if (kind)
+        await source.write('update_thing', { id: w.id, kind, ...(remount(kind) ? { place: { room: w.place.room, size: w.place.size } } : {}) });
       else await source.write('delete_thing', { id: w.id });
       if (game.get().open?.id === w.id) game.set({ open: null });
     } catch (e) {
@@ -109,17 +111,23 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
       </div>
       {mode === 'look' && (
         <>
-          <p>Keep the content and position. Only looks that fit here are available.</p>
+          <p>
+            Keep the content.{' '}
+            {kinds[w.kind]!.requires && w.shape === 'list'
+              ? 'Switching between wall and desk finds a free spot in this room.'
+              : 'Only looks that fit here are available.'}
+          </p>
           <div className="pieces">
             {names
-              .filter((n) => kinds[n]!.shape === w.shape)
+              .filter((n) => shapeOf(n, w.content) === w.shape)
               .map((n) => (
                 <button
                   key={n}
-                  disabled={busy || n === w.kind || !fits(layout.frames[zone]!, n, w.place, w.id)}
+                  disabled={busy || n === w.kind || (!remount(n) && !fits(layout.frames[zone]!, n, w.place, w.id))}
                   onClick={() => save(n)}
                 >
                   {n}
+                  {remount(n) ? (n === 'calendar' ? ' (move to desk)' : ' (move to wall)') : ''}
                   {n === w.kind ? ' ✓' : ''}
                 </button>
               ))}

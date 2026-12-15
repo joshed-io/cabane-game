@@ -1,7 +1,9 @@
+import { useDay } from '../useDay';
+import { title } from '../../game/lettering';
 import { dated, type TimelineBody } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, grain, wrapText } from '../../game/textures';
-import { sayDate, today, todayKey } from '../dates';
+import { sayDate, today } from '../dates';
 
 /**
  * A long strip of paper with a line across it. Each event is a dot at its date;
@@ -11,8 +13,8 @@ import { sayDate, today, todayKey } from '../dates';
 export default function Timeline({ p, style }: LookProps<TimelineBody>) {
   const widget = p.widget;
   const wide = p.span === 2;
-  const [PW, PH] = wide ? [300, 100] : [136, 96];
-  const day = todayKey();
+  const [PW, PH] = wide ? [300, 100] : [140, 116];
+  const day = useDay();
   const tex = useTexture(
     () =>
       drawnTexture(PW, PH, `timeline:${widget.id}`, (ctx, r, w, h) => {
@@ -20,16 +22,15 @@ export default function Timeline({ p, style }: LookProps<TimelineBody>) {
         const now = today().getTime();
         ctx.fillStyle = '#f1ead6';
         ctx.fillRect(0, 0, w, h);
-        let top = 4;
-        if (widget.title) {
-          ctx.fillStyle = '#2b2118';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.font = `bold 9px ${FONT}`;
-          ctx.fillText(wrapText(ctx, widget.title.toUpperCase(), w - 16, 1)[0] ?? '', 8, 6);
-          top = 18;
+        const top = 31;
+        ctx.fillStyle = '#2b2118';
+        title(ctx, widget.label, 6, 3, w - 12, 25);
+        if (!events.length) {
+          ctx.textAlign = 'center';
+          ctx.font = 'bold 11px ' + FONT;
+          ctx.fillText(widget.events.length ? 'Check event dates' : 'No events yet', w / 2, h * 0.6);
+          return;
         }
-        if (!events.length) return;
         const axis = Math.round(top + (h - top) / 2);
         const mx = 12;
         const first = events[0]!.at.getTime();
@@ -103,7 +104,7 @@ export default function Timeline({ p, style }: LookProps<TimelineBody>) {
         }
         grain(ctx, r, w, h, 0.015);
       }),
-    [widget.id, widget.title, widget.events, PW, PH, day],
+    [widget.id, widget.label, widget.events, PW, PH, day],
   );
   const W = PW / 100;
   const H = PH / 100;

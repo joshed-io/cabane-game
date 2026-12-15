@@ -209,7 +209,7 @@ function installDebug(layout: Layout): () => void {
     rooms: () => layout.plans.map((p) => p.room.id),
     writing: (id: string) => {
       const p = layout.placements.find(p => p.widget.id === id);
-      return p ? { text: p.widget.content?.text, footprint: p.footprint } : null;
+      return p ? { kind:p.widget.kind, title:p.widget.label, text: p.widget.content?.text, footprint: p.footprint } : null;
     },
     widgets: () => layout.placements.map((p) => p.widget.id),
     props: () => layout.props.map((p) => p.key),

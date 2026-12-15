@@ -1,6 +1,7 @@
 import { spaces, nearest, epsilon } from '../../shared/space.mjs';
 import { randomId } from '../crypto.mjs';
-import { kinds } from '../../shared/kinds.mjs';
+import { entryDate } from '../../shared/dates.mjs';
+import { kinds, shapeOf } from '../../shared/kinds.mjs';
 import { check, parse, tools, guide, shapes } from './schema.mjs';
 import { locate } from './place.mjs';
 import { reserve } from './pictures.mjs';
@@ -18,9 +19,15 @@ function page(rows, limit, key) {
 }
 
 async function validated(db, kind, value) {
-  const shape = kinds[kind].shape;
+  const shape = shapeOf(kind, value);
   check(shape, kind + ' takes no content');
   const data = parse(shapes[shape], value, shape);
+  if (kinds[kind].requires?.includes('date')) {
+    for (const entry of data.items ?? []) {
+      const date = entryDate(entry);
+      check(date && (kind === 'timeline' || date.length === 10), kind + ' entry ' + entry.id + ' needs a valid date (YYYY-MM-DD)');
+    }
+  }
   check(new TextEncoder().encode(json(data)).length <= 49152, 'Shorten content to 48 KiB');
   if (shape === 'pictures') {
     const ids = [];
@@ -100,10 +107,10 @@ async function run(db, actor, name, args, origin, now) {
   // metadata free of content, including during a batch of upserts.
   const samples = new Map();
   if (['create_thing', 'move_thing', 'update_thing', 'upsert_things'].includes(name)) {
-    const rows = await db.all("SELECT id, substr(json_extract(content, '$.text'), 1, 512) AS sample FROM things WHERE @scope AND content IS NOT NULL");
-    for (const row of rows) if (row.sample) samples.set(row.id, row.sample);
+    const rows = await db.all("SELECT id, substr(json_extract(content, '$.text'), 1, 512) AS sample, json_array_length(content, '$.items') AS itemCount FROM things WHERE @scope AND content IS NOT NULL");
+    for (const row of rows) samples.set(row.id, row);
   }
-  const occupied = () => things.map(t => samples.has(t.id) ? { ...t, content: { text: samples.get(t.id) } } : t);
+  const occupied = () => things.map(t => samples.has(t.id) ? { ...t, itemCount:samples.get(t.id).itemCount, content: { text: samples.get(t.id).sample ?? '' } } : t);
   // A pre-existing unsupported piece can stay until its owner lifts it.
   // Don't let a new door or a shorter passage strand another one.
   function checkPlan(next) {
@@ -167,7 +174,7 @@ async function run(db, actor, name, args, origin, now) {
       place: locate(place ? plan.get(place.room) : (plan.get('study') ?? plan.get('hall')), occupied(), kind, place ?? {}),
     };
     things.push(t);
-    if (content?.text) samples.set(t.id, content.text);
+    if (content) samples.set(t.id, {sample:content.text, itemCount:content.items?.length});
     change(
       'thing.created',
       { thing: t.id, room: t.place.room },
@@ -184,7 +191,7 @@ async function run(db, actor, name, args, origin, now) {
     const content = await validated(db, t.kind, value);
     const old = row ?? (await read(t.id));
     check(old, 'Read the world again', 409);
-    if (content.text !== undefined) samples.set(t.id, content.text);
+    samples.set(t.id, {sample:content.text, itemCount:content.items?.length});
     if (json(content) === old.content) return false;
     change(
       'thing.content',
@@ -225,7 +232,9 @@ async function run(db, actor, name, args, origin, now) {
     check(a.items || a.remove, 'Send items to add or change, or remove with ids');
     const row = await read(id);
     check(row, 'Read the world again', 409);
-    const entries = JSON.parse(row.content)?.[field] ?? [];
+    const stored = JSON.parse(row.content);
+    check(!stored?.points, 'Replace the legacy month series with dated items first');
+    const entries = stored?.[field] ?? [];
     const removed = new Set(a.remove);
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     for (const key of removed) byId.delete(key);
@@ -261,15 +270,16 @@ async function run(db, actor, name, args, origin, now) {
     case 'update_thing': {
       unique(a.ref, id);
       Object.assign(t, a);
-      const shape = kinds[old.kind].shape;
-      check(
-        kinds[t.kind].shape === shape,
-        'Choose another of ' +
-          Object.keys(kinds)
-            .filter((k) => kinds[k].shape === shape)
-            .join(', '),
-      );
-      if (t.kind !== old.kind) locate(plan.get(t.place.room), occupied(), t.kind, t.place, id);
+      const content = JSON.parse((await read(id)).content);
+      const shape = shapeOf(old.kind, content);
+      check(shapeOf(t.kind, content) === shape, 'Choose another of ' +
+        Object.keys(kinds).filter(k => shapeOf(k, content) === shape).join(', '));
+      if (content && kinds[t.kind].requires) await validated(db, t.kind, content);
+      if (a.place) {
+        check(kinds[old.kind].requires && kinds[t.kind].requires && (old.kind === 'calendar') !== (t.kind === 'calendar'),
+          'Only include place when switching between desk and wall dates');
+        t.place = locate(plan.get(a.place.room), occupied(), t.kind, a.place, id);
+      } else if (t.kind !== old.kind) locate(plan.get(t.place.room), occupied(), t.kind, t.place, id);
       break;
     }
     case 'move_thing': {

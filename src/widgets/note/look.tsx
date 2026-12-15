@@ -1,7 +1,7 @@
-import { letter } from '../../game/lettering';
+import { title, letter } from '../../game/lettering';
 import type { NoteBody } from './fields';
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, FONT, grain, wrapText } from '../../game/textures';
+import { drawnTexture, FONT, grain } from '../../game/textures';
 
 /** A sheet of paper on the wall: its title, and the start of what it says. */
 export default function Note({ p, style }: LookProps<NoteBody>) {
@@ -20,9 +20,8 @@ export default function Note({ p, style }: LookProps<NoteBody>) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = `bold 13px ${FONT}`;
-        const lines = wrapText(ctx, p.widget.label, w - 14, 2);
-        lines.forEach((l, i) => ctx.fillText(l, w / 2, 9 + i * 14));
-        const top = 14 + lines.length * 15;
+        title(ctx, p.widget.label, 7, 9, w - 14, 32, 14);
+        const top = 46;
         if (written) {
           letter(ctx, written, HAND, 8, top, w - 16, h - top - 8, height === 1 ? 11 : 14, 8, true);
         } else {

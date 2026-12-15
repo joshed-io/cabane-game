@@ -1,7 +1,9 @@
+import { useDay } from '../useDay';
+import { title } from '../../game/lettering';
 import { markedDays, shownMonth, type MonthBody } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, fitText, FONT, grain, inkOn, wrapText } from '../../game/textures';
-import { today, todayKey } from '../dates';
+import { today } from '../dates';
 
 const SERIF = 'Georgia, "Times New Roman", serif';
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -9,12 +11,17 @@ const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 /** A calendar sheet on a nail: the month's name, the grid with its marked days, and the first of them written out. */
 export default function Month({ p, style }: LookProps<MonthBody>) {
   const widget = p.widget;
-  const day = todayKey(); // redrawn when the world reloads on another day, so a default month turns over
+  const day = useDay();
   const tex = useTexture(
     () =>
       drawnTexture(120, 140, `month:${widget.id}`, (ctx, r, w, h) => {
-        const first = shownMonth(widget);
-        const marked = markedDays(widget);
+        const dates = widget.days
+          .map((d) => String(d.date))
+          .filter(Boolean)
+          .sort();
+        const view = widget.content?.items ? { ...widget, month: (dates.find((d) => d >= day) ?? dates.at(-1))?.slice(0, 7) } : widget;
+        const first = shownMonth(view);
+        const marked = markedDays(view);
         const now = today();
         const isNow = now.getFullYear() === first.getFullYear() && now.getMonth() === first.getMonth();
         const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
@@ -24,13 +31,9 @@ export default function Month({ p, style }: LookProps<MonthBody>) {
         ctx.fillRect(0, 0, w, h);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        let y = 7;
-        if (widget.title) {
-          ctx.fillStyle = '#7d705e';
-          ctx.font = `bold 7px ${FONT}`;
-          ctx.fillText(wrapText(ctx, widget.title.toUpperCase(), w - 12, 1)[0] ?? '', w / 2, y);
-          y += 8;
-        }
+        ctx.fillStyle = '#564738';
+        title(ctx, widget.label, 5, 2, w - 10, 22, 12);
+        let y = 25;
         // The month's name, as large as fits.
         const name = first.toLocaleDateString([], { month: 'long', year: 'numeric' });
         ctx.fillStyle = '#2b2118';
@@ -49,7 +52,7 @@ export default function Month({ p, style }: LookProps<MonthBody>) {
         y += 5;
         ctx.fillStyle = '#cfc2a4';
         ctx.fillRect(gx, y, w - 12, 0.75);
-        const ch = rows > 5 ? 11.5 : 13;
+        const ch = rows > 5 ? 10 : 12;
         const gy = y + 1.5;
         for (let d = 1; d <= length; d++) {
           const k = lead + d - 1;
@@ -75,6 +78,10 @@ export default function Month({ p, style }: LookProps<MonthBody>) {
         y = gy + ch * rows + 4;
         ctx.textAlign = 'left';
         ctx.font = `bold 6.5px ${FONT}`;
+        if (!marked.length) {
+          ctx.fillStyle = '#564738';
+          ctx.fillText(widget.days.length ? 'No matching dates' : 'No dates yet', gx, y + 3);
+        }
         const upcoming = isNow ? marked.filter((m) => m.day >= now.getDate() && m.text) : marked.filter((m) => m.text);
         for (const m of upcoming) {
           if (y + 7 > h - 2) break;
@@ -86,7 +93,7 @@ export default function Month({ p, style }: LookProps<MonthBody>) {
         }
         grain(ctx, r, w, h, 0.012);
       }),
-    [widget.id, widget.month, widget.title, widget.days, day],
+    [widget.id, widget.month, widget.label, widget.days, day],
   );
   return (
     <Interactable p={p} box={{ size: [1.4, 1.6, 0.3], at: [0, 0, 0.15] }}>

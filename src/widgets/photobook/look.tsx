@@ -1,7 +1,8 @@
+import { title } from '../../game/lettering';
 import { useMemo } from 'react';
 type PhotobookBody = { title?: string; cover?: string; colour?: string; leaves: { image?: string }[]; pages?: { image?: string }[] };
 import { Box, Face, Interactable, usePicture, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, fitText, FONT, grain, hash, inkOn, rng, shade } from '../../game/textures';
+import { drawnTexture, grain, hash, inkOn, rng, shade } from '../../game/textures';
 
 const COVERS = ['#35553a', '#6b2f2a', '#2f4a6b', '#7a5a2e', '#4a2f5a', '#2e5a5a'];
 
@@ -20,7 +21,7 @@ const PAGES_THICK = 200;
  */
 export default function Photobook({ p, source }: LookProps<PhotobookBody>) {
   const widget = p.widget;
-  const name = widget.title ?? widget.label;
+  const name = widget.label;
   const cloth = widget.colour ?? COVERS[hash(widget.id) % COVERS.length]!;
   const { pic } = usePicture(source, widget.cover, p.zone);
   const [turn, slide] = useMemo(() => {
@@ -73,9 +74,7 @@ export default function Photobook({ p, source }: LookProps<PhotobookBody>) {
         ctx.fillStyle = '#2b2118';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        const tx = fitText(ctx, name, plateW - 8, plateH - 5, [18, 16, 14, 13, 12, 11, 10, 9, 8], (px) => `bold ${px}px ${FONT}`, 1.1);
-        const y0 = plateTop + (plateH - tx.lines.length * tx.lh) / 2 + 1;
-        tx.lines.forEach((l, i) => ctx.fillText(l, px0 + plateW / 2, y0 + i * tx.lh));
+        title(ctx, widget.label, px0 + 3, plateTop + 2, plateW - 6, plateH - 4, 14, 5);
       }),
     [widget.id, cloth, name, photo],
   );

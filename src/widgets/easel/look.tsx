@@ -1,3 +1,4 @@
+import { title } from '../../game/lettering';
 import { faceTier } from '../../../shared/space.mjs';
 import { letter } from '../../game/lettering';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
@@ -14,10 +15,11 @@ export default function Easel({ p, style }: LookProps) {
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = '#3d4a5c';
         ctx.fillRect(0, 0, w, 9);
-        letter(ctx, p.widget.content?.text ?? '', 'Georgia', 6, 12, 84, h - 17, 14, 7);
+        title(ctx, p.widget.label, 5, 11, w - 10, 23, 12);
+        letter(ctx, p.widget.content?.text ?? '', 'Georgia', 6, 36, 84, h - 40, 14, 7);
         grain(ctx, r, w, h, 0.015);
       }),
-    [p.widget.id, p.widget.content?.text],
+    [p.widget.id, p.widget.label, p.widget.content?.text],
   );
   return (
     <Interactable p={p} box={{ size: [1.0, 2, 0.8], at: [0, 0.95, 0] }}>

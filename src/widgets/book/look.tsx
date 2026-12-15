@@ -1,14 +1,15 @@
+import { title } from '../../game/lettering';
 import { useMemo } from 'react';
 import type { BookBody } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, fitText, FONT, grain, hash, inkOn, rng, shade } from '../../game/textures';
+import { drawnTexture, grain, hash, inkOn, rng, shade } from '../../game/textures';
 
 const COVERS = ['#6b2f2a', '#2f4a6b', '#35553a', '#5a4a2a', '#4a2f5a'];
 
 /** A closed book lying on the table, a little askew, its title on the cover. */
 export default function Book({ p }: LookProps<BookBody>) {
   const widget = p.widget;
-  const name = widget.title ?? widget.label;
+  const name = widget.label;
   const cover = widget.colour ?? COVERS[hash(widget.id) % COVERS.length]!;
   const turn = useMemo(() => (rng(hash(widget.id))() - 0.5) * 0.5, [widget.id]);
   const tex = useTexture(
@@ -25,10 +26,8 @@ export default function Book({ p }: LookProps<BookBody>) {
         ctx.fillStyle = ink;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        const t = fitText(ctx, name, w - 14, h * 0.55, [12, 10, 9, 8, 7], (px) => `bold ${px}px ${FONT}`, 1.15);
-        const y0 = h * 0.38 - (t.lines.length * t.lh) / 2;
-        t.lines.forEach((l, i) => ctx.fillText(l, w / 2, y0 + i * t.lh));
-        grain(ctx, r, w, h, 0.05);
+        title(ctx, widget.label, 6, 8, w - 12, 55, 12);
+        grain(ctx, r, w, h, 0.03);
       }),
     [widget.id, cover, name],
   );

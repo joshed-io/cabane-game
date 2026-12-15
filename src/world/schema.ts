@@ -1,5 +1,6 @@
-import { faceTier } from '../../shared/space.mjs';
-import { kinds, type Shape } from '../../shared/kinds.mjs';
+import { entryDate, eventText } from '../../shared/dates.mjs';
+import { faceTier, clipTier } from '../../shared/space.mjs';
+import { shapeOf, type Shape } from '../../shared/kinds.mjs';
 import { resolveStyle, type Style } from './style';
 import { resolveOutsideStyle, type Outside } from './outside';
 import type { SavedState } from '../account/api';
@@ -55,19 +56,19 @@ export function imageUrl(id: string, p: { picture?: string; url?: string }) {
 // Project the eight content shapes onto the lettering and materials of each look.
 export function asWidget(t: Thing, id: string): Widget {
   const type = t.kind,
-    shape = kinds[type]!.shape;
+    shape = shapeOf(type, t.content);
   const c = t.content ?? {},
     items = c.items ?? [],
     points = c.points ?? [];
-  const label = t.title || c.label || type;
+  const label = t.title.trim() || c.label?.trim() || type;
   const images = c.pictures?.map((p) => ({ image: imageUrl(id, p) })) ?? [];
-  const dates = items.map((i) => ({ date: i.detail ?? i.text.split(' ')[0], text: i.text }));
+  const dates = items.map((i) => ({ ...i, text: eventText(i), date: entryDate(i) }));
   const max = c.max && c.max > 0 ? c.max : 100;
   const body = {
     text: c.text ?? '',
     look: type === 'poster' ? 'banner' : ['slate', 'chalkboard'].includes(type) ? 'chalk' : 'plaque',
     items,
-    pins: items.map((i, n) => ({ ...i, kind: 'todo', colour: ['yellow', 'green', 'pink', 'blue'][n % 4] })),
+    pins: items.map((i, n) => ({ ...i, kind: i.done === undefined ? 'notice' : 'todo', colour: ['yellow', 'green', 'pink', 'blue'][n % 4] })),
     events: dates,
     dates,
     value: c.value ?? 0,
@@ -78,7 +79,7 @@ export function asWidget(t: Thing, id: string): Widget {
     draw: 'line',
     figures: points.map((p) => ({ value: String(p.v), label: p.label || p.t })),
     month: points.at(-1)?.t.slice(0, 7),
-    days: points.map((p) => ({ date: p.t, text: p.label ?? String(p.v) })),
+    days: c.items ? dates : points.map((p) => ({ date: p.t, text: p.label ?? String(p.v) })),
     image: images[0]?.image,
     cover: images[0]?.image,
     leaves: images,
@@ -122,6 +123,6 @@ export function project(s: Snapshot, cache: WeakMap<Thing, Widget> = new WeakMap
     rooms: rooms.filter((r) => r !== hall && r !== yard),
     // A sound edit should never rebuild the floor, geometry and lighting.
     architecture: JSON.stringify([s.rooms.map(({ sound, volume, ...physical }) => physical), s.settings.yard, s.settings.time]),
-    structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place, faceTier(t.content?.text)])]),
+    structure: JSON.stringify([s.things.map((t) => [t.id, t.kind, t.place, t.kind === 'checklist' ? clipTier(t.content?.items?.length) : faceTier(t.content?.text)])]),
   };
 }

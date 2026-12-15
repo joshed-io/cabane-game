@@ -1,6 +1,7 @@
+import { title } from '../../game/lettering';
 import type { GaugeBody } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, FONT, wrapText } from '../../game/textures';
+import { drawnTexture, FONT } from '../../game/textures';
 
 /** A dial on a card, filled as far as the value. */
 export default function Gauge({ p, style }: LookProps<GaugeBody>) {
@@ -37,11 +38,11 @@ export default function Gauge({ p, style }: LookProps<GaugeBody>) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = `bold 22px ${FONT}`;
-        ctx.fillText(String(widget.value), cx, 78);
+        ctx.fillText(widget.content ? String(widget.value) : '—', cx, 76);
         ctx.font = `bold 12px ${FONT}`;
-        ctx.fillText(wrapText(ctx, widget.label.toUpperCase(), w - 10, 1)[0] ?? '', cx, 106);
+        title(ctx, widget.label, 8, 98, w - 16, 26, 12);
       }),
-    [widget.id, widget.value, widget.max, widget.label],
+    [widget.id, widget.content, widget.value, widget.max, widget.label],
   );
   return (
     <Interactable p={p} box={{ size: [0.95, 0.95, 0.3], at: [0, 0, 0.15] }}>

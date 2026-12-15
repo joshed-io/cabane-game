@@ -142,7 +142,8 @@ try {
     if (['words', 'question'].includes(kinds[kind].shape)) assert.equal(await modal.locator('textarea').count(), 0);
     if (kind === 'clock' || ['pictures', 'number', 'series', 'words', 'pages', 'feed'].includes(kinds[kind].shape))
       assert(await modal.evaluate((el) => el === document.activeElement), kind);
-    if (kind === 'list') {
+    if (['list','timeline','month','calendar','upcoming'].includes(kind)) assert.equal(await modal.locator('input[type=checkbox]').count(), 0);
+    if (kind === 'checklist') {
       await focused('.item input');
       await key('Space');
       await modal.locator('.item:first-child input:checked').waitFor();

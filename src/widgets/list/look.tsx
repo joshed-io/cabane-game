@@ -1,56 +1,83 @@
-import type { ListBody } from './fields';
-import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
+import { title } from '../../game/lettering';
+import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, grain, wrapText } from '../../game/textures';
 
-/** A sheet on a cork backing, a line per item. */
-export default function List({ p, style }: LookProps<ListBody>) {
-  const widget = p.widget;
+export default function Sheet({ p, style }: LookProps) {
+  const { widget } = p;
+  const clip = widget.kind === 'checklist';
+  const items = widget.content?.items ?? [];
+  const [W, H] = p.footprint ?? [1.5, 1.3];
   const tex = useTexture(
     () =>
-      drawnTexture(160, 120, `list:${widget.id}`, (ctx, r, w, h) => {
-        ctx.fillStyle = '#b98b57';
+      drawnTexture(Math.round(W * 110), Math.round(H * 110), widget.id, (ctx, r, w, h) => {
+        ctx.fillStyle = clip ? '#955a31' : '#f6efdb';
         ctx.fillRect(0, 0, w, h);
-        grain(ctx, r, w, h, 0.07);
-        ctx.fillStyle = '#efe6cf';
-        ctx.fillRect(w / 2 - 50, 6, 100, 18);
-        ctx.fillStyle = '#2b2118';
-        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff9e9';
+        ctx.fillRect(6, 9, w - 12, h - 15);
+        ctx.fillStyle = '#283944';
         ctx.textBaseline = 'middle';
-        ctx.font = `bold 12px ${FONT}`;
-        ctx.fillText(wrapText(ctx, widget.label, 94, 1)[0] ?? '', w / 2, 16);
-        // A sheet with a line per item, ticked and struck through when it's done. The last line counts what's left over.
-        ctx.fillStyle = '#f4f0e2';
-        ctx.fillRect(10, 29, w - 20, h - 36);
-        const ROWS = 6;
-        const over = widget.items.length - ROWS;
-        ctx.textAlign = 'left';
-        ctx.font = `8px ${HAND}`;
-        widget.items.slice(0, over > 0 ? ROWS - 1 : ROWS).forEach((item, i) => {
-          const y = 40 + i * 13;
-          const done = typeof item !== 'string' && item.done === true;
-          const text = wrapText(ctx, typeof item === 'string' ? item : item.text, w - 48, 1)[0] ?? '';
-          ctx.strokeStyle = '#5a4a36';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(16.5, y - 3.5, 7, 7);
-          if (done) {
-            ctx.fillStyle = '#3f7d4d';
-            ctx.fillRect(18, y - 2, 4, 4);
-          }
-          ctx.fillStyle = done ? 'rgba(43,33,24,0.45)' : '#2b2118';
-          ctx.fillText(text, 29, y + 0.5);
-          if (done) ctx.fillRect(29, y, ctx.measureText(text).width, 0.8);
-        });
-        if (over > 0) {
-          ctx.fillStyle = '#7d705e';
-          ctx.fillText(`+ ${over + 1} more`, 29, 40 + (ROWS - 1) * 13 + 0.5);
+        title(ctx, widget.label, 12, 14, w - (clip ? 65 : 24), 32, 18, 8);
+        if (clip) {
+          ctx.font = 'bold 15px ' + FONT;
+          ctx.fillStyle = '#126151';
+          ctx.fillText(items.filter((i) => i.done).length + '/' + items.length, w - 48, 30, 38);
         }
+        const capacity = Math.min(9, Math.floor((h - 58) / 18));
+        const shown = items.length > capacity ? capacity - 1 : items.length;
+        const pitch = Math.min(25, (h - 57) / Math.max(3, shown + (shown < items.length ? 1 : 0)));
+        for (let i = 0; i < Math.max(3, shown); i++) {
+          const y = 49 + pitch * (i + 0.5);
+          ctx.fillStyle = '#d5cec0';
+          ctx.fillRect(12, y + pitch / 2 - 1, w - 24, 1);
+          const item = items[i];
+          if (!item || i >= shown) continue;
+          const done = clip && item.done;
+          if (clip) {
+            ctx.strokeStyle = '#316b60';
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(14, y - 5, 10, 10);
+            if (done) {
+              ctx.beginPath();
+              ctx.moveTo(15, y);
+              ctx.lineTo(19, y + 4);
+              ctx.lineTo(26, y - 6);
+              ctx.stroke();
+            }
+          }
+          const x = clip ? 31 : 15;
+          ctx.fillStyle = done ? '#63756d' : '#202f39';
+          const text = item.text.trim() || 'Untitled';
+          for (let px = Math.floor(pitch * 0.68); px >= 10; px--) {
+            ctx.font = 'bold ' + px + 'px ' + FONT;
+            if (ctx.measureText(text).width <= w - x - 13) break;
+          }
+          const line = wrapText(ctx, text, w - x - 13, 1)[0]!;
+          ctx.fillText(line, x, y, w - x - 13);
+          if (done) ctx.fillRect(x, y, Math.min(w - x - 13, ctx.measureText(line).width), 1.5);
+        }
+        if (!items.length || shown < items.length) {
+          ctx.fillStyle = '#6b5142';
+          ctx.font = 'bold 12px ' + FONT;
+          ctx.fillText(
+            items.length ? '+' + (items.length - shown) + ' more' : clip ? 'No tasks yet' : 'No entries yet',
+            15,
+            49 + pitch * (shown + 0.5),
+          );
+        }
+        grain(ctx, r, w, h, 0.018);
       }),
-    [widget.id, widget.label, widget.items],
+    [widget, W, H],
   );
   return (
-    <Interactable p={p} box={{ size: [1.4, 1.1, 0.3], at: [0, 0, 0.15] }}>
-      <Box size={[1.3, 1.0, 0.05]} at={[0, 0, 0.025]} color={style.wood} />
-      <Face size={[1.2, 0.9]} at={[0, 0, 0.055]} map={tex} glow={0.08} />
+    <Interactable p={p}>
+      <Box size={[W, H, 0.04]} at={[0, 0, 0.02]} color={style.wood} />
+      <Face size={[W, H]} at={[0, 0, 0.043]} map={tex} glow={0.18} />
+      {clip && (
+        <>
+          <Box size={[0.43, 0.1, 0.045]} at={[0, H / 2 - 0.055, 0.07]} color="#819195" />
+          <Box size={[0.32, 0.035, 0.02]} at={[0, H / 2 - 0.035, 0.102]} color="#dce4df" />
+        </>
+      )}
     </Interactable>
   );
 }

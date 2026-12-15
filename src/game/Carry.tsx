@@ -64,7 +64,7 @@ export function Carry({ layout }: { layout: Layout }) {
   const direction = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     if (!hand || !root.current) return;
-    const current = hand.id && kinds[hand.kind]!.shape === 'words'
+    const current = hand.id && (kinds[hand.kind]!.shape === 'words' || hand.kind === 'checklist')
       ? layout.placements.find(p => p.widget.id === hand.id)?.widget : undefined;
     const hit = !paused() ? aimPlace(layout, camera.position, camera.getWorldDirection(direction),
       current ? { ...hand, content: current.content } : hand) : null;

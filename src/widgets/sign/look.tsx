@@ -1,4 +1,4 @@
-import { letter } from '../../game/lettering';
+import { title, letter } from '../../game/lettering';
 import type { SignBody, SignLook } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, grain, inkOn, shade } from '../../game/textures';
@@ -14,7 +14,8 @@ const SIGN_FONT: Record<SignLook, string> = {
 export default function Sign({ p, style, glow }: LookProps<SignBody>) {
   const widget = p.widget;
   const [width, height] = p.footprint ?? [1.4, 1];
-  const small = width === 1.4;
+  const slate = widget.kind === 'slate';
+  const small = width === 1.4 && !slate;
   const { look } = widget;
   const W = small ? (look === 'banner' ? 1.2 : 1.3) : width - (look === 'banner' ? 0.2 : 0.1);
   const H = small ? 0.5 : height - 0.1;
@@ -58,10 +59,28 @@ export default function Sign({ p, style, glow }: LookProps<SignBody>) {
           ctx.shadowColor = ink;
           ctx.shadowBlur = 6 * (ctx.canvas.width / w);
         }
-        letter(ctx, widget.text, SIGN_FONT[look], m + 3, m, w - 2 * m - 6, h - 2 * m, small ? 30 : 19, small ? 9 : 13);
+        const heading = widget.kind === 'slate' || widget.title.trim() || !widget.text.trim() ? (slate ? 36 : 22) : 0;
+        if (heading) title(ctx, widget.label, m, m, w - 2 * m, heading, slate ? 17 : 13);
+        if (slate) {
+          ctx.fillStyle = '#95afa0';
+          ctx.fillRect(m + 3, m + heading + 2, w - 2 * m - 6, 1);
+          ctx.fillStyle = ink;
+        }
+        if (widget.text.trim())
+          letter(
+            ctx,
+            widget.text,
+            SIGN_FONT[look],
+            m + 3,
+            m + heading + 3,
+            w - 2 * m - 6,
+            h - 2 * m - heading - 3,
+            small ? 30 : 19,
+            small ? 9 : 10,
+          );
         if (look !== 'neon') grain(ctx, r, w, h, look === 'chalk' ? 0.02 : 0.03);
       }),
-    [widget.id, widget.text, look, ground, ink, style.accent, PW, PH],
+    [widget.id, widget.label, slate, widget.text, look, ground, ink, style.accent, PW, PH],
   );
   const frame = look === 'chalk' ? style.wood : shade(ground, -0.08);
   return (

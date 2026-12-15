@@ -1,6 +1,7 @@
+import { title } from '../../game/lettering';
 import type { ChartBody } from './fields';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, FONT, grain, wrapText } from '../../game/textures';
+import { drawnTexture, FONT, grain } from '../../game/textures';
 
 /** A chart on paper, in a frame: the line or the bars, the level to reach, and the latest figure. */
 export default function Chart({ p, style }: LookProps<ChartBody>) {
@@ -13,7 +14,12 @@ export default function Chart({ p, style }: LookProps<ChartBody>) {
         ctx.fillStyle = '#f1ead6';
         ctx.fillRect(0, 0, w, h);
         const { values, goal } = widget;
-        if (!values.length) return;
+        ctx.fillStyle = '#2b2118';
+        title(ctx, widget.label, 5, 2, w - 34, 22, 12);
+        if (!values.length) {
+          ctx.fillText('No points yet', 12, h / 2);
+          return;
+        }
         const lo = Math.min(...values, goal ?? Infinity);
         const hi = Math.max(...values, goal ?? -Infinity);
         const pad = (hi - lo || 1) * 0.12;
@@ -25,7 +31,7 @@ export default function Chart({ p, style }: LookProps<ChartBody>) {
         ctx.textAlign = 'left';
         ctx.font = `bold 11px ${FONT}`;
         const last = `${values[values.length - 1]}${widget.unit ? ` ${widget.unit}` : ''}`;
-        ctx.fillText(wrapText(ctx, widget.label.toUpperCase(), w - 26 - ctx.measureText(last).width, 1)[0] ?? '', 8, 7);
+
         ctx.textAlign = 'right';
         ctx.fillStyle = '#b3402e';
         ctx.fillText(last, w - 8, 7);

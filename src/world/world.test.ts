@@ -50,3 +50,17 @@ it('reads only affected ids, keeps other references and removes deleted things',
     vi.unstubAllGlobals();
   }
 });
+
+it('projects date fields before legacy prefixes and keeps notices distinct from tasks',async()=>{
+  const {asWidget}=await import('./schema');
+  const t=sampleWorld('library').things.find(t=>t.kind==='timeline')!;
+  const items=[
+    {id:'a',text:'2027-03-10. Event',detail:'2027-01-10. Orsay',date:'2027-05-01',done:false},
+    {id:'b',text:'2027-03-10. Event',detail:'2027-01-10. Orsay'},
+    {id:'c',text:'2027-03-10, Event',detail:'Other'},
+  ];
+  expect(asWidget({...t,content:{items}},'test')).toMatchObject({
+    dates:[{date:'2027-05-01'},{date:'2027-01-10'},{date:'2027-03-10',text:"Event"}],
+    pins:[{kind:'todo'},{kind:'notice'},{kind:'notice'}]
+  });
+});

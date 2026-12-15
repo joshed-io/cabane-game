@@ -114,6 +114,10 @@ export function nearest(room, things, kind, p, skip, boxes, dims) {
 // Score a bounded prefix identically without a browser font on the server.
 const boards = [[1.4, 1], [2, 1.2], [2.6, 1.6], [3.2, 2.1]];
 const paper = [[1.4, 1], [1.4, 1.35], [1.55, 1.7], [1.8, 2.1]];
+const clips = [[1.5, 1.3], [1.7, 1.55], [1.9, 1.85], [2.1, 2.1]];
+export function clipTier(count) {
+  return count > 6 ? 3 : count > 4 ? 2 : count > 2 ? 1 : 0;
+}
 export function faceTier(text = '') {
   const lines = text.slice(0, 512).split(/\r?\n/);
   const score = lines.reduce((n, line) => n + Math.max(line.length, 16) + (/^#/.test(line) ? 12 : 0), 0);
@@ -126,10 +130,11 @@ export function wallBoxes(room, things) {
   const local = things.filter(t => t.place.room === room.id && t.place.surface !== 'floor');
   const boxes = new Map();
   for (const t of local.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
-    if (kinds[t.kind].shape !== 'words') continue;
-    const steps = t.kind === 'note' ? paper : boards;
+    const clip = t.kind === 'checklist';
+    if (!clip && kinds[t.kind].shape !== 'words') continue;
+    const steps = clip ? clips : t.kind === 'note' ? paper : boards;
     const p = t.place;
-    for (let i = faceTier(t.content?.text); i > 0; i--) {
+    for (let i = clip ? clipTier(t.itemCount ?? t.content?.items?.length) : faceTier(t.content?.text); i > 0; i--) {
       const dims = steps[i];
       const spot = nearest(room, local, t.kind, p, t.id, boxes, dims);
       if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) <= epsilon) {

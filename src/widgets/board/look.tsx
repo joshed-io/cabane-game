@@ -1,3 +1,4 @@
+import { title } from '../../game/lettering';
 import type { Source } from '../../source/types';
 type Pin = {
   colour: 'yellow' | 'pink' | 'green' | 'blue' | 'orange' | 'white';
@@ -8,7 +9,7 @@ type Pin = {
 };
 type BoardBody = { pins: Pin[] };
 import { Box, Face, HAND, Interactable, usePicture, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, fitText, FONT, grain, wrapText } from '../../game/textures';
+import { drawnTexture, fitText, grain, wrapText } from '../../game/textures';
 import { useMemo } from 'react';
 
 // A cork board: post-its, todos and photos, the urgent ones with a red pin.
@@ -28,7 +29,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 function pinRects(n: number, wide: boolean): { W: number; H: number; top: number; rects: Rect[]; more: number } {
   const W = wide ? 320 : 160;
   const H = wide ? 150 : 120;
-  const top = wide ? 24 : 20;
+  const top = wide ? 32 : 30;
   const cols = wide ? (n <= 8 ? 4 : 5) : n <= 4 ? 2 : 3;
   const rows = 2;
   const shown = Math.min(n, cols * rows);
@@ -59,14 +60,13 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
         }
         grain(ctx, r, w, h, 0.05);
         ctx.fillStyle = '#efe6cf';
-        const tw = Math.min(w - 24, 150);
+        const tw = w - 16;
         ctx.fillRect(w / 2 - tw / 2, 4, tw, lay.top - 8);
         ctx.fillStyle = '#2b2118';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `bold ${wide ? 12 : 11}px ${FONT}`;
-        ctx.fillText(wrapText(ctx, widget.label.toUpperCase(), tw - 8, 1)[0] ?? '', w / 2, lay.top / 2 + 1);
-
+        title(ctx, widget.label, 10, 4, w - 20, lay.top - 8, 13);
+        if (!widget.pins.length) ctx.fillText('No cards yet', w / 2, h / 2);
         lay.rects.forEach((rect, i) => {
           const pin = widget.pins[i]!;
           const last = i === lay.rects.length - 1 && lay.more > 0;
@@ -104,7 +104,7 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
             // A few words are written large; more are written smaller, down to what can still be read up close.
             const fit = fitText(
               ctx,
-              pin.text,
+              pin.text.trim() || 'Untitled',
               rect.w - 8 - indent,
               rect.h - 11,
               rect.w > 60 ? [10, 9, 8, 7, 6, 5] : [8, 7, 6, 5],

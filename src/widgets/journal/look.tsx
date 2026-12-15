@@ -1,6 +1,7 @@
+import { title } from '../../game/lettering';
 type JournalBody = { prompt: string; title?: string };
 import { Box, Face, HAND, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, FONT, fitText, wrapText } from '../../game/textures';
+import { drawnTexture, wrapText } from '../../game/textures';
 
 /** An open notebook with a pencil: the prompt on the left page, the newest entry on the right. */
 export default function Journal({ p, style }: LookProps<JournalBody>) {
@@ -23,16 +24,7 @@ export default function Journal({ p, style }: LookProps<JournalBody>) {
         ctx.fillStyle = '#2b2118';
         ctx.textBaseline = 'alphabetic';
         ctx.textAlign = 'center';
-        const head = fitText(
-          ctx,
-          widget.prompt ?? widget.title ?? widget.label,
-          w / 2 - 18,
-          50,
-          [10, 9, 8, 7],
-          (px) => `bold ${px}px ${FONT}`,
-        );
-        ctx.font = `bold ${head.px}px ${FONT}`;
-        head.lines.forEach((line, i) => ctx.fillText(line, w / 4, 20 + i * 9));
+        title(ctx, widget.label, 6, 8, w / 2 - 12, h - 16, 12);
         ctx.textAlign = 'left';
         ctx.font = `7px ${HAND}`;
         ctx.fillStyle = '#28324a';

@@ -1,3 +1,5 @@
+import { nearest, spaces, wallBoxes } from '../../shared/space.mjs';
+import { isoDay } from '../widgets/dates';
 import { kinds, styles, type Shape } from '../../shared/kinds.mjs';
 import type { Snapshot, Content, RoomRow, Thing, Entry } from './schema';
 const examples: Record<Shape, Content> = {
@@ -27,6 +29,43 @@ const examples: Record<Shape, Content> = {
     cards: [{ id: 'a', front: 'The lake', back: 'Le lac' }],
   },
 };
+function exhibit(shape: Shape, kind: string, full: boolean): Content {
+  const count = full ? 12 : kind === 'checklist' ? 6 : 2;
+  const rows = Array.from({ length: count }, (_, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() + i * 3 + 1);
+    return {
+      id: String(i),
+      text: ['Sketch the ridge', 'Pack a picnic', 'Find a trail', 'Check the map', 'Fill the bottles', 'Take a photo'][i % 6]!,
+      detail: 'Follow the path by the lake, then turn left at the bridge.',
+      date: isoDay(date),
+      ...(kind === 'checklist' || (kind === 'board' && i === 1) ? { done: i === 1 || i === 4 } : {}),
+    };
+  });
+  if (shape === 'list') return { items: rows };
+  const sample = examples[shape];
+  if (!full) return sample;
+  switch (shape) {
+    case 'words':
+      return { text: rows.map((r) => '- ' + r.text + ' · ' + r.detail).join('\n') };
+    case 'series':
+      return { label: 'Hike', points: rows.map((r, v) => ({ v, t: r.date, label: r.text })) };
+    case 'pages':
+      return { pages: rows.map((r) => ({ id: r.id, title: r.text, text: r.detail, date: r.date })) };
+    case 'feed':
+      return { lines: rows.map((r) => ({ id: r.id, at: r.date, text: r.detail })) };
+    case 'pictures':
+      return { pictures: rows.map((r, i) => ({ ...sample.pictures![i % 3], caption: r.text })) };
+    case 'question':
+      return {
+        prompt: 'What comes next?',
+        options: rows.map(({ id, text }) => ({ id, text })),
+        cards: rows.map((r) => ({ id: r.id, front: r.text, back: r.detail })),
+      };
+    default:
+      return sample;
+  }
+}
 export function sampleWorld(id: string): Snapshot {
   const library = id === 'library',
     stress = id === 'stress';
@@ -76,6 +115,24 @@ export function sampleWorld(id: string): Snapshot {
         : demo[i]!;
     group.forEach((k, n) => add(r, k, library ? 1 : n));
   }
+  // Keep the original numbered destinations. Flank each example with two extremes.
+  if (library)
+    for (const t of things.slice(3)) {
+      if (!interactive.includes(t.kind)) continue;
+      const shape = kinds[t.kind]!.shape;
+      if (shape) t.content = exhibit(shape, t.kind, false);
+      if (t.kind === 'slate') t.title = 'What is on your mind today as you look back at the week and plan the one ahead?';
+      t.place.x = 4;
+      if (t.place.surface === 'floor') t.place.y = 4;
+      for (const full of [false, true])
+        things.push({
+          ...t,
+          id: t.kind + (full ? '-full' : '-empty'),
+          place: { ...t.place, x: full ? 6.6 : 1.4 },
+          title: full ? 'A few things to see on the way back home' : 'Empty ' + t.kind,
+          content: full && shape ? exhibit(shape, t.kind, true) : null,
+        });
+    }
   return {
     id,
     name: library ? 'Kind library' : stress ? 'Stress cabin' : 'Lakeside',
@@ -99,7 +156,16 @@ export function sampleEdit(s: Snapshot, name: string, args: Partial<Thing> & { i
     things: s.things.map((t) => {
       if (t.id !== args.id) return t;
       if (name === 'move_thing') return { ...t, place: args.place! };
-      if (name === 'update_thing') return { ...t, kind: args.kind! };
+      if (name === 'update_thing') {
+        if (!args.place) return { ...t, kind: args.kind! };
+        const room = spaces(s.rooms).get(t.place.room)!;
+        const boxes = wallBoxes(room, s.things);
+        for (const surface of kinds[args.kind!]!.surfaces) {
+          const place = nearest(room, s.things, args.kind!, { ...args.place, surface, turn: 0 }, t.id, boxes);
+          if (place) return { ...t, kind: args.kind!, place };
+        }
+        return t;
+      }
       if (name === 'set_content') return { ...t, content: args.content! };
       const field = name === 'add_lines' ? 'lines' : kinds[t.kind]?.shape === 'pages' ? 'pages' : 'items';
       const rows = new Map(t.content?.[field]?.map((e) => [e.id, e]));

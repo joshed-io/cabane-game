@@ -509,3 +509,27 @@ it('reserves the grown board without moving it or exposing content in metadata',
   expect((await call('get_thing', { id })).place).toMatchObject(place);
   expect((await call('get_world')).things.find(t => t.id === id)).not.toHaveProperty('content');
 });
+
+it('checks dates through both doors, including patches and look changes', async () => {
+  const content = { items: [{ id: 'orsay', text: 'Closing' }] };
+  const error = /timeline entry orsay needs a valid date/;
+  await call('create_thing', { kind: 'timeline', content }, token, error);
+  await call('upsert_things', { things: [{ kind: 'timeline', ref: 'a', content }] }, token, error);
+  const { id } = await play('create_thing', { kind: 'list', content });
+  await call('update_thing', { id, kind: 'timeline' }, token, error);
+  await play('update_items', { id, items: [{ id: 'orsay', detail: '2027-01-10. Orsay' }] });
+  await call('update_thing', { id, kind: 'timeline' });
+  await call('set_content', { id, content }, token, error);
+  const res = await request(base + '/ops/update_items', { id, items: [{id:'orsay', date:'2027-02-29'}] }, { cookie });
+  expect((await res.json()).error).toMatch(error);
+  const dates = {items:[{id:'one', text:'Closing', date:'2028-02-29'}]};
+  await call('set_content', {id, content:dates});
+  for (const kind of ['upcoming','calendar','month']) {
+    await call('update_thing', {id, kind, ...(kind === 'upcoming' ? {} : {place:{room:'study'}})});
+    expect((await call('get_thing',{id})).content).toEqual(dates);
+  }
+  const legacy = {label:'Marks',points:[{t:'2026-12-10', v:1}]};
+  await play('set_content', {id, content:legacy});
+  await call('update_items', {id,items:dates.items},token,/legacy/);
+  expect((await call('get_thing',{id})).content).toEqual(legacy);
+});

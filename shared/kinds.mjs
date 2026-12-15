@@ -27,3 +27,12 @@ group(null, 'window bookshelf', 1.6, 2);
 group(null, 'timer lamp plant tree rock flowers lamppost', 1, 1, floor);
 group(null, 'table bench hedge', 1.6, 0.8, floor);
 group(null, 'rug', 2, 1.4, floor);
+
+// Append to preserve existing library room ids.
+group('list', 'upcoming', 1.5, 1.3);
+kinds.month.shape = 'list';
+kinds.month.legacyShape = 'series';
+for (const kind of ['timeline', 'upcoming', 'month', 'calendar']) kinds[kind].requires = ['date'];
+export function shapeOf(kind, content) {
+  return (content?.points && kinds[kind].legacyShape) || kinds[kind].shape;
+}

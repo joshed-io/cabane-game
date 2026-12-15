@@ -1,6 +1,6 @@
+import { prefix } from '../../shared/dates.mjs';
 // Dates as a level writes them, read on the player's own clock. Shared by the
-// widgets that count days or draw a calendar (clock, month, timeline). Like
-// kit.ts, it runs in Node too, so it imports nothing.
+// widgets that count days or draw a calendar (clock, month, timeline).
 //
 // A level writes `2027-01-15` and means that day where the player is, not
 // midnight in London: so every date here is a local midnight, never Date.parse.
@@ -24,7 +24,7 @@ export type Precision = 'year' | 'month' | 'day';
  */
 export function readDate(v: unknown): { date: Date; precision: Precision } | null {
   const s = typeof v === 'number' && Number.isInteger(v) && v > 999 ? String(v) : typeof v === 'string' ? v.trim() : '';
-  const m = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?:[T ].*)?$/.exec(s);
+  const m = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?:[T ].*)?$/.exec(prefix(s));
   if (!m) return null;
   const y = Number(m[1]);
   const mo = m[2] ? Number(m[2]) : 1;

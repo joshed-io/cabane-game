@@ -1,3 +1,4 @@
+import { entryDate, eventText } from '../../shared/dates.mjs';
 import { useEffect, useState, useRef } from 'react';
 import { explain } from '../account/api';
 import { useGameContext } from '../game/context';
@@ -45,12 +46,38 @@ function Link({ url }: { url?: string }) {
     </a>
   ) : null;
 }
-export function Panel({ widget: w }: { widget: Widget }) {
+type PanelProps = { widget: Widget };
+type Rows = 'plain' | 'tasks' | 'mixed' | 'dates';
+const Dates = (props: PanelProps) => <ShapePanel {...props} rowsMode="dates" />;
+const Tasks = (props: PanelProps) => <ShapePanel {...props} rowsMode="tasks" />;
+const panels: Record<string, React.ComponentType<PanelProps>> = {
+  calendar: Dates,
+  month: Dates,
+  upcoming: Dates,
+  timeline: Dates,
+  checklist: Tasks,
+  tray: Tasks,
+  board: (props) => <ShapePanel {...props} rowsMode="mixed" />,
+  timer: ({ widget }) => <Timer id={widget.id} />,
+  clock: Clock,
+};
+
+export function Panel(props: PanelProps) {
+  const Body = panels[props.widget.kind] ?? ShapePanel;
+  return <Body {...props} />;
+}
+
+function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?: Rows }) {
   const { source } = useGameContext();
   const [draft, set] = useState<string>();
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
   const { id, shape } = w;
+  const dated = shape === 'list' && rowsMode === 'dates';
+  const [date, setDate] = useState('');
+  const entries = w.content?.items ?? [];
+  const rows = dated ? [...entries].sort((a, b) => entryDate(a).localeCompare(entryDate(b))) : entries;
+  const ticks = (done?: boolean) => rowsMode === 'tasks' || (rowsMode === 'mixed' && done !== undefined);
   const editable = shape === 'words' || shape === 'question';
   const [editing, edit] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -68,6 +95,7 @@ export function Panel({ widget: w }: { widget: Widget }) {
       await source.write(name, { id, ...args });
       if (!keepDraft) {
         set(undefined);
+        setDate('');
         if (editing) read();
       }
     } catch (e) {
@@ -93,17 +121,17 @@ export function Panel({ widget: w }: { widget: Widget }) {
   function submit() {
     if (shape === 'words') return write('set_content', { content: { ...c, text } });
     if (shape === 'question') return answer(text);
-    const entry = { id: crypto.randomUUID(), text };
+    const entry = { id: crypto.randomUUID(), text, ...(dated ? { date } : {}) };
     const at = new Date().toISOString();
     if (shape === 'feed') return write('add_lines', { lines: [{ ...entry, at, who: 'player' }] });
     return write('update_items', { items: [shape === 'pages' ? { ...entry, date: at.slice(0, 10) } : entry] });
   }
   return (
     <>
-      {w.kind === 'timer' && <Timer id={id} />}
-      {w.kind === 'clock' && <Clock />}
-      {!shape && !['timer', 'clock'].includes(w.kind) && (
-        <p>{w.place.surface === 'floor' ? 'Freestanding' : 'Wall-mounted'} {w.kind} · {Math.round(w.place.size * 100)}% size</p>
+      {!shape && (
+        <p>
+          {w.place.surface === 'floor' ? 'Freestanding' : 'Wall-mounted'} {w.kind} · {Math.round(w.place.size * 100)}% size
+        </p>
       )}
       {shape === 'words' && !editing && (
         <>
@@ -112,17 +140,22 @@ export function Panel({ widget: w }: { widget: Widget }) {
         </>
       )}
       {shape === 'list' &&
-        c.items?.map((i) => (
+        rows.map((i) => (
           <section className="item" key={i.id}>
-            <label>
-              <input
-                aria-disabled={busy}
-                type="checkbox"
-                checked={!!i.done}
-                onChange={() => write('update_items', { items: [{ id: i.id, done: !i.done }] }, true)}
-              />
-              <span>{i.text}</span>
-            </label>
+            {dated && <strong>{entryDate(i) || 'Missing date'} </strong>}
+            {ticks(i.done) ? (
+              <label>
+                <input
+                  aria-disabled={busy}
+                  type="checkbox"
+                  checked={!!i.done}
+                  onChange={() => write('update_items', { items: [{ id: i.id, done: !i.done }] }, true)}
+                />
+                <span>{i.text}</span>
+              </label>
+            ) : (
+              <span>{dated ? eventText(i) : i.text}</span>
+            )}
             {i.detail && <Markdown text={i.detail} />}
             <Link url={i.link} />
           </section>
@@ -182,36 +215,51 @@ export function Panel({ widget: w }: { widget: Widget }) {
               <div>{card.back}</div>
             </details>
           ))}
-          {!editing && c.options?.map((o) => (
-            <button key={o.id} aria-pressed={c.answer === o.id} aria-disabled={busy} onClick={() => answer(o.id)}>
-              {c.answer === o.id ? '✓ ' : ''}
-              {o.text}
-            </button>
-          ))}
+          {!editing &&
+            c.options?.map((o) => (
+              <button key={o.id} aria-pressed={c.answer === o.id} aria-disabled={busy} onClick={() => answer(o.id)}>
+                {c.answer === o.id ? '✓ ' : ''}
+                {o.text}
+              </button>
+            ))}
           {!editing && c.answer && !c.options?.some((o) => o.id === c.answer) && <Markdown text={c.answer} />}
         </>
       )}
       {!w.content && shape && shape !== 'words' && !editing && <p>Nothing here yet.</p>}
       {editable && !editing && (
-        <button className="edit-start" ref={editButton} onClick={() => {
-          edit(true);
-          requestAnimationFrame(() => field.current?.focus());
-        }}>
+        <button
+          className="edit-start"
+          ref={editButton}
+          onClick={() => {
+            edit(true);
+            requestAnimationFrame(() => field.current?.focus());
+          }}
+        >
           {shape === 'words' ? 'Edit' : c.answer ? 'Edit answer' : 'Answer'}
         </button>
       )}
       {editor && (!editable || editing) && (
         <form
           className="editor"
-          onReset={editable ? (e) => {
-            e.preventDefault();
-            if (!busy) read();
-          } : undefined}
+          onReset={
+            editable
+              ? (e) => {
+                  e.preventDefault();
+                  if (!busy) read();
+                }
+              : undefined
+          }
           onSubmit={(e) => {
             e.preventDefault();
             if (draft !== undefined && (text.trim() || shape === 'words')) void submit();
           }}
         >
+          {dated && (
+            <label className="field">
+              Date
+              <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+          )}
           <label className="field">
             {editor[0]}
             <textarea
@@ -233,10 +281,19 @@ export function Panel({ widget: w }: { widget: Widget }) {
             <button className="primary" disabled={busy || draft === undefined || (!text.trim() && shape !== 'words')}>
               {editor[1]}
             </button>
-            {editable && <button className="cancel-edit" type="button" disabled={busy} onClick={() => {
-              set(undefined);
-              read();
-            }}>Cancel</button>}
+            {editable && (
+              <button
+                className="cancel-edit"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  set(undefined);
+                  read();
+                }}
+              >
+                Cancel
+              </button>
+            )}
             <small>Ctrl or ⌘ + Enter</small>
           </div>
         </form>

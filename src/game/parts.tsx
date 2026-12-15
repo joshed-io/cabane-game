@@ -1,3 +1,4 @@
+import { title } from './lettering';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -69,7 +70,7 @@ export function Interactable({
       rotation={[0, p.rotY, 0]}
       userData={{ widgetId: p.widget.id }}
     >
-      <Bake>{children}</Bake>
+      <Bake>{children}{plates[p.widget.kind] && <Plate widget={p.widget} at={plates[p.widget.kind]!}/>}</Bake>
     </group>
   );
 }
@@ -308,4 +309,28 @@ export function glyphTexture(key: string, glyph: string, bg: string, fg: string)
     ctx.fillText(glyph, w / 2, h / 2 + 2);
     grain(ctx, r, w, h, 0.02);
   });
+}
+
+// Where the object itself has no writing surface, use the frame or table edge.
+const plates: Record<string,[number,number,number]> = {
+  painting:[.94,-.49,.072],gallery:[.94,-.49,.072],clock:[.54,-.22,.065],
+  mailbox:[.72,-.39,.16],choice:[1,.55,.045]
+};
+const tablePlate:[number,number,number]=[.69,-.046,.406];
+for(const name of ['flashcards','quiz','tray','answerphone','documents','frame']) plates[name]=tablePlate;
+
+function Plate({widget,at:[width,y,z]}:{widget:Widget;at:[number,number,number]}) {
+  const c=widget.content;
+  const hint = widget.shape==='pictures' && !c?.pictures?.length?'No pictures yet':
+    widget.kind==='documents' && !c?.pages?.length?'No papers yet':
+    widget.kind==='tray' && !c?.items?.length?'Tray empty':
+    widget.kind==='flashcards' && !c?.cards?.length?'No cards yet':
+    widget.shape==='question' && !c?.prompt?'No question yet':'';
+  const tex=useTexture(()=>drawnTexture(168,36,widget.id,(ctx,_r,w,h)=>{
+    ctx.fillStyle='#382818';ctx.fillRect(0,0,w,h);ctx.fillStyle='#ffedbe';
+    title(ctx,widget.label,4,1,w-8,hint?22:34,17);
+    if(hint){ctx.font='11px '+FONT;ctx.textAlign='center';ctx.fillText(hint,w/2,33);}
+  }),[widget.label,hint]);
+  return <><Box size={[width,.145,.016]} at={[0,y,z]} color="#947446"/>
+    <Face size={[width-.016,.13]} at={[0,y,z+.01]} map={tex} glow={.25}/></>;
 }

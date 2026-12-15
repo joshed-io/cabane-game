@@ -1,3 +1,4 @@
+import { title } from '../../game/lettering';
 import type { ScoreboardBody } from './fields';
 import { Box, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, fitText, FONT, wrapText } from '../../game/textures';
@@ -22,12 +23,13 @@ export default function Scoreboard({ p, style, glow }: LookProps<ScoreboardBody>
         let top = 4;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        if (widget.title) {
-          ctx.fillStyle = '#e8dcc0';
-          ctx.font = `bold 9px ${FONT}`;
-          ctx.fillText(wrapText(ctx, widget.title.toUpperCase(), w - 16, 1)[0] ?? '', w / 2, 10);
-          top = 19;
+        ctx.fillStyle = '#e8dcc0';
+        title(ctx, widget.label, 5, 2, w - 10, 23, 13);
+        if (!shown.length) {
+          ctx.fillText('No scores yet', w / 2, h / 2);
+          return;
         }
+        top = 27;
         const cols = wide ? shown.length : Math.min(2, shown.length);
         const rows = Math.ceil(shown.length / cols);
         const cw = (w - 8) / cols;
@@ -65,7 +67,7 @@ export default function Scoreboard({ p, style, glow }: LookProps<ScoreboardBody>
           }
         });
       }),
-    [widget.id, widget.title, widget.figures, PW, PH],
+    [widget.id, widget.label, widget.figures, PW, PH],
   );
   const W = PW / 100;
   const H = PH / 100;

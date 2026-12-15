@@ -1,3 +1,4 @@
+import { kinds } from '../shared/kinds.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { localGame, starter } from './local-game.mjs';
@@ -44,7 +45,7 @@ await localGame(async (browser, origin) => {
   const before = await page.evaluate(() => window.__wc.state().player);
   const start = Date.now();
   const { id } = await mcp('create_thing', {
-    kind: 'list',
+    kind: 'checklist',
     title: 'Trip',
     place: { room: 'study', surface: 'back' },
     content: { items: [{ id: 'a', text: 'Book train' }] },
@@ -148,8 +149,10 @@ await localGame(async (browser, origin) => {
   for (const name of ['demo', 'library']) {
     await page.goto(origin + '/?' + name + '&pixels=retro&steady');
     await page.waitForFunction(() => window.__wc?.widgets().length);
-    await page.evaluate(() => window.__wc.goto('room-0'));
-    await page.waitForFunction(() => window.__wc.state().zone === 1);
+    // Three examples now fill the Library sign wall. Aim at the free wall behind the trays.
+    const index = name === 'library' ? Object.keys(kinds).indexOf('tray') : 0;
+    await page.evaluate(i => window.__wc.goto('room-'+i),index);
+    await page.waitForFunction(i => window.__wc.state().zone === i+1,index);
     await key('q');
     await page.waitForFunction(() => window.__wc.state().locked);
     await key('b');

@@ -1,7 +1,8 @@
+import { title } from '../../game/lettering';
 import { clock, type TimerBody } from './fields';
 import { left, useSession } from './session';
 import { Box, Face, Interactable, useTexture, type LookProps } from '../../game/parts';
-import { drawnTexture, FONT, fitText, shade } from '../../game/textures';
+import { drawnTexture, FONT, shade } from '../../game/textures';
 
 /** A desk timer: a wedge with a display, lit while a session runs, showing the time left. */
 export default function Timer({ p, style, glow }: LookProps<TimerBody>) {
@@ -20,9 +21,7 @@ export default function Timer({ p, style, glow }: LookProps<TimerBody>) {
         ctx.font = `bold 30px ${FONT}`;
         ctx.fillText(shown, w / 2, 26);
         ctx.fillStyle = '#9d9483';
-        const label = fitText(ctx, widget.label, w - 12, 14, [10, 9, 8], (px) => `${px}px ${FONT}`);
-        ctx.font = `${label.px}px ${FONT}`;
-        ctx.fillText(label.lines[0] ?? '', w / 2, h - 11);
+        title(ctx, widget.label, 4, 41, w - 8, 22, 12);
       }),
     [widget.id, widget.label, shown, running, session !== null],
   );

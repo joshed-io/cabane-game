@@ -78,6 +78,7 @@ test('signs grow around their centre, yielding to a neighbour, wall edge or door
   const s = sampleWorld('library');
   const sign = s.things.find(t => t.kind === 'sign' && t.place.room !== 'hall')!;
   s.things = [sign];
+  sign.place.x = 3;
   const face = () => buildLayout(project(s)).placements[0]!.footprint;
   expect(face()).toEqual([1.4, 1]);
   sign.content = { text: 'Long paragraph. '.repeat(30) };
@@ -91,4 +92,17 @@ test('signs grow around their centre, yielding to a neighbour, wall edge or door
   expect(face()).toEqual([2, 1.2]);
   sign.place.size = 0.5;
   expect(face()).toEqual([3.2, 2.1]);
+});
+
+test('clipboard grows with tasks, but a clock keeps its space', () => {
+  const s = sampleWorld('library');
+  const clip = s.things.find(t=>t.id==='checklist-full')!;
+  s.things=[clip];
+  clip.place.x=4;
+  const face=()=>buildLayout(project(s)).placements[0]!.footprint;
+  expect(face()).toEqual([2.1,2.1]);
+  clip.content!.items!.splice(6);
+  expect(face()).toEqual([1.9,1.85]);
+  s.things.push({...clip,kind:'clock',id:'clock',content:null,place:{...clip.place,x:5.1}});
+  expect(face()).toEqual([1.5,1.3]);
 });
