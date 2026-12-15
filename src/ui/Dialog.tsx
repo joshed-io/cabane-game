@@ -22,7 +22,7 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
     box.showModal();
     // The editor waits for Tab: a caret in it would swallow the letter that closes the dialog.
     const action = box.querySelector<HTMLElement>(
-      '.panel-body :is(button,input,textarea,select,a[href],summary):not(:disabled,.editor *,.edit-start,.arrange-toggle,.arrange-menu *)',
+      '.panel-body :is(button,input,textarea,select,a[href],summary):not(:disabled,[aria-disabled=true],.editor *,.edit-start,.arrange-toggle,.arrange-menu *)',
     );
     (action ?? box).focus({ preventScroll: true });
     const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
