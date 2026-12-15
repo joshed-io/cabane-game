@@ -25,8 +25,15 @@ export function overlap(buffer: AudioBuffer) {
   return count / buffer.sampleRate;
 }
 
+type Effect = 'lift' | 'set-down';
+
 class Mixer {
+  effects = new Map<Effect, AudioBuffer>();
+  played = { lift: 0, 'set-down': 0 };
+  last?: Effect;
+  activated = false;
   context = new AudioContext();
+  effectGain = this.context.createGain();
   master = this.context.createGain();
   voices = new Map<string, Voice>();
   loads = new Map<string, { abort: AbortController; prepare: () => Promise<AudioBuffer | null> }>();
@@ -36,6 +43,25 @@ class Mixer {
   constructor(readonly worldId: string) {
     this.master.gain.value = 0;
     this.master.connect(this.context.destination);
+    this.effectGain.gain.value = 0;
+    this.effectGain.connect(this.context.destination);
+    for (const name of ['lift', 'set-down'] as const) {
+      void fetch('/sounds/' + name + '.mp3')
+        .then(r => r.arrayBuffer())
+        .then(bytes => this.context.decodeAudioData(bytes))
+        .then(buffer => this.effects.set(name, buffer))
+        .catch(() => console.warn('Handling sound unavailable', name));
+    }
+  }
+  play(name: Effect) {
+    const buffer = this.effects.get(name);
+    if (!buffer || document.hidden || !this.effectGain.gain.value) return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.effectGain);
+    source.start();
+    this.last = name;
+    this.played[name]++;
   }
   load(id: string) {
     if (this.loads.has(id) || this.voices.has(id)) return;
@@ -93,7 +119,8 @@ class Mixer {
     const room = zone === 0 ? world.hall : zone === layout.yard?.zone ? yard : layout.plans[zone - 1]?.room;
     const sound = (r: Room) => r.sound ?? (r === world.hall ? 'hall' : r === yard ? 'yard' : 'room');
     const id = room ? sound(room) : 'none';
-    const master = prefs.muted ? 0 : prefs.volume * (paused() ? 0.55 : 1);
+    this.effectGain.gain.value = prefs.muted ? 0 : prefs.volume;
+    const master = this.effectGain.gain.value * (paused() ? 0.55 : 1);
     if (master !== this.masterLevel) {
       this.masterLevel = master;
       this.master.gain.setTargetAtTime(master, this.context.currentTime, 0.04);
@@ -139,9 +166,14 @@ class Mixer {
 }
 
 let mixer: Mixer | undefined;
+export function playEffect(name: Effect) {
+  mixer?.play(name);
+}
+
 export function soundState() {
   const m = mixer;
   return m && {
+    effects: { ready: m.effects.size, gain: m.effectGain.gain.value, last: m.last, ...m.played },
     state: m.context.state, master: m.master.gain.value, current: m.current,
     tracks: [...m.voices].map(([id,v]) => ({ id, gain: v.gain.gain.value, started: v.started,
       elapsed: m.context.currentTime - v.started, level: v.gain.gain.value * m.master.gain.value })),
@@ -155,22 +187,24 @@ export function useSound(id: string | undefined, world: World, layout: Layout) {
   latest.current = { world, layout, prefs };
   useEffect(() => {
     let alive = true;
+    // Decode the two short effects on entry. Start ambience on the first gesture.
+    if (window.AudioContext) mixer = new Mixer(id ?? '');
     if (id) void call<Preferences>('GET', path).then(p => { if (alive) set(p); }).catch(() => {
       if (alive) { fail(true); set({ ...defaults, muted: true }); }
     });
     function update() {
       const { world, layout, prefs } = latest.current;
-      if (prefs && !document.hidden) mixer?.update(world, layout, prefs);
+      if (mixer?.activated && prefs && !document.hidden) mixer.update(world, layout, prefs);
     }
     function unlock() {
-      if (document.hidden || !window.AudioContext) return;
-      mixer ??= new Mixer(id ?? '');
+      if (document.hidden || !mixer) return;
+      mixer.activated = true;
       if (mixer.context.state !== 'running') void mixer.context.resume();
       update();
     }
     function visibility() {
       if (document.hidden) void mixer?.context.suspend();
-      else if (mixer) unlock();
+      else if (mixer?.activated) unlock();
     }
     window.addEventListener('keydown', unlock, true);
     window.addEventListener('click', unlock, true);
@@ -188,7 +222,9 @@ export function useSound(id: string | undefined, world: World, layout: Layout) {
       mixer = undefined;
     };
   }, [id]);
-  useEffect(() => { if (prefs) mixer?.update(world, layout, prefs); }, [prefs, world, layout]);
+  useEffect(() => {
+    if (prefs && mixer?.activated) mixer.update(world, layout, prefs);
+  }, [prefs, world, layout]);
   const pending = useRef(Promise.resolve());
   const revision = useRef(0);
   function change(next: Preferences) {
