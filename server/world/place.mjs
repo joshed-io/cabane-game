@@ -1,7 +1,7 @@
 import { kinds } from '../../shared/kinds.mjs';
 import { check } from './schema.mjs';
 
-import { nearest, epsilon } from '../../shared/space.mjs';
+import { nearest, epsilon, obstruction } from '../../shared/space.mjs';
 export function locate(room, things, kind, input, skip) {
   check(room, 'Choose a room id from get_world', 404);
   const { surfaces } = kinds[kind];
@@ -9,13 +9,14 @@ export function locate(room, things, kind, input, skip) {
   check((p.x === undefined) === (p.y === undefined), 'Send both x and y, or omit both');
   check(!p.surface || surfaces.includes(p.surface), 'For ' + kind + ' use ' + surfaces.join(' or '));
   check(!p.turn || surfaces.includes('floor'), 'Only floor things can turn');
+  const reason = obstruction(room, kind, p);
   const order = p.surface ? [p.surface, ...surfaces.filter((s) => s !== p.surface)] : surfaces;
   for (const surface of order) {
     const spot = nearest(room, things, kind, { ...p, surface }, skip);
     if (!spot) continue;
     if ((p.surface && p.surface !== surface) || (p.x !== undefined && Math.hypot(spot.x - p.x, spot.y - p.y) > epsilon))
-      check(false, 'Outside the room or overlapping. Try place ' + JSON.stringify(spot), 409);
+      check(false, (reason ? reason + '. ' : '') + 'Outside the room or overlapping. Try place ' + JSON.stringify(spot), 409);
     return spot;
   }
-  check(false, 'No space. Reduce size or choose another room', 409);
+  check(false, (reason ? reason + '. ' : '') + 'No space. Reduce size or choose another room', 409);
 }

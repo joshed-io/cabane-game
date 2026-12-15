@@ -1,3 +1,4 @@
+import { spaces, nearest, epsilon } from '../../shared/space.mjs';
 import { randomId } from '../crypto.mjs';
 import { kinds } from '../../shared/kinds.mjs';
 import { check, parse, tools, guide, shapes } from './schema.mjs';
@@ -7,6 +8,8 @@ import { reserve } from './pictures.mjs';
 const json = JSON.stringify;
 const equal = (a, b) => json(a) === json(b);
 const decode = (row) => JSON.parse(row.data);
+// Mirror the rooms primary key for ties, including a proposed insert.
+const roomOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const special = (r) => ['hall', 'yard'].includes(r.kind);
 function page(rows, limit, key) {
   const more = rows.length > limit;
@@ -88,13 +91,30 @@ async function run(db, actor, name, args, origin, now) {
     await db.commit(w.seq, changes);
     return { ...result, seq: w.seq + changes.length };
   }
-  const rooms = (await db.all('SELECT data FROM rooms WHERE @scope')).map(decode).sort((a, b) => a.order - b.order);
+  const rooms = (await db.all('SELECT data FROM rooms WHERE @scope')).map(decode).sort(roomOrder);
   const things = (await db.all('SELECT data FROM things WHERE @scope')).map(decode);
   const roomFor = (id) => rooms.find((r) => r.id === id);
   if (name === 'get_world') return { ...w, settings: JSON.parse(w.settings), rooms, things };
+  const plan = spaces(rooms);
+  // A pre-existing unsupported piece can stay until its owner lifts it.
+  // Don't let a new door or a shorter passage strand another one.
+  function checkPlan(next) {
+    const after = spaces(next.sort(roomOrder));
+    for (const { id, kind, place } of things) {
+      const fits = room => {
+        const spot = nearest(room, [], kind, place);
+        return spot && Math.hypot(spot.x - place.x, spot.y - place.y) <= epsilon;
+      };
+      if (fits(plan.get(place.room)) && !fits(after.get(place.room))) {
+        const spot = nearest(after.get(place.room), things, kind, place, id);
+        check(false, 'Move thing ' + id + ' clear of the new wall or doorway first.' + (spot ? ' Try place ' + json(spot) : ''), 409);
+      }
+    }
+  }
   if (name === 'create_room') {
     check(rooms.length < 50, 'Remove an empty room first (50 maximum)');
     const room = { id: randomId(), kind: 'room', style: 'cabin', order: rooms.length, width: 4, depth: 4, note: '', ...a };
+    checkPlan([...rooms, room]);
     change('room.created', { room: room.id }, Object.keys(room), 'INSERT INTO rooms VALUES(?,?,?)', w.id, room.id, json(room));
     return finish(room);
   }
@@ -104,12 +124,13 @@ async function run(db, actor, name, args, origin, now) {
     const inside = things.filter((t) => t.place?.room === id);
     if (name === 'delete_room') {
       check(!special(old) && !inside.length, 'Only empty ordinary rooms can be removed');
+      checkPlan(rooms.filter(r => r !== old));
       change('room.deleted', { room: id }, [], 'DELETE FROM rooms WHERE world=? AND id=?', w.id, id);
       return finish({ id });
     }
     check(!special(old) || !a.kind, 'Keep the hall and yard kinds');
     const r = { ...old, ...a };
-    if (r.width !== old.width || r.depth !== old.depth) for (const t of inside) locate(r, [], t.kind, t.place, t.id);
+    if (r.width !== old.width || r.depth !== old.depth || r.order !== old.order) checkPlan(rooms.map(row => row === old ? r : row));
     const keys = Object.keys(a).filter((k) => old[k] !== r[k]);
     if (keys.length)
       change('room.updated', { room: id }, keys, 'UPDATE rooms SET data=? WHERE world=? AND id=?', json(r), w.id, id);
@@ -135,7 +156,7 @@ async function run(db, actor, name, args, origin, now) {
       title,
       flag,
       ref,
-      place: locate(place ? roomFor(place.room) : (roomFor('study') ?? roomFor('hall')), things, kind, place ?? {}),
+      place: locate(place ? plan.get(place.room) : (plan.get('study') ?? plan.get('hall')), things, kind, place ?? {}),
     };
     things.push(t);
     change(
@@ -238,11 +259,11 @@ async function run(db, actor, name, args, origin, now) {
             .filter((k) => kinds[k].shape === shape)
             .join(', '),
       );
-      if (t.kind !== old.kind) locate(roomFor(t.place.room), things, t.kind, t.place, id);
+      if (t.kind !== old.kind) locate(plan.get(t.place.room), things, t.kind, t.place, id);
       break;
     }
     case 'move_thing': {
-      t.place = locate(roomFor(a.place.room), things, t.kind, a.place, id);
+      t.place = locate(plan.get(a.place.room), things, t.kind, a.place, id);
       type = 'thing.moved';
       break;
     }

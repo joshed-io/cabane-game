@@ -1,3 +1,4 @@
+import { spaces, type Space } from '../../shared/space.mjs';
 import { kinds } from '../../shared/kinds.mjs';
 import type { Decor, Place, Room, Widget, World } from './schema';
 import type { Outside, OutsideStyle, SkyName, YardPlace } from './outside';
@@ -66,7 +67,7 @@ export type Obstacle = { x: number; z: number; r: number };
 
 /** A table the game put in a room for the things that sit on one. Its front faces the door, like anything on the floor. */
 export type Table = { key: string; zone: number; x: number; z: number; rotY: number; size: number; wide: boolean };
-export type Frame = { room: Room; x0: number; z0: number; angle: number };
+export type Frame = { room: Space; x0: number; z0: number; angle: number };
 export type Layout = {
   frames: Frame[];
   cols: number;
@@ -154,7 +155,7 @@ export function facePose(face: Face, y: number, off = 0.04): Pose {
 
 // A frame starts at the left corner by the door. Rotate its local
 // right and forward axes into world space once, including south rooms.
-function furnish(l: Layout, room: Room, zone: number, x0: number, z0: number, angle: number) {
+function furnish(l: Layout, room: Space, zone: number, x0: number, z0: number, angle: number) {
   const frame = { room, x0, z0, angle };
   l.frames[zone] = frame;
   for (const widget of room.widgets) {
@@ -201,6 +202,9 @@ export function poseAt({ room, x0, z0, angle }: Frame, place: Place) {
     v = y,
     rotY = angle - (turn * Math.PI) / 2;
   switch (surface) {
+    case 'end':
+      v = room.len! * CELL - 0.03;
+      break;
     case 'back':
       v = depth - 0.03;
       break;
@@ -243,31 +247,25 @@ export function buildLayout(world: World, plan = planHouse(world)): Layout {
     yard: plan.yard ? { ...plan.yard, stands: [] } : undefined,
     plans: plan.plans.map((p, i) => ({ ...p, room: world.rooms[i]! })),
   };
+  const planRooms = spaces([world.hall, ...world.rooms, ...(outside ? [outside.room] : [])]);
   for (const p of l.plans) {
     const flip = p.side === 'south';
-    furnish(l, p.room, p.zone, (p.x0 + (flip ? p.w : 0)) * CELL, (p.z0 + (flip ? 0 : p.d)) * CELL, flip ? Math.PI : 0);
+    furnish(l, planRooms.get(p.room.id)!, p.zone, (p.x0 + (flip ? p.w : 0)) * CELL, (p.z0 + (flip ? 0 : p.d)) * CELL, flip ? Math.PI : 0);
   }
   // The hall's stored rectangle is the foyer. The passage to the rooms continues beyond it.
-  furnish(l, world.hall, 0, l.hall.cx0 * CELL, l.hall.cz0 * CELL, -Math.PI / 2);
+  furnish(l, planRooms.get(world.hall.id)!, 0, l.hall.cx0 * CELL, l.hall.cz0 * CELL, -Math.PI / 2);
   if (outside && l.yard)
-    furnish(l, outside.room, l.yard.zone, (1 + outside.room.depth) * CELL, cellCentre(l.yard.door.cz) + outside.room.width, Math.PI / 2);
+    furnish(l, planRooms.get(outside.room.id)!, l.yard.zone, (1 + outside.room.depth) * CELL, cellCentre(l.yard.door.cz) + outside.room.width, Math.PI / 2);
   return l;
 }
 function buildHouse(world: World): Layout {
-  const foyer = world.hall.depth,
-    HALL_W = world.hall.width;
-  // Each room goes to whichever side of the hall is shorter so far.
-  type Sized = { room: Room; w: number; d: number; x0: number; side: 'north' | 'south' };
-  const cursor = { north: 1 + foyer, south: 1 + foyer };
-  const sized: Sized[] = world.rooms.map((room) => {
-    const side = cursor.north <= cursor.south ? 'north' : 'south';
-    const s = { w: room.width, d: room.depth };
-    const x0 = cursor[side];
-    cursor[side] += s.w + 1;
-    return { room, ...s, x0, side };
+  const HALL_W = world.hall.width;
+  const plan = spaces([world.hall, ...world.rooms]);
+  const sized = world.rooms.map(room => {
+    const { side, start } = plan.get(room.id)!;
+    return { room, w: room.width, d: room.depth, x0: 1 + start!, side: side! };
   });
-
-  const hallLen = Math.max(foyer + 2, cursor.north - 2, cursor.south - 2);
+  const hallLen = plan.get(world.hall.id)!.len!;
   const cols = hallLen + 2;
   const dn = Math.max(0, ...sized.filter((s) => s.side === 'north').map((s) => s.d));
   const ds = Math.max(0, ...sized.filter((s) => s.side === 'south').map((s) => s.d));

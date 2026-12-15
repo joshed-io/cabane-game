@@ -460,3 +460,38 @@ it('keeps listening preferences with the account and out of MCP', async () => {
   expect((await request(path, undefined, auth(token), 'GET')).status).toBe(401);
   expect((await request(path, { ...audio, volume: -1 }, { cookie }, 'PUT')).status).toBe(400);
 });
+
+it('reserves the real doorways for both writers and for the automatic search', async () => {
+  const spot = (room, surface, x, y = 1.5) => ({ room, surface, x, y });
+  const { id } = await call('create_thing', { kind: 'note', place: spot('hall', 'left', 10) });
+  const south = await call('create_room', { name: 'South' });
+  for (const place of [
+    spot('study', 'front', 3), spot('study', 'front', 4.6), spot(south.id, 'front', 5),
+    spot('hall', 'left', 13), spot('hall', 'right', -5), spot('hall', 'front', 7),
+    spot('hall', 'back', 3), spot('study', 'end', 2),
+  ]) {
+    await call('create_thing', { kind: 'note', place }, token, /No wall here/);
+    await call('move_thing', { id, place }, token, /No wall here/);
+    expect((await request(base + '/ops/move_thing', { id, place }, { cookie })).status).toBe(409);
+  }
+  for (const place of [spot('study','floor',5,0.8), spot('hall','floor',0.9,13), spot('hall','floor',7,13), spot('hall','floor',1,1)])
+    await call('create_thing', { kind: 'table', place }, token, /Keep doorway clear/);
+  const auto = await call('create_thing', { kind: 'note', place: { room: 'study', surface: 'front' } });
+  expect(auto.place.x).toBeCloseTo(4.7);
+  for (const place of [spot('hall','right',-2),spot('hall','end',4),spot('hall','left',10)])
+    expect((await call('move_thing', { id, place })).place).toMatchObject(place);
+  await call('update_room', { id: 'study', width: 3 }, token, /Move thing/);
+  await call('create_room', { name: 'Extension' });
+  expect((await call('get_thing', { id })).place).toMatchObject(spot('hall','left',10));
+});
+
+it('keeps a legacy doorway piece readable and movable without silently repairing it', async () => {
+  const { things } = await call('get_world');
+  const { id } = things[0];
+  const old = { room:'study', surface:'front', x:3, y:1.5, size:1, turn:0 };
+  await db.run("UPDATE things SET data=json_set(data,'$.place',json(?)) WHERE id=?", [JSON.stringify(old), id]);
+  await call('create_room', { name: 'Annex' });
+  expect((await call('get_thing',{ id })).place).toEqual(old);
+  await play('move_thing',{ id, place:{ ...old, x:1 } });
+  expect((await call('get_thing',{ id })).place.x).toBe(1);
+});

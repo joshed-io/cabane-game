@@ -144,12 +144,12 @@ export function CarryHint() {
   const floor = kinds[hand.kind]!.surfaces.includes('floor');
   return (
     <>
-      <div className="carry" data-invalid={!!reason}>
+      <div className="carry" data-invalid={!!reason || !!issue}>
         <b>{hand.kind}</b> · {Math.round(hand.size * 100)}% {floor && ' · ' + hand.turn * 90 + '°'} ·{' '}
-        {saving ? 'Saving…' : reason || 'G Place'}
+        {saving ? 'Saving…' : reason || (issue ? 'G Retry' : 'G Place')} · Esc cancel
         {issue && <div role="alert">{issue}</div>}
       </div>
-      <div className="hint">+ / − size · {floor && 'R turn · '}Esc cancel · Q mouse · 10 cm snap</div>
+      <div className="hint">+ / − size · {floor && 'R turn · '}Q mouse · 10 cm snap</div>
     </>
   );
 }

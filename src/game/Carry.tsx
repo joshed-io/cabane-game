@@ -4,7 +4,7 @@ import { Vector3, DoubleSide, type Group, type MeshBasicMaterial } from 'three';
 import { kinds } from '../../shared/kinds.mjs';
 import { explain } from '../account/api';
 import type { Source } from '../source/types';
-import { preview } from '../world/build';
+import { aimPlace } from '../world/build';
 import type { Layout } from '../world/layout';
 import type { Widget } from '../world/schema';
 import { playEffect } from './audio';
@@ -18,14 +18,16 @@ export function take(kind: string, widget?: Widget) {
 
 export function buildKey(code: string, repeat: boolean, source: Source) {
   const { hand, saving, target } = game.get();
+  if (hand && code === 'Escape') {
+    if (!repeat) game.set({ hand: null, issue: '', reason: '' });
+    return true;
+  }
   if (saving) return false;
   if (!hand) {
     if (code === 'KeyG' && target && !repeat) take(target.kind, target);
     else return false;
   } else if (code === 'KeyG') {
     if (!repeat) void drop(source);
-  } else if (code === 'Escape') {
-    if (!repeat) game.set({ hand: null, issue: '' });
   } else if (code === 'KeyR') {
     if (!repeat && kinds[hand.kind]!.surfaces.includes('floor')) game.set({ hand: { ...hand, turn: (hand.turn + 1) % 4 }, issue: '' });
   } else if (['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(code)) {
@@ -47,7 +49,7 @@ export async function drop(source: Source) {
     game.set({ hand: null });
     playEffect('set-down');
   } catch (e) {
-    game.set({ issue: explain(e) });
+    if (game.get().hand === hand) game.set({ issue: explain(e) });
   } finally {
     game.set({ saving: false });
   }
@@ -62,12 +64,13 @@ export function Carry({ layout }: { layout: Layout }) {
   const direction = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     if (!hand || !root.current) return;
-    const frame = layout.frames[game.get().zone];
-    const hit = frame && !paused() ? preview(frame, camera.position, camera.getWorldDirection(direction), hand) : null;
+    const hit = !paused() ? aimPlace(layout, camera.position, camera.getWorldDirection(direction), hand) : null;
+    if (game.get().issue && JSON.stringify(ghost.hit?.place) !== JSON.stringify(hit?.place)) game.set({ issue: '' });
     ghost.hit = hit;
     ghost.hand = hand;
     root.current.visible = !!hit;
-    game.set({ reason: hit?.reason ?? 'Step inside a room, the foyer or the yard plot' });
+    const outside = game.get().zone === layout.yard?.zone;
+    game.set({ reason: hit?.reason ?? (outside ? 'Step onto the yard plot' : 'Aim into the room or hall') });
     if (!hit) return;
     const { pose, place } = hit;
     const floor = place.surface === 'floor';

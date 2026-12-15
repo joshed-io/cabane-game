@@ -39,7 +39,7 @@ export function starter(owner, name, now) {
       title: 'Welcome',
       ref: null,
       flag: false,
-      place: { room: 'hall', surface: 'back', x: 4, y: 1.5, size: 1, turn: 0 },
+      place: { room: 'hall', surface: 'left', x: 4, y: 1.5, size: 1, turn: 0 },
     },
     'thing.created',
   );

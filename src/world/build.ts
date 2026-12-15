@@ -1,6 +1,6 @@
 import { kinds } from '../../shared/kinds.mjs';
-import { nearest, epsilon } from '../../shared/space.mjs';
-import { CELL, PLAYER_R, poseAt, type Frame } from './layout';
+import { nearest, epsilon, obstruction } from '../../shared/space.mjs';
+import { CELL, PLAYER_R, poseAt, type Frame, zoneAt, type Layout, DOOR_H } from './layout';
 import type { Place } from './schema';
 
 export type Hand = { id?: string; kind: string; size: number; turn: number };
@@ -23,8 +23,8 @@ export function preview(frame: Frame, origin: Point, direction: Point, hand: Han
   const [u, v] = local(origin.x - x0, origin.z - z0);
   const [du, dv] = local(direction.x, direction.z);
   const w = room.width * CELL,
-    d = room.depth * CELL;
-  if (u < 0 || u > w || v < 0 || v > d) return null;
+    d = (room.len ?? room.depth) * CELL;
+  if (u < -epsilon || u > w + epsilon || v < -epsilon || v > d + epsilon) return null;
   const tx = Math.abs(du) < 1e-8 ? Infinity : ((du > 0 ? w : 0) - u) / du;
   const tz = Math.abs(dv) < 1e-8 ? Infinity : ((dv > 0 ? d : 0) - v) / dv;
   const ty = direction.y < 0 ? -origin.y / direction.y : Infinity;
@@ -32,8 +32,8 @@ export function preview(frame: Frame, origin: Point, direction: Point, hand: Han
   if (!Number.isFinite(t)) return null;
   const a = u + t * du,
     b = v + t * dv;
-  const surface = t === ty ? 'floor' : t === tx ? (du > 0 ? 'right' : 'left') : dv > 0 ? 'back' : 'front';
-  const x = surface === 'front' ? w - a : surface === 'left' ? b : surface === 'right' ? d - b : a;
+  const surface = t === ty ? 'floor' : t === tx ? (du > 0 ? 'right' : 'left') : dv > 0 ? (room.len ? 'end' : 'back') : 'front';
+  const x = surface === 'front' ? w - a : surface === 'left' ? b : surface === 'right' ? room.depth * CELL - b : a;
   const y = surface === 'floor' ? b : origin.y + t * direction.y;
   const { size, turn, kind, id } = hand;
   const place = { room: room.id, surface, x: snap(x), y: snap(y), size, turn };
@@ -46,7 +46,27 @@ export function preview(frame: Frame, origin: Point, direction: Point, hand: Han
     : tooNear
       ? 'Step back'
       : !fits(frame, kind, place, id)
-        ? 'No space here'
+        ? obstruction(room, kind, place) || 'No space here'
         : '';
   return { place, pose, reason };
+}
+
+// A threshold belongs to a zone but sits outside its furnishing rectangle.
+// Follow the ray through the open end, never through a jamb or lintel.
+export function aimPlace(layout: Layout, origin: Point, dir: Point, hand: Hand) {
+  const cx = Math.floor(origin.x / CELL), cz = Math.floor(origin.z / CELL);
+  let frame = layout.frames[zoneAt(layout, origin.x, origin.z)];
+  if (layout.door[cz * layout.cols + cx]) {
+    const front = frame?.room.kind === 'hall';
+    const speed = front ? dir.x : dir.z;
+    if (Math.abs(speed) < epsilon) return null;
+    const edge = ((front ? cx : cz) + Number(speed > 0)) * CELL;
+    const t = (edge - (front ? origin.x : origin.z)) / speed;
+    const x = origin.x + dir.x * t, z = origin.z + dir.z * t, y = origin.y + dir.y * t;
+    const across = front ? z - cz * CELL : x - cx * CELL;
+    if (across < 0 || across > CELL || y < 0 || y > DOOR_H) return null;
+    frame = layout.frames[zoneAt(layout, x + dir.x * 0.0001, z + dir.z * 0.0001)];
+    origin = { x, y, z };
+  }
+  return frame ? preview(frame, origin, dir, hand) : null;
 }
