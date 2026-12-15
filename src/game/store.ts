@@ -7,8 +7,10 @@ import type { Widget } from '../world/schema';
 // every frame, so it's a plain object nobody subscribes to; the rest changes
 // rarely and re-renders whoever reads it.
 
-const idle = { soundOpen: false, catalogue: false, hand: null, saving: false, issue: '', reason: '' };
+type Showroom = 'off' | 'loading' | 'ready' | 'failed';
+const idle = { showroom: 'off' as Showroom, soundOpen: false, catalogue: false, hand: null, saving: false, issue: '', reason: '' };
 export type GameState = {
+  showroom: Showroom;
   soundOpen: boolean;
   catalogue: boolean;
   hand: Hand | null;
@@ -61,3 +63,7 @@ export const interactables = new Map<string, THREE.Object3D>();
 
 // The last displayed candidate. Only its explanation needs a HUD render.
 export const ghost: { hand?: Hand; hit?: ReturnType<typeof preview> } = {};
+
+export function toggleShowroom() {
+  game.set({ showroom: game.get().showroom === 'off' ? 'loading' : 'off' });
+}

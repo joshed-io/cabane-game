@@ -41,8 +41,10 @@ export function sampleWorld(id: string): Snapshot {
     const { shape, surfaces } = kinds[kind]!;
     const floor = surfaces[0] === 'floor';
     const surface = floor ? 'floor' : ['back', 'left', 'right'][Math.floor(n / 4)]!;
-    const x = 1 + (n % 4) * 2,
-      y = floor ? 2 + Math.floor(n / 4) * 2 : 1.55;
+    // Leave room to see the entire bench from the showroom doorway.
+    const showroom = library && kind === 'bench' && room !== 'yard';
+    const x = showroom ? 4 : 1 + (n % 4) * 2,
+      y = showroom ? 4.5 : floor ? 2 + Math.floor(n / 4) * 2 : 1.55;
     things.push({
       id: 'thing-' + things.length,
       title: kind[0].toUpperCase() + kind.slice(1),

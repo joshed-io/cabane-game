@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
+import { Component, type ReactNode, Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Source } from '../source/types';
@@ -11,7 +11,7 @@ import { Daylight, FOG, Lights, Outdoors, Sky, Yard, usePhase } from './outside'
 import { Bake, Box, Markers } from './parts';
 import { Inside, Item, Rooms, shadowsStale } from './rooms';
 import { DAYLIGHT, type Phase } from './sky';
-import { player } from './store';
+import { game, player, useGame } from './store';
 import { styleTextures } from './textures';
 import { TableView } from './table';
 import { DoorSigns, WidgetView } from './widgets';
@@ -21,7 +21,16 @@ const Effects = lazy(() => import('./Effects'));
 
 export { FOG };
 
-type SurfaceMesh = { key: string; geometry: THREE.BufferGeometry; map: THREE.Texture };
+const Showroom = lazy(() => import('./showroom/Showroom'));
+
+class AssetBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { game.set({ showroom: 'failed' }); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+export type SurfaceMesh = { kind: import('./geometry').SurfaceKind; key: string; geometry: THREE.BufferGeometry; map: THREE.Texture };
 
 /** Walls, floors and ceilings, one mesh per zone, style and kind, by zone. Built once for the layout; `Surfaces` draws one zone's. */
 function useSurfaces(layout: Layout): Map<number, SurfaceMesh[]> {
@@ -34,7 +43,7 @@ function useSurfaces(layout: Layout): Map<number, SurfaceMesh[]> {
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(s.uvs, 2));
       geometry.setIndex(s.indices);
       const list = byZone.get(s.zone) ?? [];
-      list.push({ key: `${s.style.key}/${s.kind}`, geometry, map: styleTextures(s.style)[s.kind] });
+      list.push({ kind: s.kind, key: `${s.style.key}/${s.kind}`, geometry, map: styleTextures(s.style)[s.kind] });
       byZone.set(s.zone, list);
     }
     return byZone;
@@ -249,9 +258,24 @@ function Things({
   surfaces: Map<number, SurfaceMesh[]>;
 }) {
   const style = layout.styles[zone]!;
-  return (
+  const enabled = useGame(s => s.showroom !== 'off');
+  const preview = source.id === 'library' && layout.plans[zone - 1]?.room.name === 'bench' && enabled;
+  const bench = preview ? layout.props.find(p => p.zone === zone && p.decor.type === 'bench') : undefined;
+  const painted = (
     <>
       <Surfaces meshes={surfaces.get(zone)} />
+      {bench && <Inside><Bake><DecorView p={bench} style={style} glow={depth} phase={phase} /></Bake></Inside>}
+    </>
+  );
+  return (
+    <>
+      {preview ? (
+        <AssetBoundary fallback={painted}>
+          <Suspense fallback={painted}>
+            <Showroom meshes={surfaces.get(zone) ?? []} bench={bench} />
+          </Suspense>
+        </AssetBoundary>
+      ) : painted}
       {layout.placements
         .filter((p) => p.zone === zone && (p.widget.flag || (!p.widget.decor && p.widget.type !== 'table')))
         .map((p) => (
@@ -276,7 +300,7 @@ function Things({
               <TableView key={t.key} t={t} style={style} />
             ))}
           {layout.props
-            .filter((p) => p.zone === zone)
+            .filter((p) => p.zone === zone && p !== bench)
             .map((p) => (
               <DecorView key={p.key} p={p} style={style} glow={depth} phase={phase} />
             ))}

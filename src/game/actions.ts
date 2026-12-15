@@ -1,6 +1,6 @@
 import type { Source } from '../source/types';
 import { buildKey, drop } from './Carry';
-import { game, paused } from './store';
+import { game, paused, toggleShowroom } from './store';
 
 export function interact(source: Source) {
   if (paused()) return;
@@ -12,7 +12,9 @@ export function interact(source: Source) {
 // Walking shortcuts only. Once a dialog opens it owns the keyboard.
 export function actionKey(e: KeyboardEvent, source: Source) {
   if (buildKey(e.code, e.repeat)) return true;
-  if (e.code === 'KeyV') {
+  if (source.id === 'library' && e.code === 'KeyL') {
+    if (!e.repeat) toggleShowroom();
+  } else if (e.code === 'KeyV') {
     if (!e.repeat) game.set({ soundOpen: true });
   } else if (e.code === 'KeyM') {
     if (!e.repeat) game.set({ mapOpen: true });

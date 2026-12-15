@@ -7,7 +7,7 @@ import { attentionOf } from '../world/schema';
 import { useGameContext } from './context';
 import { poseFacing } from './Player';
 import { aimPoint } from './aim';
-import { game, interactables, player, useGame } from './store';
+import { game, interactables, player, toggleShowroom, useGame } from './store';
 import { canFullscreen, toggleFullscreen, useFullscreen } from './fullscreen';
 
 // Everything drawn over the 3D view, in ordinary HTML: the prompt, the panel a
@@ -26,7 +26,8 @@ export function whereIs(layout: Layout, p: Placement): string {
 }
 
 export function Hud({ onExit }: { onExit: () => void }) {
-  const { world, layout } = useGameContext();
+  const { world, layout, source } = useGameContext();
+  const showroom = useGame(s => s.showroom);
   const target = useGame((s) => s.target);
   const zone = useGame((s) => s.zone);
   const locked = useGame((s) => s.locked);
@@ -40,6 +41,11 @@ export function Hud({ onExit }: { onExit: () => void }) {
           <b>{world.name}</b> › {zoneName(layout, zone)}
         </span>
         <span className="hud-buttons">
+          {source.id === 'library' && layout.plans[zone - 1]?.room.name === 'bench' && (
+            <button onClick={toggleShowroom} aria-pressed={showroom !== 'off'}>
+              {showroom === 'loading' ? 'Loading…' : showroom === 'failed' ? 'Unavailable' : showroom === 'ready' ? 'Use painted' : 'Real materials'} <kbd>L</kbd>
+            </button>
+          )}
           {!carrying && (
             <button onClick={() => game.set({ catalogue: true })}>
               Build <kbd>B</kbd>
