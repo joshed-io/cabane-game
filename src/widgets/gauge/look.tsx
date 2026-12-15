@@ -38,7 +38,14 @@ export default function Gauge({ p, style }: LookProps<GaugeBody>) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = `bold 22px ${FONT}`;
-        ctx.fillText(widget.content ? String(widget.value) : '—', cx, 76);
+        ctx.fillText(widget.content ? String(widget.value) : '—', cx, 76, 58);
+        if (widget.content) {
+          ctx.font = 'bold 12px ' + FONT;
+          ctx.fillText('0', 18, 74);
+          ctx.fillText(String(max), 110, 74, 32);
+          const label = widget.content.label !== widget.label ? widget.content.label : '';
+          title(ctx, [label, widget.content.unit].filter(Boolean).join(' · '), 4, 1, 120, 17, 14);
+        }
         ctx.font = `bold 12px ${FONT}`;
         title(ctx, widget.label, 8, 98, w - 16, 26, 12);
       }),

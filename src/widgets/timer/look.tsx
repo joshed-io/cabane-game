@@ -19,7 +19,7 @@ export default function Timer({ p, style, glow }: LookProps<TimerBody>) {
         ctx.textBaseline = 'middle';
         ctx.fillStyle = running ? '#7dffa0' : session ? '#e8c46a' : '#c9bfa8';
         ctx.font = `bold 30px ${FONT}`;
-        ctx.fillText(shown, w / 2, 26);
+        ctx.fillText(shown, w / 2, 24, w - 6);
         ctx.fillStyle = '#9d9483';
         title(ctx, widget.label, 4, 41, w - 8, 22, 12);
       }),
@@ -27,12 +27,12 @@ export default function Timer({ p, style, glow }: LookProps<TimerBody>) {
   );
   return (
     <Interactable p={p} box={{ size: [0.4, 0.3, 0.4], at: [0, 0.12, 0] }}>
-      <Box size={[0.3, 0.04, 0.2]} at={[0, 0.02, 0]} color={shade(style.wood, -0.1)} />
-      <group position={[0, 0.11, 0]} rotation={[-0.35, 0, 0]}>
-        <Box size={[0.3, 0.17, 0.08]} at={[0, 0, 0]} color="#3a3530" />
-        <Face size={[0.26, 0.138]} at={[0, 0, 0.041]} map={tex} glow={running && glow ? 0.6 : 0.3} />
+      <Box size={[0.52, 0.04, 0.28]} at={[0, 0.02, 0]} color={shade(style.wood, -0.1)} />
+      <group position={[0, 0.18, 0]} rotation={[-0.35, 0, 0]}>
+        <Box size={[0.52, 0.29, 0.08]} at={[0, 0, 0]} color="#3a3530" />
+        <Face size={[0.48, 0.255]} at={[0, 0, 0.041]} map={tex} glow={running && glow ? 0.6 : 0.3} />
       </group>
-      <Box size={[0.06, 0.025, 0.04]} at={[0.09, 0.2, -0.01]} color={running ? '#c4553f' : '#8a8178'} />
+      <Box size={[0.06, 0.025, 0.04]} at={[0.17, 0.33, -0.05]} color={running ? '#c4553f' : '#8a8178'} />
     </Interactable>
   );
 }

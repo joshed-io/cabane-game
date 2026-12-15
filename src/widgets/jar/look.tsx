@@ -3,8 +3,8 @@ import type { JarBody } from './fields';
 import { Face, Interactable, useTexture, type LookProps } from '../../game/parts';
 import { drawnTexture, FONT, grain, shade } from '../../game/textures';
 
-const R = 0.085;
-const H = 0.22;
+const R = 0.148;
+const H = 0.36;
 
 /** A glass jar, filled as far as the count has come, with a paper label giving the count. */
 export default function Jar({ p }: LookProps<JarBody>) {
@@ -21,7 +21,7 @@ export default function Jar({ p }: LookProps<JarBody>) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = `bold 17px ${FONT}`;
-        ctx.fillText(widget.content ? String(widget.value) : '—', w / 2, 14);
+        ctx.fillText(widget.content ? String(widget.value) : '—', w / 2, 14, w - 4);
         title(ctx, widget.label, 2, 23, w - 4, 32, 10, 5);
         grain(ctx, r, w, h, 0.02);
       }),
@@ -47,7 +47,7 @@ export default function Jar({ p }: LookProps<JarBody>) {
         <cylinderGeometry args={[R + 0.006, R + 0.006, 0.03, 28]} />
         <meshLambertMaterial color={shade(fill, -0.35)} />
       </mesh>
-      <Face size={[0.12, 0.105]} at={[0, H * 0.45, R + 0.002]} map={label} glow={0.12} />
+      <Face size={[0.23, 0.2]} at={[0, H * 0.45, R + 0.002]} map={label} glow={0.12} />
     </Interactable>
   );
 }

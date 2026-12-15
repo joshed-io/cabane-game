@@ -7,7 +7,7 @@ import { drawnTexture, fitText, FONT, grain } from '../../game/textures';
 
 /** How far each leaf leans back from upright. */
 const LEAN = 0.38;
-const H = 0.39;
+const H = 0.55;
 
 /** A desk calendar, a tent of two leaves: the front one shows the nearest date to come and what it is. */
 export default function Calendar({ p, style }: LookProps<CalendarBody>) {
@@ -75,12 +75,12 @@ export default function Calendar({ p, style }: LookProps<CalendarBody>) {
     <Interactable p={p} box={{ size: [0.36, 0.3, 0.36], at: [0, 0.13, 0] }}>
       {/* The front leaf, leaning back. */}
       <group position={[0, 0, H * Math.tan(LEAN)]} rotation={[-LEAN, 0, 0]}>
-        <Box size={[0.38, leafH, 0.008]} at={[0, leafH / 2, 0]} color={style.wood} />
-        <Face size={[0.36, leafH - 0.02]} at={[0, leafH / 2, 0.005]} map={tex} glow={0.15} />
+        <Box size={[0.55, leafH, 0.008]} at={[0, leafH / 2, 0]} color={style.wood} />
+        <Face size={[0.53, leafH - 0.02]} at={[0, leafH / 2, 0.005]} map={tex} glow={0.15} />
       </group>
       {/* The back leaf, leaning the other way to meet it. */}
       <group position={[0, 0, -H * Math.tan(LEAN)]} rotation={[LEAN, 0, 0]}>
-        <Box size={[0.38, leafH, 0.008]} at={[0, leafH / 2, 0]} color={style.wood} />
+        <Box size={[0.55, leafH, 0.008]} at={[0, leafH / 2, 0]} color={style.wood} />
       </group>
       {/* The rings along the top. */}
       {[-0.06, -0.02, 0.02, 0.06].map((x) => (

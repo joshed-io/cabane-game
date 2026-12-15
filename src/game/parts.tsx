@@ -7,7 +7,7 @@ import type { Placement } from '../world/layout';
 import type { Widget } from '../world/schema';
 import type { Style } from '../world/style';
 import { picture, type Picture } from './images';
-import { FONT, drawnTexture, grain } from './textures';
+import { FONT, drawnTexture } from './textures';
 import { interactables, useGame } from './store';
 import { bake, type Colour } from './bake';
 import { shown } from './rooms';
@@ -294,43 +294,64 @@ export function usePicture(source: Source, image: string | undefined, zone: numb
   return { pic, failed };
 }
 
-/** A square card with one big glyph on it: a deck's `Aa`, a quiz's `?`. */
-export function glyphTexture(key: string, glyph: string, bg: string, fg: string): THREE.CanvasTexture {
-  return drawnTexture(64, 64, key, (ctx, r, w, h) => {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = fg;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
-    ctx.fillStyle = fg;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `bold 40px ${FONT}`;
-    ctx.fillText(glyph, w / 2, h / 2 + 2);
-    grain(ctx, r, w, h, 0.02);
-  });
+// Where the object itself has no writing surface, use the frame or table edge.
+const plates: Record<string, [number, number, number]> = {
+  painting: [0.94, -0.49, 0.072],
+  gallery: [0.94, -0.49, 0.072],
+  clock: [0.54, -0.22, 0.065],
+  mailbox: [0.72, -0.39, 0.16],
+  choice: [1, 0.55, 0.045],
+};
+const tablePlate: [number, number, number] = [0.69, -0.046, 0.406];
+for (const name of ['answerphone', 'frame']) plates[name] = tablePlate;
+
+function Plate({ widget, at: [width, y, z] }: { widget: Widget; at: [number, number, number] }) {
+  const c = widget.content;
+  const count = c?.pictures?.length ?? 0;
+  const hint =
+    widget.shape === 'pictures' && !count
+      ? 'No pictures yet'
+      : widget.kind === 'gallery'
+        ? '1 of ' + count
+        : widget.shape === 'question' && !c?.prompt
+          ? 'No question yet'
+          : '';
+  const tex = useTexture(
+    () =>
+      drawnTexture(168, 36, widget.id, (ctx, _r, w, h) => {
+        ctx.fillStyle = '#382818';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#ffedbe';
+        title(ctx, widget.label, 4, 1, w - 8, hint ? 22 : 34, 17);
+        if (hint) {
+          ctx.font = '11px ' + FONT;
+          ctx.textAlign = 'center';
+          ctx.fillText(hint, w / 2, 33);
+        }
+      }),
+    [widget.label, hint],
+  );
+  return (
+    <>
+      <Box size={[width, 0.145, 0.016]} at={[0, y, z]} color="#947446" />
+      <Face size={[width - 0.016, 0.13]} at={[0, y, z + 0.01]} map={tex} glow={0.25} />
+    </>
+  );
 }
 
-// Where the object itself has no writing surface, use the frame or table edge.
-const plates: Record<string,[number,number,number]> = {
-  painting:[.94,-.49,.072],gallery:[.94,-.49,.072],clock:[.54,-.22,.065],
-  mailbox:[.72,-.39,.16],choice:[1,.55,.045]
-};
-const tablePlate:[number,number,number]=[.69,-.046,.406];
-for(const name of ['flashcards','quiz','tray','answerphone','documents','frame']) plates[name]=tablePlate;
-
-function Plate({widget,at:[width,y,z]}:{widget:Widget;at:[number,number,number]}) {
-  const c=widget.content;
-  const hint = widget.shape==='pictures' && !c?.pictures?.length?'No pictures yet':
-    widget.kind==='documents' && !c?.pages?.length?'No papers yet':
-    widget.kind==='tray' && !c?.items?.length?'Tray empty':
-    widget.kind==='flashcards' && !c?.cards?.length?'No cards yet':
-    widget.shape==='question' && !c?.prompt?'No question yet':'';
-  const tex=useTexture(()=>drawnTexture(168,36,widget.id,(ctx,_r,w,h)=>{
-    ctx.fillStyle='#382818';ctx.fillRect(0,0,w,h);ctx.fillStyle='#ffedbe';
-    title(ctx,widget.label,4,1,w-8,hint?22:34,17);
-    if(hint){ctx.font='11px '+FONT;ctx.textAlign='center';ctx.fillText(hint,w/2,33);}
-  }),[widget.label,hint]);
-  return <><Box size={[width,.145,.016]} at={[0,y,z]} color="#947446"/>
-    <Face size={[width-.016,.13]} at={[0,y,z+.01]} map={tex} glow={.25}/></>;
+// A paper heading with an optional count or question underneath.
+export function useCard(widget: Widget, detail: string, dark = false) {
+  return useTexture(
+    () =>
+      drawnTexture(168, 104, widget.id, (ctx, _r, w, h) => {
+        ctx.fillStyle = dark ? '#203e54' : '#fff4da';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = dark ? '#f5cb84' : '#853523';
+        ctx.fillRect(12, 56, w - 24, 2);
+        title(ctx, widget.label, 6, 3, w - 12, 50, 22);
+        ctx.fillStyle = dark ? '#fff4da' : '#282019';
+        title(ctx, detail, 6, 60, w - 12, 40, 20);
+      }),
+    [widget.id, widget.label, detail, dark],
+  );
 }
