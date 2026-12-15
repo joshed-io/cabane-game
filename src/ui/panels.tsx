@@ -21,14 +21,76 @@ function Clock() {
   );
 }
 
-function Timer({ id }: { id: string }) {
+function ValueForm({ widget: w, minutes = false }: PanelProps & { minutes?: boolean }) {
+  const { source } = useGameContext();
+  const c = w.content;
+  const value = minutes ? (c?.minutes ?? 5) : (c?.value ?? 0);
+  const [draft, set] = useState<string>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  async function save(next: number) {
+    if (busy) return;
+    wait(true);
+    fail('');
+    try {
+      const content = minutes ? { minutes: next } : { ...c, label: c?.label ?? w.label, value: next };
+      await source.write('set_content', { id: w.id, content });
+      set(undefined);
+    } catch (e) {
+      fail(explain(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      {!minutes && (
+        <div className="row">
+          <button disabled={busy} onClick={() => save(value - 1)}>
+            −1
+          </button>
+          <button disabled={busy} onClick={() => save(value + 1)}>
+            +1
+          </button>
+        </div>
+      )}
+      <form
+        className="editor"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(Number(draft ?? value));
+        }}
+      >
+        <label className="field">
+          {minutes ? 'Minutes' : 'Value'}
+          <input
+            type="number"
+            required
+            min={minutes ? 1 : -1e9}
+            max={minutes ? 1440 : 1e9}
+            step={minutes ? 1 : 'any'}
+            readOnly={busy}
+            value={draft ?? value}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+        <button disabled={busy}>Set</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+function Timer({ widget }: PanelProps) {
+  const id = widget.id;
+  const minutes = widget.content?.minutes ?? 5;
   const session = useSession(id);
-  const owner = { widget: { id, minutes: 5 } };
+  const owner = { widget: { id, minutes } };
   return (
     <>
       <div className="reading">
-        <span>{session ? (session.since ? 'Time left' : 'Paused') : 'Five minutes'}</span>
-        <strong role="timer">{session ? clock(left(session)) : '5:00'}</strong>
+        <span>{session ? (session.since ? 'Time left' : 'Paused') : 'Duration'}</span>
+        <strong role="timer">{clock(session ? left(session) : minutes * 60000)}</strong>
       </div>
       <div className="row">
         <button className="primary" onClick={() => (session?.since ? timer.pause(id) : timer.start(owner))}>
@@ -36,7 +98,57 @@ function Timer({ id }: { id: string }) {
         </button>
         <button onClick={() => timer.stop(owner)}>Reset</button>
       </div>
+      {session ? <small>Reset to change the length.</small> : <ValueForm widget={widget} minutes />}
     </>
+  );
+}
+
+function Deck({ widget }: PanelProps) {
+  const cards = widget.content?.cards ?? [];
+  const [index, select] = useState(0);
+  const [back, flip] = useState(false);
+  const current = Math.min(index, cards.length - 1);
+  const card = cards[current];
+  const turn = useRef<HTMLButtonElement>(null);
+  function move(delta: number) {
+    if (current + delta < 0 || current + delta >= cards.length) return;
+    select(current + delta);
+    flip(false);
+    turn.current?.focus();
+  }
+  if (!card) return <p>No cards yet.</p>;
+  return (
+    <section
+      className="deck"
+      onKeyDown={(e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          move(e.key === 'ArrowRight' ? 1 : -1);
+        }
+      }}
+    >
+      <div aria-live="polite">
+        <small>
+          {current + 1} of {cards.length} · {back ? 'Back' : 'Front'}
+        </small>
+        <article className="page">
+          <Markdown text={back ? card.back : card.front} />
+        </article>
+      </div>
+      <div className="row">
+        <button className="primary" ref={turn} onClick={() => flip(!back)}>
+          Turn card
+        </button>
+        <button disabled={!current} onClick={() => move(-1)}>
+          Previous
+        </button>
+        <button disabled={current === cards.length - 1} onClick={() => move(1)}>
+          Next
+        </button>
+      </div>
+      <small>Space to turn · ← → to move</small>
+    </section>
   );
 }
 function Link({ url }: { url?: string }) {
@@ -47,7 +159,7 @@ function Link({ url }: { url?: string }) {
   ) : null;
 }
 type PanelProps = { widget: Widget };
-type Rows = 'plain' | 'tasks' | 'mixed' | 'dates';
+type Rows = 'plain' | 'tasks' | 'mixed' | 'dates' | 'tray';
 const Dates = (props: PanelProps) => <ShapePanel {...props} rowsMode="dates" />;
 const Tasks = (props: PanelProps) => <ShapePanel {...props} rowsMode="tasks" />;
 const panels: Record<string, React.ComponentType<PanelProps>> = {
@@ -56,9 +168,10 @@ const panels: Record<string, React.ComponentType<PanelProps>> = {
   upcoming: Dates,
   timeline: Dates,
   checklist: Tasks,
-  tray: Tasks,
+  tray: (props) => <ShapePanel {...props} rowsMode="tray" />,
+  flashcards: (props) => <ShapePanel {...props} deck />,
   board: (props) => <ShapePanel {...props} rowsMode="mixed" />,
-  timer: ({ widget }) => <Timer id={widget.id} />,
+  timer: Timer,
   clock: Clock,
 };
 
@@ -67,7 +180,7 @@ export function Panel(props: PanelProps) {
   return <Body {...props} />;
 }
 
-function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?: Rows }) {
+function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps & { rowsMode?: Rows; deck?: boolean }) {
   const { source } = useGameContext();
   const [draft, set] = useState<string>();
   const [error, fail] = useState('');
@@ -77,7 +190,10 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
   const [date, setDate] = useState('');
   const entries = w.content?.items ?? [];
   const rows = dated ? [...entries].sort((a, b) => entryDate(a).localeCompare(entryDate(b))) : entries;
-  const ticks = (done?: boolean) => rowsMode === 'tasks' || (rowsMode === 'mixed' && done !== undefined);
+  const tray = rowsMode === 'tray';
+  const [paper, show] = useState(0);
+  const current = Math.min(paper, Math.max(0, rows.length - 1));
+  const ticks = (done?: boolean) => tray || rowsMode === 'tasks' || (rowsMode === 'mixed' && done !== undefined);
   const editable = shape === 'words' || shape === 'question';
   const [editing, edit] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -113,6 +229,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
       pages: ['New page', 'Add page'],
       feed: ['New line', 'Add line'],
       list: ['New item', 'Add item'],
+      duration: null,
       number: null,
       pictures: null,
       series: null,
@@ -139,8 +256,24 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
           <Link url={c.link} />
         </>
       )}
+      {tray &&
+        (rows.length ? (
+          <div className="row">
+            <button disabled={!current} onClick={() => show(current - 1)}>
+              Previous
+            </button>
+            <span aria-live="polite">
+              {current + 1} of {rows.length}
+            </span>
+            <button disabled={current + 1 >= rows.length} onClick={() => show(current + 1)}>
+              Next
+            </button>
+          </div>
+        ) : (
+          <p>Tray empty.</p>
+        ))}
       {shape === 'list' &&
-        rows.map((i) => (
+        (tray ? rows.slice(current, current + 1) : rows).map((i) => (
           <section className="item" key={i.id}>
             {dated && <strong>{entryDate(i) || 'Missing date'} </strong>}
             {ticks(i.done) ? (
@@ -174,6 +307,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
           )}
         </div>
       )}
+      {shape === 'number' && <ValueForm widget={w} />}
       {shape === 'series' && c.points && (
         <section>
           <h3>{c.label}</h3>
@@ -208,13 +342,15 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
       ))}
       {shape === 'question' && (
         <>
+          {deck && <Deck widget={w} />}
           <Markdown text={c.prompt ?? ''} />
-          {c.cards?.map((card) => (
-            <details className="card" key={card.id}>
-              <summary>{card.front}</summary>
-              <div>{card.back}</div>
-            </details>
-          ))}
+          {!deck &&
+            c.cards?.map((card) => (
+              <details className="card" key={card.id}>
+                <summary>{card.front}</summary>
+                <div>{card.back}</div>
+              </details>
+            ))}
           {!editing &&
             c.options?.map((o) => (
               <button key={o.id} aria-pressed={c.answer === o.id} aria-disabled={busy} onClick={() => answer(o.id)}>
@@ -225,7 +361,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
           {!editing && c.answer && !c.options?.some((o) => o.id === c.answer) && <Markdown text={c.answer} />}
         </>
       )}
-      {!w.content && shape && shape !== 'words' && !editing && <p>Nothing here yet.</p>}
+      {!w.content && !tray && !deck && shape && shape !== 'words' && !editing && <p>Nothing here yet.</p>}
       {editable && !editing && (
         <button
           className="edit-start"
@@ -235,7 +371,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain' }: PanelProps & { rowsMode?:
             requestAnimationFrame(() => field.current?.focus());
           }}
         >
-          {shape === 'words' ? 'Edit' : c.answer ? 'Edit answer' : 'Answer'}
+          {shape === 'words' ? 'Edit' : c.answer ? 'Edit answer' : deck ? 'Answer deck prompt' : 'Answer'}
         </button>
       )}
       {editor && (!editable || editing) && (

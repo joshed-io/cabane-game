@@ -239,3 +239,6 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .sound-controls { display:grid; grid-template-columns: 1fr auto; gap:var(--md); align-items:center; }
 .sound-controls :is(label,small,span) { grid-column:1 / -1; }
 .sound-controls input[type=range] { width:100%; min-width:0; accent-color:var(--gold); padding:0; cursor:pointer; }
+
+.deck { display: grid; gap: var(--md); }
+.deck article { min-height: 8rem; font-size: var(--heading); overflow-wrap: anywhere; }

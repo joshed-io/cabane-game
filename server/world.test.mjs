@@ -524,6 +524,7 @@ it('checks dates through both doors, including patches and look changes', async 
   expect((await res.json()).error).toMatch(error);
   const dates = {items:[{id:'one', text:'Closing', date:'2028-02-29'}]};
   await call('set_content', {id, content:dates});
+  await call('update_thing',{id,kind:'calendar'},token,/Include place/);
   for (const kind of ['upcoming','calendar','month']) {
     await call('update_thing', {id, kind, ...(kind === 'upcoming' ? {} : {place:{room:'study'}})});
     expect((await call('get_thing',{id})).content).toEqual(dates);
@@ -537,4 +538,25 @@ it('checks dates through both doors, including patches and look changes', async 
   await play('set_content', {id, content:legacy});
   await call('update_items', {id,items:dates.items},token,/legacy/);
   expect((await call('get_thing',{id})).content).toEqual(legacy);
+});
+
+it('keeps sign finishes apart from writing and accepts legacy kinds', async () => {
+  const guide = await call('get_guide');
+  expect(guide.catalogue).toHaveLength(43);
+  const content = { text: 'Read me' };
+  const { id } = await call('create_thing', { kind: 'sign', look: 'banner', content });
+  await play('set_content', { id, content: { text: 'New words' } });
+  expect((await call('get_thing', { id })).look).toBe('banner');
+  for (const kind of ['poster', 'chalkboard', 'sign']) {
+    await play('update_thing', { id, kind });
+    expect((await call('get_thing', { id })).content.text).toBe('New words');
+  }
+  expect((await play('update_thing', { id, look: 'neon' })).look).toBe('neon');
+  await call('create_thing', { kind: 'journal', content: { lines: [] } });
+});
+it('stores timer minutes through both doors and refuses invalid durations', async () => {
+  const { id } = await call('create_thing', { kind: 'timer' });
+  for (const minutes of [0, 1.5, 1441]) await call('set_content', { id, content: { minutes } }, token, /minutes/);
+  await play('set_content', { id, content: { minutes: 12 } });
+  expect((await call('get_thing', { id })).content).toEqual({ minutes: 12 });
 });

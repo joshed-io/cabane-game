@@ -162,12 +162,14 @@ async function run(db, actor, name, args, origin, now) {
   async function create(item) {
     check(things.length < 400, 'Remove a thing first (400 maximum)');
     const { kind, title = '', flag = false, ref = null, place } = item;
+    check(!item.look || kind === 'sign', 'Only a sign takes look');
     check(kind, 'Send kind when creating a new ref');
     unique(ref);
     const content = item.content ? await validated(db, kind, item.content) : null;
     const t = {
       id: randomId(),
       kind,
+      ...(item.look ? { look: item.look } : {}),
       title,
       flag,
       ref,
@@ -270,15 +272,21 @@ async function run(db, actor, name, args, origin, now) {
     case 'update_thing': {
       unique(a.ref, id);
       Object.assign(t, a);
+      check(!a.look || t.kind === 'sign', 'Only a sign takes look');
+      if (t.kind !== 'sign') delete t.look;
       const content = JSON.parse((await read(id)).content);
       const shape = shapeOf(old.kind, content);
-      check(shapeOf(t.kind, content) === shape, 'Choose another of ' +
+      // Preserve swaps between empty legacy timers and furniture.
+      const emptySwap = !content && [null, 'duration'].includes(shape) && [null, 'duration'].includes(kinds[t.kind].shape);
+      check(emptySwap || shapeOf(t.kind, content) === shape, 'Choose another of ' +
         Object.keys(kinds).filter(k => shapeOf(k, content) === shape).join(', '));
       // Only a change of look re-checks stored entries: an old thing with an entry
       // this kind can't date still takes a new title, flag or ref.
       if (content && t.kind !== old.kind && kinds[t.kind].requires) await validated(db, t.kind, content);
+      const remount = kinds[old.kind].requires && kinds[t.kind].requires && (old.kind === 'calendar') !== (t.kind === 'calendar');
+      check(!remount || a.place, 'Include place when switching between desk and wall dates');
       if (a.place) {
-        check(kinds[old.kind].requires && kinds[t.kind].requires && (old.kind === 'calendar') !== (t.kind === 'calendar'),
+        check(remount,
           'Only include place when switching between desk and wall dates');
         t.place = locate(plan.get(a.place.room), occupied(), t.kind, a.place, id);
       } else if (t.kind !== old.kind) locate(plan.get(t.place.room), occupied(), t.kind, t.place, id);
@@ -292,7 +300,7 @@ async function run(db, actor, name, args, origin, now) {
     default:
       check(false, 'Unknown operation');
   }
-  const fields = Object.keys(t).filter((k) => !equal(t[k], old[k]));
+  const fields = Object.keys({ ...old, ...t }).filter((k) => !equal(t[k], old[k]));
   if (fields.length) change(type, { thing: id }, fields, 'UPDATE things SET data=? WHERE world=? AND id=?', json(t), w.id, id);
   return finish(t);
 }

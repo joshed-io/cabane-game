@@ -1,7 +1,7 @@
 import { Dialog } from '../ui/Dialog';
 import { Confirm, Field } from '../ui/controls';
 import { useState } from 'react';
-import { kinds, shapeOf } from '../../shared/kinds.mjs';
+import { signLooks, catalogue, kinds, shapeOf } from '../../shared/kinds.mjs';
 import { explain } from '../account/api';
 import type { Widget } from '../world/schema';
 import { fits } from '../world/build';
@@ -9,7 +9,7 @@ import { take } from './Carry';
 import { useGameContext } from './context';
 import { game, useGame } from './store';
 
-const names = Object.keys(kinds);
+const names = catalogue;
 const shapes = [...new Set(names.map((n) => kinds[n]!.shape))];
 const close = () => game.set({ catalogue: false });
 
@@ -21,7 +21,11 @@ export function Catalogue() {
 
 function Picker() {
   const [query, search] = useState('');
-  const matches = names.filter((name) => (name + ' ' + (kinds[name]!.shape ?? 'decor')).includes(query.trim().toLowerCase()));
+  const matches = names.filter((name) =>
+    (name + (name === 'sign' ? ' poster chalkboard ' + signLooks.join(' ') : '') + ' ' + (kinds[name]!.shape ?? 'decor')).includes(
+      query.trim().toLowerCase(),
+    ),
+  );
   function navigate(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
     const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
@@ -66,7 +70,7 @@ function Picker() {
                   .filter((n) => kinds[n]!.shape === shape)
                   .map((n) => (
                     <button key={n} onClick={() => take(n)}>
-                      {n}
+                      {n === 'sign' ? 'Sign' : n}
                       <small>{kinds[n]!.surfaces.includes('floor') ? 'floor' : 'wall'}</small>
                     </button>
                   ))}
@@ -84,13 +88,18 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const remount = (kind: string) => kinds[w.kind]!.requires && kinds[kind]!.requires && (w.kind === 'calendar') !== (kind === 'calendar');
-  async function save(kind?: string) {
+  async function save(kind?: string, look?: string) {
     if (busy) return;
     wait(true);
     fail('');
     try {
       if (kind)
-        await source.write('update_thing', { id: w.id, kind, ...(remount(kind) ? { place: { room: w.place.room, size: w.place.size } } : {}) });
+        await source.write('update_thing', {
+          id: w.id,
+          kind,
+          ...(look ? { look } : {}),
+          ...(remount(kind) ? { place: { room: w.place.room, size: w.place.size } } : {}),
+        });
       else await source.write('delete_thing', { id: w.id });
       if (game.get().open?.id === w.id) game.set({ open: null });
     } catch (e) {
@@ -120,17 +129,23 @@ export function Arrange({ widget: w, zone }: { widget: Widget; zone: number }) {
           <div className="pieces">
             {names
               .filter((n) => shapeOf(n, w.content) === w.shape)
-              .map((n) => (
-                <button
-                  key={n}
-                  disabled={busy || n === w.kind || (!remount(n) && !fits(layout.frames[zone]!, n, w.place, w.id))}
-                  onClick={() => save(n)}
-                >
-                  {n}
-                  {remount(n) ? (n === 'calendar' ? ' (move to desk)' : ' (move to wall)') : ''}
-                  {n === w.kind ? ' ✓' : ''}
-                </button>
-              ))}
+              .flatMap<{ n: string; look?: string }>((n) =>
+                n === 'sign' ? signLooks.map((look) => ({ n, look })) : [{ n, look: undefined }],
+              )
+              .map(({ n, look }) => {
+                const current = n === w.kind && (!look || look === w.look);
+                return (
+                  <button
+                    key={look ?? n}
+                    disabled={busy || current || (!remount(n) && !fits(layout.frames[zone]!, n, w.place, w.id))}
+                    onClick={() => save(n, look)}
+                  >
+                    {look ? 'Sign · ' + look : n}
+                    {remount(n) ? (n === 'calendar' ? ' (move to desk)' : ' (move to wall)') : ''}
+                    {current ? ' ✓' : ''}
+                  </button>
+                );
+              })}
           </div>
         </>
       )}

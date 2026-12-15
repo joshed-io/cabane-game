@@ -30,6 +30,9 @@ group(null, 'rug', 2, 1.4, floor);
 
 // Append to preserve existing library room ids.
 group('list', 'upcoming', 1.5, 1.3);
+kinds.timer.shape = 'duration';
+export const signLooks = ['plaque', 'banner', 'chalk', 'neon'];
+export const catalogue = Object.keys(kinds).filter(k => !['poster','chalkboard','journal'].includes(k));
 kinds.month.shape = 'list';
 kinds.month.legacyShape = 'series';
 for (const kind of ['timeline', 'upcoming', 'month', 'calendar']) kinds[kind].requires = ['date'];

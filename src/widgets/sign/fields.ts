@@ -1,5 +1,6 @@
 /** How a sign is made. */
-export const SIGN_LOOKS = ['plaque', 'banner', 'chalk', 'neon'] as const;
+import { signLooks as SIGN_LOOKS } from '../../../shared/kinds.mjs';
+export { SIGN_LOOKS };
 export type SignLook = (typeof SIGN_LOOKS)[number];
 
 export type SignBody = {

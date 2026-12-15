@@ -3,6 +3,7 @@ import { isoDay } from '../widgets/dates';
 import { kinds, styles, type Shape } from '../../shared/kinds.mjs';
 import type { Snapshot, Content, RoomRow, Thing, Entry } from './schema';
 const examples: Record<Shape, Content> = {
+  duration: {minutes: 12},
   words: { text: 'Take a moment. What can wait until tomorrow?' },
   list: {
     items: [
@@ -42,6 +43,7 @@ function exhibit(shape: Shape, kind: string, full: boolean): Content {
       ...(kind === 'checklist' || (kind === 'board' && i === 1) ? { done: i === 1 || i === 4 } : {}),
     };
   });
+  if (kind === 'flashcards') return {prompt:'Recall the route', cards:rows.map(r=>({id:r.id, front:r.text, back:r.detail}))};
   if (shape === 'list') return { items: rows };
   const sample = examples[shape];
   if (!full) return sample;
@@ -157,7 +159,7 @@ export function sampleEdit(s: Snapshot, name: string, args: Partial<Thing> & { i
       if (t.id !== args.id) return t;
       if (name === 'move_thing') return { ...t, place: args.place! };
       if (name === 'update_thing') {
-        if (!args.place) return { ...t, kind: args.kind! };
+        if (!args.place) return { ...t, kind: args.kind!, look:args.look };
         const room = spaces(s.rooms).get(t.place.room)!;
         const boxes = wallBoxes(room, s.things);
         for (const surface of kinds[args.kind!]!.surfaces) {

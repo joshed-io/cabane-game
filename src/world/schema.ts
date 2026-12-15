@@ -17,6 +17,7 @@ export type Entry = {
   at?: string;
 };
 export type Content = {
+  minutes?: number;
   text?: string;
   link?: string;
   items?: Entry[];
@@ -34,7 +35,7 @@ export type Content = {
   cards?: { id: string; front: string; back: string }[];
 };
 export type Place = { room: string; surface: string; x: number; y: number; size: number; turn: number };
-export type Thing = { id: string; kind: string; place: Place; title: string; flag: boolean; content: Content | null };
+export type Thing = { look?: string; id: string; kind: string; place: Place; title: string; flag: boolean; content: Content | null };
 export type RoomRow = { sound?: string; volume?: number; id: string; name: string; kind: string; style: string; width: number; depth: number; order: number; note: string };
 export type Snapshot = {
   name: string;
@@ -53,7 +54,7 @@ export const attentionOf = (w: Widget) => (w.flag ? true : null);
 export function imageUrl(id: string, p: { picture?: string; url?: string }) {
   return p.picture ? '/api/worlds/' + id + '/pictures/' + encodeURIComponent(p.picture) : p.url;
 }
-// Project the eight content shapes onto the lettering and materials of each look.
+// Project the content shapes onto the lettering and materials of each look.
 export function asWidget(t: Thing, id: string): Widget {
   const type = t.kind,
     shape = shapeOf(type, t.content);
@@ -66,7 +67,6 @@ export function asWidget(t: Thing, id: string): Widget {
   const max = c.max && c.max > 0 ? c.max : 100;
   const body = {
     text: c.text ?? '',
-    look: type === 'poster' ? 'banner' : ['slate', 'chalkboard'].includes(type) ? 'chalk' : 'plaque',
     items,
     pins: items.map((i, n) => ({ ...i, kind: i.done === undefined ? 'notice' : 'todo', colour: ['yellow', 'green', 'pink', 'blue'][n % 4] })),
     events: dates,
@@ -86,13 +86,14 @@ export function asWidget(t: Thing, id: string): Widget {
     count: (c.lines ?? c.pages ?? []).length,
     files: c.pages ?? [],
     prompt: label,
-    minutes: 5,
+    minutes: c.minutes ?? 5,
     question: c.prompt ?? '',
     options: c.options?.map((o) => o.text) ?? [],
   };
   return {
     ...body,
     ...t,
+    look: type === 'sign' ? t.look ?? 'plaque' : type === 'poster' ? 'banner' : ['slate', 'chalkboard'].includes(type) ? 'chalk' : 'plaque',
     label,
     type,
     shape,

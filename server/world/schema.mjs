@@ -1,4 +1,4 @@
-import { kinds, walls, rooms, styles } from '../../shared/kinds.mjs';
+import { signLooks, catalogue, kinds, walls, rooms, styles } from '../../shared/kinds.mjs';
 export function check(ok, message, status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status });
 }
@@ -16,6 +16,7 @@ const bool = { type: 'boolean' },
   label = str(500, 0);
 const line = obj({ id, at: str(), who: id, text }, ['id', 'at', 'text']);
 export const shapes = {
+  duration: obj({ minutes: int(1, 1440) }, ['minutes']),
   words: obj({ text, link }, ['text']),
   list: obj({ items: arr(obj({ id, text, done: bool, detail: text, link, date: id }, ['id', 'text'])) }, ['items']),
   number: obj({ label, value: num(), max: num(), unit: id }, ['label', 'value']),
@@ -91,7 +92,7 @@ const room = {
 const place = obj({ room: id, surface: one([...walls, 'floor']), x: num(), y: num(), size: num(0.25, 3), turn: int(0, 3) }, [
   'room',
 ]);
-const details = { title: label, flag: bool, ref: id, kind: one(Object.keys(kinds)) };
+const details = { look: one(signLooks), title: label, flag: bool, ref: id, kind: one(Object.keys(kinds)) };
 const content = { type: 'object', description: 'Use get_guide for the shape of this kind.' };
 const create = { ...details, place, content };
 
@@ -134,10 +135,13 @@ export const tools = {
 export const guide = {
   kinds,
   shapes,
+  catalogue, signLooks,
   roomKinds: rooms,
   styles,
 
   rules: [
+    'Use kind sign with top-level look plaque (default), banner, chalk or neon. Old poster, chalkboard and journal kinds still work. Change look with update_thing.',
+    'Timer content is {minutes:12} for twelve minutes. Without content it defaults to five. Only the duration is shared. Tray ticks use update_items. Flashcards use question.cards.',
     'start_upload({type:"sound"}): PUT MP3 to the private url with Content-Type audio/mpeg. After 201 use update_room with id, sound (returned id, hall, room, yard or none) and optional volume 0–1. Pictures and sounds share 100 slots.',
     'Check existing refs before writing. Each ref is unique across this world.',
     'Place centres in metres. Walls are 3 m high. On floor y runs away from door, turn is clockwise quarter turns. Supply both x and y or neither.',
