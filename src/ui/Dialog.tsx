@@ -21,8 +21,9 @@ export function Dialog({ label, title, context, shortcut, onClose, children, typ
     const box = ref.current!;
     box.showModal();
     // The editor waits for Tab: a caret in it would swallow the letter that closes the dialog.
+    // A link is never where a dialog opens: leaving the game is rare, and a ring on it draws the eye. Tab reaches it.
     const action = box.querySelector<HTMLElement>(
-      '.panel-body :is(button,input,textarea,select,a[href],summary):not(:disabled,[aria-disabled=true],.editor *,.edit-start,.arrange-toggle,.arrange-menu *)',
+      '.panel-body :is(button,input,textarea,select,summary):not(:disabled,[aria-disabled=true],.editor *,.edit-start,.arrange-toggle,.arrange-menu *)',
     );
     (action ?? box).focus({ preventScroll: true });
     const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
