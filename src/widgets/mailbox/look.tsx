@@ -19,7 +19,7 @@ export default function Mailbox({ p }: LookProps<MailboxBody>) {
         ctx.font = `bold 20px ${FONT}`;
         ctx.fillText(n ? String(n) : '–', w / 2, 27);
         grain(ctx, r, w, h, 0.03);
-      }),
+      }, 0.56),
     [widget.id, n],
   );
   return (

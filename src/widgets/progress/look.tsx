@@ -53,7 +53,7 @@ export default function Progress({ p, style }: LookProps<ProgressBody>) {
           ctx.fillText(pct, m + fillW + 4, barY + barH / 2 + 0.5);
         }
         grain(ctx, r, w, h, 0.015);
-      }),
+      }, PW / 100),
     [widget.id, widget.content, widget.label, widget.value, widget.goal, widget.unit, bar, PW, PH],
   );
   const W = PW / 100;

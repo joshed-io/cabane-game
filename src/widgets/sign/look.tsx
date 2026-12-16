@@ -81,7 +81,7 @@ export default function Sign({ p, style, glow }: LookProps<SignBody>) {
             small ? 9 : 10,
           );
         if (look !== 'neon') grain(ctx, r, w, h, look === 'chalk' ? 0.02 : 0.03);
-      }),
+      }, W),
     [widget.id, widget.label, slate, widget.text, look, ground, ink, style.accent, PW, PH],
   );
   const frame = look === 'chalk' ? style.wood : shade(ground, -0.08);

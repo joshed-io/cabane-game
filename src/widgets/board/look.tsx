@@ -140,7 +140,7 @@ export default function Board({ p, style, source }: LookProps<BoardBody>) {
           ctx.fill();
           ctx.restore();
         });
-      }),
+      }, lay.W / 100),
     [widget.id, widget.label, widget.pins, widget.flag, lay],
   );
   const W = lay.W / 100;

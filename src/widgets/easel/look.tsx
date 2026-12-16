@@ -18,7 +18,7 @@ export default function Easel({ p, style }: LookProps) {
         title(ctx, p.widget.label, 5, 11, w - 10, 23, 12);
         letter(ctx, p.widget.content?.text ?? '', 'Georgia', 6, 36, 84, h - 40, 14, 7);
         grain(ctx, r, w, h, 0.015);
-      }),
+      }, 0.86),
     [p.widget.id, p.widget.label, p.widget.content?.text],
   );
   return (

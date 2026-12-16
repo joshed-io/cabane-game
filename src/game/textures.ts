@@ -658,11 +658,22 @@ export function textAtlas(entries: Array<{ text: string } & TextOpts>, w: number
   return { tex, cells };
 }
 
-/** A free drawing on a canvas, for a widget's face. */
-export function drawnTexture(w: number, h: number, key: string, paint: Painter): THREE.CanvasTexture {
-  // Bound large lettering textures to 2× in Smooth (4× for the small plaque).
-  const large = w * h > 12500 && /^(sign|note):/.test(key);
-  return canvasTexture(w, h, hash(key), paint, false, large ? 0.5 : 1);
+/** The most canvas pixels one face is painted with in Smooth: 8 MB of picture before its smaller copies. */
+const FACE_PIXELS = 2 ** 21;
+/** Canvas pixels to a metre that a lettered face aims for in Smooth: enough to read crisply from a step away. */
+const FACE_DENSITY = 600;
+
+/**
+ * A free drawing on a canvas, for a widget's face. `metres` is how wide the
+ * face hangs. A wall piece is drawn at about 100 units to the metre, which at
+ * the 4× of Smooth is soft to read from close by, so a face that gives its
+ * width is painted finer in Smooth, up to 8×, until it reaches FACE_DENSITY (6× for most).
+ * A large face takes the finest whole step that keeps it under FACE_PIXELS.
+ */
+export function drawnTexture(w: number, h: number, key: string, paint: Painter, metres?: number): THREE.CanvasTexture {
+  const wanted = metres ? Math.max(4, Math.min(8, Math.ceil((FACE_DENSITY * metres) / w))) : 4;
+  const k = Math.max(2, Math.min(wanted, Math.floor(Math.sqrt(FACE_PIXELS / (w * h)))));
+  return canvasTexture(w, h, hash(key), paint, false, k / 4);
 }
 
 export { FONT, grain };

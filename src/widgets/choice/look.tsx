@@ -39,7 +39,7 @@ export default function Choice({ p, style }: LookProps<ChoiceBody>) {
           ctx.fillStyle = picked && !on ? 'rgba(43,33,24,0.4)' : '#2b2118';
           ctx.fillText(o, 29, y + 0.5, w - 38);
         });
-      }),
+      }, 0.92),
     [widget.id, widget.question, widget.options, picked],
   );
   return (

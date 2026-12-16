@@ -50,7 +50,7 @@ export default function Upcoming({ p, style }: LookProps<CalendarBody>) {
           ctx.font = 'bold 10px ' + FONT;
           ctx.fillText('+' + (dates.length - 5) + ' more', 8, h - 5);
         }
-      }),
+      }, 1.44),
     [widget, day],
   );
   return (

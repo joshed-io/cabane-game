@@ -92,7 +92,7 @@ export default function Month({ p, style }: LookProps<MonthBody>) {
           y += 8;
         }
         grain(ctx, r, w, h, 0.012);
-      }),
+      }, 1.2),
     [widget.id, widget.month, widget.label, widget.days, day],
   );
   return (

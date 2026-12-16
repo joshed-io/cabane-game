@@ -65,7 +65,7 @@ export default function Chart({ p, style }: LookProps<ChartBody>) {
           ctx.fill();
         }
         grain(ctx, r, w, h, 0.015);
-      }),
+      }, PW / 100),
     [widget.id, widget.label, widget.values, widget.goal, widget.unit, widget.draw, PW, PH],
   );
   const W = PW / 100;

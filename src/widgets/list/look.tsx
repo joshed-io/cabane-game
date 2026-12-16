@@ -65,7 +65,7 @@ export default function Sheet({ p, style }: LookProps) {
           );
         }
         grain(ctx, r, w, h, 0.018);
-      }),
+      }, W),
     [widget, W, H],
   );
   return (

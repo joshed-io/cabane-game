@@ -48,7 +48,7 @@ export default function Gauge({ p, style }: LookProps<GaugeBody>) {
         }
         ctx.font = `bold 12px ${FONT}`;
         title(ctx, widget.label, 8, 98, w - 16, 26, 12);
-      }),
+      }, 0.72),
     [widget.id, widget.content, widget.value, widget.max, widget.label],
   );
   return (

@@ -66,7 +66,7 @@ export default function Scoreboard({ p, style, glow }: LookProps<ScoreboardBody>
             ctx.fillText(wrapText(ctx, f.label.toUpperCase(), cw - 10, 1)[0] ?? '', cx, y0 + chh - 8);
           }
         });
-      }),
+      }, PW / 100),
     [widget.id, widget.label, widget.figures, PW, PH],
   );
   const W = PW / 100;

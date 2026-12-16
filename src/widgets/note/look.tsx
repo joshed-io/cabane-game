@@ -30,7 +30,7 @@ export default function Note({ p, style }: LookProps<NoteBody>) {
           for (let y = top + 2; y < h - 12; y += 7) ctx.fillRect(10, y, 20 + Math.floor(r() * (w - 34)), 2);
         }
         grain(ctx, r, w, h, 0.02);
-      }),
+      }, W),
     [p.widget.id, p.widget.label, written, pw, ph],
   );
   return (

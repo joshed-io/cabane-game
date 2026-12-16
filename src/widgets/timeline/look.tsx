@@ -103,7 +103,7 @@ export default function Timeline({ p, style }: LookProps<TimelineBody>) {
           ctx.stroke();
         }
         grain(ctx, r, w, h, 0.015);
-      }),
+      }, PW / 100),
     [widget.id, widget.label, widget.events, PW, PH, day],
   );
   const W = PW / 100;
