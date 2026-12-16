@@ -30,12 +30,13 @@ def check(path, expect_noise=False):
     # Require quiet endpoints even without the mixer's extra overlap.
     seam = abs(channels[-1] - channels[0]).max()
     tonal = share >= 0.70
-    ok = tonal and -31 <= level <= -26 and seam < 0.001
+    levels_ok = -31 <= level <= -26 and seam < 0.001
+    ok = tonal and levels_ok
     print(path.stem, f'{len(samples)/rate:.2f}s', path.stat().st_size, level,
           f'top10={share:.4f} seam={seam:.6f}', 'ok' if ok else 'FAIL')
     if expect_noise:
         # A broken fixture or a refusal for loudness alone cannot pass CI.
-        if ok or not (0 < share and -31 <= level <= -26 and seam < 0.001):
+        if ok or not (0 < share and levels_ok):
             raise RuntimeError('Expected only the concentration check to reject brown noise')
         print('Brown noise rejected as expected')
     return ok
@@ -53,8 +54,10 @@ if sys.argv[1:] == ['--brown-test']:
         check(path, expect_noise=True)
     sys.exit(0)
 
-names = sys.argv[1:] or json.loads(subprocess.check_output([
+files = json.loads(subprocess.check_output([
     'node', '--input-type=module', '-e',
-    "import { sounds } from './shared/sounds.mjs'; console.log(JSON.stringify(Object.keys(sounds)))"
+    "import { sounds, soundFile } from './shared/sounds.mjs';"
+    "console.log(JSON.stringify(Object.fromEntries(Object.keys(sounds).map(id => [id, soundFile(id)]))))"
 ]))
-sys.exit(not all([check(Path('public/sounds') / (name + '.mp3')) for name in names]))
+names = sys.argv[1:] or files
+sys.exit(not all([check(Path('public/sounds') / (files.get(name, name) + '.mp3')) for name in names]))

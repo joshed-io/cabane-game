@@ -1,3 +1,4 @@
+import { soundFile } from '../shared/sounds.mjs';
 import { kinds } from '../shared/kinds.mjs';
 // Play the local build in short, replayable steps. See README for the command vocabulary.
 import assert from 'node:assert/strict';
@@ -11,10 +12,10 @@ await localGame(async (browser, origin) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.setDefaultTimeout(15000);
   const errors = [];
-  const loops = new Set();
+  const loops = new Map();
   page.on('request', r => {
     const path = new URL(r.url()).pathname;
-    if (path.startsWith('/sounds/') && !['/sounds/lift.mp3','/sounds/set-down.mp3'].includes(path)) loops.add(path);
+    if (path.startsWith('/sounds/') && !['/sounds/lift.mp3','/sounds/set-down.mp3'].includes(path)) loops.set(path, (loops.get(path) ?? 0) + 1);
   });
   let refusing = false;
   page.on('pageerror', e => errors.push(e.message));
@@ -310,6 +311,14 @@ await localGame(async (browser, origin) => {
           }
         }, value);
         break;
+      case 'resolved': {
+        const audio = await page.evaluate(() => window.__wc.audio());
+        assert.equal(audio.current, value);
+        assert.equal(audio.tracks.filter(t => t.id === value).length, 1);
+        assert.equal(loops.get('/sounds/' + soundFile(value) + '.mp3'), 1);
+        if (await page.locator('#room-sound').count()) assert.equal(await page.inputValue('#room-sound'), value);
+        break;
+      }
       case 'prefetch':
         console.log([...loops]);
         assert(loops.size > 0 && loops.size <= 3);
@@ -322,7 +331,7 @@ await localGame(async (browser, origin) => {
         assert(account);
         await assert.rejects(account.mcp('update_room', { id: 'study', sound: value }), error => {
           console.log(error.message);
-          return /room .*harp .*none/.test(error.message);
+          return /keys .*harp .*none/.test(error.message);
         });
         break;
       case 'choose-music': {

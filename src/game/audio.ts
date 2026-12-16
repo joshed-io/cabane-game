@@ -1,4 +1,4 @@
-import { sounds } from '../../shared/sounds.mjs';
+import { resolveSound, soundFile, sounds } from '../../shared/sounds.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { call } from '../account/api';
 import { CELL, type Layout } from '../world/layout';
@@ -31,7 +31,7 @@ export function roomAt(world: World, layout: Layout, zone: number) {
 }
 
 export function roomSound(room: Room) {
-  return room.sound ?? (room.kind === 'hall' || room.kind === 'yard' ? room.kind : 'room');
+  return resolveSound(room.sound ?? (room.kind === 'hall' || room.kind === 'yard' ? room.kind : 'room'));
 }
 
 type Effect = 'lift' | 'set-down';
@@ -74,7 +74,7 @@ class Mixer {
   }
   load(id: string) {
     if (this.loads.has(id) || this.voices.has(id)) return;
-    const url = Object.hasOwn(sounds, id) ? '/sounds/' + id + '.mp3'
+    const url = Object.hasOwn(sounds, id) ? '/sounds/' + soundFile(id) + '.mp3'
       : '/api/worlds/' + this.worldId + '/pictures/' + encodeURIComponent(id);
     const abort = new AbortController();
     const data = fetch(url, { signal: abort.signal }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);

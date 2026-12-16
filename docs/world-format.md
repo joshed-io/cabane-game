@@ -38,7 +38,7 @@ The walking client reads the world and cursor, then fills content in batches. Ev
 
 ## Ambience
 
-Each room may set `sound` to a [built-in name](../shared/sounds.mjs) from `get_guide.sounds`, `none` or the id returned by a successful MP3 upload. An omitted sound follows the room kind. Optional `volume` runs from 0 to 1 and defaults to 1. The player's master volume and mute are private to the account. See [the recordings](../public/sounds/README.md).
+Each room may set `sound` to a [built-in name](../shared/sounds.mjs) from `get_guide.sounds`, `none` or the id returned by a successful MP3 upload. An omitted sound follows the room kind. Legacy values `room`, `hall` and `yard` resolve to `keys`, `piano` and `birds` respectively. Optional `volume` runs from 0 to 1 and defaults to 1. The player's master volume and mute are private to the account. See [the recordings](../public/sounds/README.md).
 
 ## Written faces
 

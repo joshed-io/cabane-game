@@ -1,4 +1,4 @@
-import { sounds, soundChoices } from '../../shared/sounds.mjs';
+import { resolveSound, sounds, soundChoices } from '../../shared/sounds.mjs';
 import { spaces, nearest, epsilon } from '../../shared/space.mjs';
 import { randomId } from '../crypto.mjs';
 import { entryDate } from '../../shared/dates.mjs';
@@ -66,7 +66,7 @@ async function run(db, actor, name, args, origin, now) {
   const w = await db.world();
   check(w, 'World not found', 404);
   if (name === 'start_upload') return reserve(db, origin, now, a.type);
-  if (a.sound && a.sound !== 'none' && !Object.hasOwn(sounds, a.sound)) {
+  if (a.sound && a.sound !== 'none' && !Object.hasOwn(sounds, resolveSound(a.sound))) {
     check(await db.first("SELECT id FROM pictures WHERE @scope AND id=? AND mime='audio/mpeg'", a.sound),
       'Use ' + soundChoices);
   }

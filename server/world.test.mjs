@@ -1,3 +1,4 @@
+import { resolveSound, soundFile } from '../shared/sounds.mjs';
 import { beforeEach, afterEach, it, expect } from 'vitest';
 import { createApi } from './api.mjs';
 import { openSqlite } from './sqlite.mjs';
@@ -430,6 +431,20 @@ it('retains the original on failed verification and removes files after cascadin
   expect(readdirSync(folder)).toEqual([]);
 });
 
+it.each([['room', 'keys'], ['hall', 'piano'], ['yard', 'birds']])(
+  'keeps %s as a hidden alias for %s', async (alias, name) => {
+    const { sounds } = await call('get_guide');
+    expect(Object.keys(sounds)).toHaveLength(8);
+    expect(sounds[alias]).toBeUndefined();
+    expect(tools.update_room.description).not.toContain(alias + ' —');
+    const stored = await call('update_room', { id: 'study', sound: alias });
+    expect(resolveSound(stored.sound)).toBe(name);
+    expect(resolveSound(name)).toBe(name);
+    expect(soundFile(name)).toBe(alias);
+    await call('update_room', { id: 'study', sound: 'rain' }, token, new RegExp(name + ' —'));
+  },
+);
+
 it('offers the same named sounds for ordinary rooms, hall and yard', async () => {
   const { sounds } = await call('get_guide');
   expect(Object.keys(sounds)).toContain('harp');
@@ -439,7 +454,7 @@ it('offers the same named sounds for ordinary rooms, hall and yard', async () =>
   }
   for (const id of ['hall', 'yard']) {
     await call('update_room', { id, sound: 'harp' });
-    await call('update_room', { id, sound: 'constructor' }, token, /room .*harp .*none/);
+    await call('update_room', { id, sound: 'constructor' }, token, /keys .*harp .*none/);
     expect((await play('get_world', {})).rooms.find(r => r.id === id).sound).toBe('harp');
   }
 });
