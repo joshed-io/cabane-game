@@ -1,3 +1,4 @@
+import { sounds, soundChoices } from '../../shared/sounds.mjs';
 import { signLooks, catalogue, kinds, walls, rooms, styles } from '../../shared/kinds.mjs';
 export function check(ok, message, status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status });
@@ -103,7 +104,7 @@ export const tools = {
   get_world: tool('Find rooms, thing ids, world-wide refs and the current event cursor.'),
   get_thing: tool('Read a thing with its place and full content.', { id }, ['id']),
   create_room: tool('Add a fixed room. Dimensions in 2 m cells, default 4 by 4.', room, ['name']),
-  update_room: tool('Change room details without displacing its things.', { id, ...room }, ['id']),
+  update_room: tool('Change room details without displacing its things. Sound (including hall and yard): ' + soundChoices, { id, ...room }, ['id']),
   delete_room: tool('Remove an empty ordinary room.', { id }, ['id']),
   create_thing: tool(
     'Add an object. Omit place for automatic placement or pass place with room and optional surface and centre.',
@@ -133,6 +134,7 @@ export const tools = {
   start_upload: tool('Keep url private. PUT once within 15 minutes without credentials. Default picture (1 MB) or type sound (audio/mpeg, 5 MB). Use picture or sound after 201.', { type: one(['picture','sound']) }),
 };
 export const guide = {
+  sounds,
   kinds,
   shapes,
   catalogue, signLooks,
@@ -142,7 +144,7 @@ export const guide = {
   rules: [
     'Use kind sign with top-level look plaque (default), banner, chalk or neon. Old poster, chalkboard and journal kinds still work. Change look with update_thing.',
     'Timer content is {minutes:12} for twelve minutes. Without content it defaults to five. Only the duration is shared. Tray ticks use update_items. Flashcards use question.cards.',
-    'start_upload({type:"sound"}): PUT MP3 to the private url with Content-Type audio/mpeg. After 201 use update_room with id, sound (returned id, hall, room, yard or none) and optional volume 0–1. Pictures and sounds share 100 slots.',
+    'start_upload({type:"sound"}): PUT MP3 to the private url with Content-Type audio/mpeg. After 201 use update_room with id, sound (returned id, a name from sounds or none) and optional volume 0–1. Pictures and sounds share 100 slots.',
     'Check existing refs before writing. Each ref is unique across this world.',
     'Place centres in metres. Walls are 3 m high. On floor y runs away from door, turn is clockwise quarter turns. Supply both x and y or neither.',
     'Hall only: use end for the far wall (follows it as rooms change), never back. Left x and floor y are metres from the entrance. Right x = 2 * hall.depth minus distance from entrance, negative in the passage. Elsewhere use back, never end.',

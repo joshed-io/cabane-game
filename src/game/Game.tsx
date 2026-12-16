@@ -1,3 +1,4 @@
+import { RoomSound } from './RoomSound';
 import { soundState, useSound } from './audio';
 import { Dialog } from '../ui/Dialog';
 import { useGame } from './store';
@@ -354,6 +355,7 @@ export function Game({
                   {prefs.muted ? 'Unmute' : 'Mute'}
                 </button>
                 <small className="muted">Ambience is softer while a panel is open.</small>
+                <RoomSound />
                 {error && <span role="alert">Couldn’t sync sound settings. Change them to retry.</span>}
               </div>
             ) : 'Loading…'}

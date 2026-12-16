@@ -11,6 +11,11 @@ await localGame(async (browser, origin) => {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   page.setDefaultTimeout(15000);
   const errors = [];
+  const loops = new Set();
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith('/sounds/') && !['/sounds/lift.mp3','/sounds/set-down.mp3'].includes(path)) loops.add(path);
+  });
   let refusing = false;
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (refusing && msg.text().includes('409 (Conflict)')) { refusing = false; return; } if (msg.type() === 'error') errors.push(msg.text()); });
@@ -305,6 +310,34 @@ await localGame(async (browser, origin) => {
           }
         }, value);
         break;
+      case 'prefetch':
+        console.log([...loops]);
+        assert(loops.size > 0 && loops.size <= 3);
+        break;
+      case 'music':
+        assert(account);
+        await account.mcp('update_room', { id: value, sound: amount });
+        break;
+      case 'bad-music':
+        assert(account);
+        await assert.rejects(account.mcp('update_room', { id: 'study', sound: value }), error => {
+          console.log(error.message);
+          return /room .*harp .*none/.test(error.message);
+        });
+        break;
+      case 'choose-music': {
+        const before = account && await account.mcp('get_world');
+        await page.locator('#room-sound').selectOption(value);
+        await page.waitForFunction(id => window.__wc.audio()?.current === id, value);
+        if (account) {
+          const { events } = await account.mcp('list_events', { after: before.seq });
+          assert.deepEqual(events.map(e => [e.actor, e.type, e.fields]), [['player', 'room.updated', ['sound']]]);
+          const { rooms } = await account.mcp('get_world');
+          assert.equal(rooms.find(r => r.id === events[0].room).sound, value);
+          console.log(events);
+        }
+        break;
+      }
       case 'mp3': {
         assert(account);
         const { sound, url } = await account.mcp('start_upload', { type: 'sound' });

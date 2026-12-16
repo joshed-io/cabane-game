@@ -1,3 +1,4 @@
+import { sounds } from '../../shared/sounds.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { call } from '../account/api';
 import { CELL, type Layout } from '../world/layout';
@@ -23,6 +24,14 @@ export function overlap(buffer: AudioBuffer) {
     }
   }
   return count / buffer.sampleRate;
+}
+
+export function roomAt(world: World, layout: Layout, zone: number) {
+  return zone === 0 ? world.hall : zone === layout.yard?.zone ? world.outside?.room : layout.plans[zone - 1]?.room;
+}
+
+export function roomSound(room: Room) {
+  return room.sound ?? (room.kind === 'hall' || room.kind === 'yard' ? room.kind : 'room');
 }
 
 type Effect = 'lift' | 'set-down';
@@ -65,7 +74,7 @@ class Mixer {
   }
   load(id: string) {
     if (this.loads.has(id) || this.voices.has(id)) return;
-    const url = ['hall', 'room', 'yard'].includes(id) ? '/sounds/' + id + '.mp3'
+    const url = Object.hasOwn(sounds, id) ? '/sounds/' + id + '.mp3'
       : '/api/worlds/' + this.worldId + '/pictures/' + encodeURIComponent(id);
     const abort = new AbortController();
     const data = fetch(url, { signal: abort.signal }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
@@ -116,9 +125,8 @@ class Mixer {
   update(world: World, layout: Layout, prefs: Preferences) {
     const zone = game.get().zone;
     const yard = world.outside?.room;
-    const room = zone === 0 ? world.hall : zone === layout.yard?.zone ? yard : layout.plans[zone - 1]?.room;
-    const sound = (r: Room) => r.sound ?? (r === world.hall ? 'hall' : r === yard ? 'yard' : 'room');
-    const id = room ? sound(room) : 'none';
+    const room = roomAt(world, layout, zone);
+    const id = room ? roomSound(room) : 'none';
     this.effectGain.gain.value = prefs.muted ? 0 : prefs.volume;
     const master = this.effectGain.gain.value * (paused() ? 0.55 : 1);
     if (master !== this.masterLevel) {
@@ -133,8 +141,8 @@ class Mixer {
       if (yard && layout.yard) doors.push({ room: yard, door: layout.yard.door });
       const distance = ({ door }: typeof doors[number]) =>
         Math.hypot((door.cx + 0.5) * CELL - player.x, (door.cz + 0.5) * CELL - player.z);
-      near.push(...doors.sort((a,b) => distance(a) - distance(b)).slice(0, 2).map(p => sound(p.room)));
-    } else near.push(sound(world.hall));
+      near.push(...doors.sort((a,b) => distance(a) - distance(b)).slice(0, 2).map(p => roomSound(p.room)));
+    } else near.push(roomSound(world.hall));
     for (const [key, load] of this.loads) if (!near.includes(key)) {
       load.abort.abort();
       this.loads.delete(key);
@@ -150,7 +158,7 @@ class Mixer {
     // Warm up nearby defaults after the current track starts. User uploads
     // stay compressed until entry since their decoded sizes are unknown.
     if (this.voices.has(id) || id === 'none') {
-      for (const key of near) if (['hall', 'room', 'yard'].includes(key)) void this.loads.get(key)?.prepare();
+      for (const key of near) if (Object.hasOwn(sounds, key)) void this.loads.get(key)?.prepare();
     }
     for (const [key, v] of this.voices) if (v.retired !== undefined && this.context.currentTime - v.retired > 12) {
       v.source.stop();

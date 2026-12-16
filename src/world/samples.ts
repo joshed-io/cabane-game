@@ -144,7 +144,9 @@ export function sampleWorld(id: string): Snapshot {
     settings: { time: 'day', yard: true, last_place: null },
   };
 }
-export function sampleEdit(s: Snapshot, name: string, args: Partial<Thing> & { items?: Entry[]; lines?: Entry[] }) {
+export function sampleEdit(s: Snapshot, name: string, args: Partial<Thing> & { sound?: string; items?: Entry[]; lines?: Entry[] }) {
+  if (name === 'update_room')
+    return { ...s, rooms: s.rooms.map(r => r.id === args.id ? { ...r, sound: args.sound } : r) };
   if (name === 'create_thing')
     return {
       ...s,

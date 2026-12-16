@@ -237,7 +237,7 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .arrange [role=group] p { margin-block: var(--sm); }
 
 .sound-controls { display:grid; grid-template-columns: 1fr auto; gap:var(--md); align-items:center; }
-.sound-controls :is(label,small,span) { grid-column:1 / -1; }
+.sound-controls :is(label,small,span,select) { grid-column:1 / -1; }
 .sound-controls input[type=range] { width:100%; min-width:0; accent-color:var(--gold); padding:0; cursor:pointer; }
 
 .deck { display: grid; gap: var(--md); }

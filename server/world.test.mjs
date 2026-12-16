@@ -430,6 +430,20 @@ it('retains the original on failed verification and removes files after cascadin
   expect(readdirSync(folder)).toEqual([]);
 });
 
+it('offers the same named sounds for ordinary rooms, hall and yard', async () => {
+  const { sounds } = await call('get_guide');
+  expect(Object.keys(sounds)).toContain('harp');
+  for (const [sound, description] of Object.entries(sounds)) {
+    expect(tools.update_room.description).toContain(sound + ' — ' + description);
+    await call('update_room', { id: 'study', sound });
+  }
+  for (const id of ['hall', 'yard']) {
+    await call('update_room', { id, sound: 'harp' });
+    await call('update_room', { id, sound: 'constructor' }, token, /room .*harp .*none/);
+    expect((await play('get_world', {})).rooms.find(r => r.id === id).sound).toBe('harp');
+  }
+});
+
 it('accepts private MP3s only for sound and shares room changes across both doors', async () => {
   const { sound, url, max_bytes } = await call('start_upload', { type: 'sound' });
   expect(max_bytes).toBe(5000000);
