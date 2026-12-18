@@ -18,7 +18,7 @@ const bool = { type: 'boolean' },
 const line = obj({ id, at: str(), who: id, text }, ['id', 'at', 'text']);
 export const shapes = {
   duration: obj({ minutes: int(1, 1440) }, ['minutes']),
-  words: obj({ text, link }, ['text']),
+  words: obj({ text, link, picture: id, url: link }, ['text']),
   list: obj({ items: arr(obj({ id, text, done: bool, detail: text, link, date: id }, ['id', 'text'])) }, ['items']),
   number: obj({ label, value: num(), max: num(), unit: id }, ['label', 'value']),
   series: obj({ label, points: arr(obj({ t: id, v: num(), label }, ['t', 'v']), 365) }, ['label', 'points']),
@@ -142,13 +142,14 @@ export const guide = {
   styles,
 
   rules: [
+    'Card has a fixed 1.2 × 1.5 m face. Example: {"kind":"card","title":"Pancakes","content":{"text":"**Serves two**","url":"https://example.org/photo.jpg","link":"https://example.org/recipe"}}. Any words kind takes one optional picture (uploaded id) or url, never both. Only card shows it on the wall.',
     'Use kind sign with top-level look plaque (default), banner, chalk or neon. Old poster, chalkboard and journal kinds still work. Change look with update_thing.',
     'Timer content is {minutes:12} for twelve minutes. Without content it defaults to five. Only the duration is shared. Tray ticks use update_items. Flashcards use question.cards.',
     'start_upload({type:"sound"}): PUT MP3 to the private url with Content-Type audio/mpeg. After 201 use update_room with id, sound (returned id, a name from sounds or none) and optional volume 0–1. Pictures and sounds share 100 slots.',
     'Check existing refs before writing. Each ref is unique across this world.',
     'Place centres in metres. Walls are 3 m high. On floor y runs away from door, turn is clockwise quarter turns. Supply both x and y or neither.',
     'Hall only: use end for the far wall (follows it as rooms change), never back. Left x and floor y are metres from the entrance. Right x = 2 * hall.depth minus distance from entrance, negative in the passage. Elsewhere use back, never end.',
-    'Words preserve line breaks, # headings, bold, italics and lists. A wall face grows from 1.4 × 1 up to 3.2 × 2.1 m (notes up to 1.8 × 2.1), times size. Leave space around the centre. When space runs out, E reads the whole text.',
+    'Words preserve line breaks, # headings, bold, italics and lists. A sign face grows from 1.4 × 1 up to 3.2 × 2.1 m (notes up to 1.8 × 2.1), times size. Leave space around the centre. When space runs out, E reads the whole text.',
     'Leave the full 2 m doorway and first metre of floor clear. Whole footprints checked. Move conflicting things before changing rooms. Old hall/back pieces keep posts until moved.',
     'Use HTTPS for links and public images. Each pictures entry needs either picture (uploaded id) or url. Content limit 48 KiB.',
     'Kinds with requires date take list items with date YYYY-MM-DD. Timeline also accepts YYYY or YYYY-MM. Missing or invalid dates refuse the write. Old date prefixes in detail or text still work. Month also accepts old series. Switch calendar to or from a dated wall look with update_thing including place.',

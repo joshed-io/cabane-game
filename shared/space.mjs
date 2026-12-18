@@ -133,7 +133,7 @@ export function wallBoxes(room, things) {
   const boxes = new Map();
   for (const t of local.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
     const clip = sheet(t.kind);
-    if (!clip && kinds[t.kind].shape !== 'words') continue;
+    if (t.kind === 'card' || (!clip && kinds[t.kind].shape !== 'words')) continue;
     const steps = clip ? clips : t.kind === 'note' ? paper : boards;
     const p = t.place;
     for (let i = clip ? clipTier(t.itemCount ?? t.content?.items?.length) : faceTier(t.content?.text); i > 0; i--) {

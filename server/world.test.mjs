@@ -263,6 +263,8 @@ it('scopes single-use uploads, image reads and content references to a world', a
   const { url, picture } = await call('start_upload');
   const other = await session('/api/worlds', { name: 'Other' });
   const b = await session('/api/worlds/' + other.id + '/tokens', { name: 'other' });
+  const card = { kind: 'card', content: { text: 'Mix', picture } };
+  await call('create_thing', card, token, /uploaded picture/);
   const bytes = png;
   const put = (t, body) => request(url, body, { ...auth(t), 'content-type': 'image/png' }, 'PUT');
   expect((await put(b.token, bytes)).status).toBe(404);
@@ -278,6 +280,13 @@ it('scopes single-use uploads, image reads and content references to a world', a
   const args = { kind: 'frame', content: { pictures: [{ picture }] } };
   const { id } = await call('create_thing', args);
   await call('create_thing', args, b.token, /uploaded picture/);
+  await call('create_thing', card, b.token, /uploaded picture/);
+  const saved = await play('create_thing', card);
+  const image = 'https://example.org/photo.jpg';
+  await call('set_content', { id: saved.id, content: { ...card.content, url: image } }, token, /exactly one/);
+  await call('set_content', { id: saved.id, content: { text: '', url: 'http://example.org' } }, token, /HTTPS/);
+  await call('upsert_things', { things: [{ ref: 'dish', kind: 'card', content: { text: '', url: image } }] });
+  await call('create_thing', { ...card, kind: 'sign' });
   await call('get_thing', { id }, b.token, /thing id/);
 });
 it('rolls back a stale write with its event', async () => {
@@ -525,6 +534,17 @@ it('keeps a legacy doorway piece readable and movable without silently repairing
   expect((await call('get_thing',{ id })).place.x).toBe(1);
 });
 
+it('keeps long cards at their catalogue footprint and preserves an upload on a player edit', async () => {
+  const { url, picture } = await call('start_upload');
+  expect((await upload(url)).status).toBe(201);
+  const place = { room: 'study', surface: 'back', x: 4, y: 1.5 };
+  const { id } = await call('create_thing', { kind: 'card', place, content: { text: '', picture } });
+  const content = { text: 'A new paragraph. '.repeat(1000), picture, link: 'https://example.org/' };
+  await play('set_content', { id, content });
+  expect((await call('get_thing', { id })).content).toEqual(content);
+  await call('create_thing', { kind: 'card', place: { ...place, x: 5.3 } });
+});
+
 it('reserves the grown board without moving it or exposing content in metadata', async () => {
   const place = { room: 'study', surface: 'back', x: 4, y: 1.5 };
   const { id } = await call('create_thing', { kind: 'sign', place, content: { text: 'Play' } });
@@ -571,7 +591,7 @@ it('checks dates through both doors, including patches and look changes', async 
 
 it('keeps sign finishes apart from writing and accepts legacy kinds', async () => {
   const guide = await call('get_guide');
-  expect(guide.catalogue).toHaveLength(43);
+  expect(guide.catalogue).toHaveLength(44);
   const content = { text: 'Read me' };
   const { id } = await call('create_thing', { kind: 'sign', look: 'banner', content });
   await play('set_content', { id, content: { text: 'New words' } });

@@ -28,6 +28,8 @@ export type Content = {
   max?: number;
   unit?: string;
   points?: { t: string; v: number; label?: string }[];
+  picture?: string;
+  url?: string;
   pictures?: { url?: string; picture?: string; caption?: string }[];
   prompt?: string;
   answer?: string;
@@ -80,7 +82,7 @@ export function asWidget(t: Thing, id: string): Widget {
     figures: points.map((p) => ({ value: String(p.v), label: p.label || p.t })),
     month: points.at(-1)?.t.slice(0, 7),
     days: c.items ? dates : points.map((p) => ({ date: p.t, text: p.label ?? String(p.v) })),
-    image: images[0]?.image,
+    image: shape === 'words' ? imageUrl(id, c) : images[0]?.image,
     cover: images[0]?.image,
     leaves: images,
     count: (c.lines ?? c.pages ?? []).length,

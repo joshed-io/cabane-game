@@ -220,6 +220,7 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .series dd { margin: 0; color: var(--gold); font-weight: 650; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap: var(--lg); }
 .gallery figure { margin: 0; }
+.words-photo { width: 100%; max-height: 46dvh; object-fit: contain; border-radius: 6px; }
 .gallery img { display: block; width: 100%; aspect-ratio: 4/3; max-height: 60dvh; object-fit: contain; background: #15100c; border-radius: 6px; }
 .gallery figcaption { margin-top: var(--xs); color: var(--dim); }
 .page, .card { padding: var(--lg); border-radius: 6px; background: var(--wood-2); }

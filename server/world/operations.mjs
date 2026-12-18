@@ -30,9 +30,9 @@ async function validated(db, kind, value) {
     }
   }
   check(new TextEncoder().encode(json(data)).length <= 49152, 'Shorten content to 48 KiB');
-  if (shape === 'pictures') {
+  if (shape === 'pictures' || (shape === 'words' && (data.picture || data.url))) {
     const ids = [];
-    for (const item of data.pictures) {
+    for (const item of data.pictures ?? [data]) {
       check(!!item.picture !== !!item.url, 'Give each picture exactly one of picture or url');
       if (item.picture) ids.push(item.picture);
     }

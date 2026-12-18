@@ -229,6 +229,8 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
   const current = Math.min(paper, Math.max(0, rows.length - 1));
   const ticks = (done?: boolean) => tray || rowsMode === 'tasks' || (rowsMode === 'mixed' && done !== undefined);
   const editable = shape === 'words' || shape === 'question';
+  const [linkDraft, setLink] = useState<string>();
+  const changed = draft !== undefined || linkDraft !== undefined;
   const [editing, edit] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -245,6 +247,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
       await source.write(name, { id, ...args });
       if (!keepDraft) {
         set(undefined);
+        setLink(undefined);
         setDate('');
         if (editing) read();
       }
@@ -270,7 +273,14 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
     }[shape];
   const text = draft ?? (shape === 'words' ? c.text : shape === 'question' ? c.answer : '') ?? '';
   function submit() {
-    if (shape === 'words') return write('set_content', { content: { ...c, text } });
+    if (shape === 'words') {
+      const content = { ...c, text };
+      if (linkDraft !== undefined) {
+        if (linkDraft.trim()) content.link = linkDraft.trim();
+        else delete content.link;
+      }
+      return write('set_content', { content });
+    }
     if (shape === 'question') return answer(text);
     const entry = { id: crypto.randomUUID(), text, ...(dated ? { date } : {}) };
     const at = new Date().toISOString();
@@ -286,7 +296,11 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
       )}
       {shape === 'words' && !editing && (
         <>
-          {c.text ? <Markdown text={c.text} /> : <p>Blank {w.kind}</p>}
+          {(c.picture || c.url) && (
+            <img className="words-photo" key={imageUrl(source.id, c)} referrerPolicy="no-referrer"
+              src={imageUrl(source.id, c)} alt={w.title} onError={e => e.currentTarget.hidden = true} />
+          )}
+          {c.text ? <Markdown text={c.text} /> : !c.picture && !c.url && !c.link && <p>Blank {w.kind}</p>}
           <Link url={c.link} />
         </>
       )}
@@ -421,7 +435,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
           }
           onSubmit={(e) => {
             e.preventDefault();
-            if (draft !== undefined && (text.trim() || shape === 'words')) void submit();
+            if (changed && (text.trim() || shape === 'words')) void submit();
           }}
         >
           {dated && (
@@ -447,8 +461,15 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
               }}
             />
           </label>
+          {shape === 'words' && (
+            <label className="field">
+              Link (optional)
+              <input type="url" placeholder="https://" maxLength={2048} readOnly={busy}
+                value={linkDraft ?? c.link ?? ''} onChange={e => setLink(e.target.value)} />
+            </label>
+          )}
           <div className="row">
-            <button className="primary" disabled={busy || draft === undefined || (!text.trim() && shape !== 'words')}>
+            <button className="primary" disabled={busy || !changed || (!text.trim() && shape !== 'words')}>
               {editor[1]}
             </button>
             {editable && (
@@ -458,6 +479,7 @@ function ShapePanel({ widget: w, rowsMode = 'plain', deck = false }: PanelProps 
                 disabled={busy}
                 onClick={() => {
                   set(undefined);
+                  setLink(undefined);
                   read();
                 }}
               >

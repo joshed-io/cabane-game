@@ -111,7 +111,7 @@ export function letter(
 
 // Titles are literal, even when the writing underneath is Markdown.
 // Measure in face units so the same words fit in Retro and Smooth.
-export function title(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, height: number, max = 14, min = 6) {
+export function title(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, height: number, max = 14, min = 6, wrapAll = false) {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -125,6 +125,19 @@ export function title(ctx: CanvasRenderingContext2D, text: string, x: number, y:
     lines = [];
     let line = '';
     for (const word of words) {
+      // Cards request the entire title. Break even a single long token.
+      if (wrapAll && !fits(word)) {
+        if (line) lines.push(line);
+        line = '';
+        for (const char of word) {
+          if (!fits(line + char)) {
+            lines.push(line);
+            line = '';
+          }
+          line += char;
+        }
+        continue;
+      }
       const next = line ? line + ' ' + word : word;
       if (line && !fits(next)) {
         lines.push(line);
