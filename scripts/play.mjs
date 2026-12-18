@@ -27,6 +27,14 @@ await localGame(async (browser, origin) => {
   await ready();
   let piece, dateId, savedItems, clipId, notice, dir, count = 0, uploaded;
   const starts = new Map();
+  const fixtures = new Map();
+  const waitPhoto = id => page.waitForFunction(id => {
+    let found = false;
+    window.__wc.scene().traverse(node => {
+      if (node.userData.widgetId === id && node.getObjectByName('card-photo')) found = true;
+    });
+    return found;
+  }, id);
   async function observe(action) {
     // Let input and the next camera update reach the canvas before sampling.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -53,6 +61,50 @@ await localGame(async (browser, origin) => {
           : 1.9;
         // Entering a cold room mounts the target before its precise aim point exists.
         await page.waitForFunction(([id, d]) => window.__wc.face(id, d) && window.__wc.state().target === id, [id, distance]);
+        if (value === 'card' && amount !== 'empty') await waitPhoto(id);
+        break;
+      }
+      case 'cards': {
+        assert(account);
+        const { url, picture } = await account.mcp('start_upload');
+        const result = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' },
+          body: readFileSync('public/demo/images/berries.jpg') });
+        assert.equal(result.status, 201);
+        const address = 'https://photos.example.invalid/walnuts.jpg';
+        await page.route(address, route => route.fulfill({ path: 'public/demo/images/walnuts.jpg',
+          headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'image/jpeg' }));
+        const place = x => ({ room: 'study', surface: 'back', x, y: 1.5 });
+        const text = '**20 minutes**\n\n## Ingredients\n- Flour\n- Milk';
+        await account.mcp('upsert_things', { things: [
+          { ref: 'upload', kind: 'card', title: 'Berry pancakes', place: place(5), content: { picture, text, link: 'https://example.org/' } },
+          { ref: 'url', kind: 'card', title: 'Walnut pancakes', place: place(6.5), content: { url: address, text } },
+          { ref: 'sign', kind: 'sign', title: 'Kitchen', place: place(2.4), content: { picture, text: 'Breakfast at eight' } },
+          { ref: 'art', kind: 'painting', title: 'Breakfast', place: { ...place(4), surface: 'left' }, content: { pictures: [{ picture }] } },
+        ] });
+        for (const t of (await account.mcp('get_world')).things) if (t.ref) fixtures.set(t.ref, t.id);
+        await page.waitForFunction(id => window.__wc.widgets().includes(id), fixtures.get('upload'));
+        break;
+      }
+      case 'see': {
+        const id = fixtures.get(value);
+        assert(id);
+        await page.waitForFunction(id => window.__wc.face(id, 1.8) && window.__wc.state().target === id, id);
+        if (value === 'url' || value === 'upload') await waitPhoto(id);
+        break;
+      }
+      case 'editcard': {
+        const id = await page.evaluate(() => window.__wc.state().open);
+        assert([fixtures.get('upload'), fixtures.get('url')].includes(id));
+        const { content } = await account.mcp('get_thing', { id });
+        await page.waitForFunction(() => document.querySelector('.words-photo')?.naturalWidth > 0);
+        assert.equal(await page.evaluate(() => document.activeElement.tagName), 'DIALOG');
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        const text = 'Serve **warm**', link = 'https://example.org/recipe';
+        await page.locator('.editor textarea').fill(text);
+        await page.locator('.editor input[type=url]').fill(link);
+        await page.getByRole('button', { name: 'Save text' }).click();
+        await page.getByText('warm', { exact: true }).waitFor();
+        assert.deepEqual((await account.mcp('get_thing', { id })).content, { ...content, text, link });
         break;
       }
       case 'dates': {

@@ -97,6 +97,17 @@ The first checks movement, turning and pointer release and return around the map
 - `shot` saves a PNG under ignored `shots/`. `reload` refreshes the page. `events` reads recent edits in saved mode. In saved mode, `leave` presses Escape and waits for the menu, and `resume` re-enters the world in Retro. Use `arrange` to expand the actions in a widget dialog. Each step reports the pose (x, z, yaw, pitch), target, crosshair, carry status and placement reason, pointer lock and panel state. Check these alongside the picture. Retro with fixed resolution is for functional checks. Judge Smooth on real hardware.
 In saved mode, `painting` uploads a yellow sun on blue over MCP, hangs it in the study and faces it after the live update.
 
+## Photo cards
+
+[Card](docs/world-format.md#photo-cards) hangs a title over a picture. Open with E for the photo, Markdown and link. In local saved play, `cards` hangs two cards, a sign and a painting via MCP. One JPEG goes through the upload endpoint. Playwright serves the other at a simulated public HTTPS address. `see:upload`, `see:url`, `see:sign` and `see:art` face these fixtures. `editcard` checks focus and saves text and link on the open card, then verifies all three fields through MCP.
+
+```sh
+pnpm play library q exhibit:card:empty shot exhibit:card:typical shot e shot Escape exhibit:card:full shot
+pnpm play saved q cards door:study walk:w:2 shot approach:w shot e shot editcard shot Escape see:url shot e editcard Escape see:sign shot e shot Escape see:art shot e Escape
+```
+
+Library photos (CC0) from Wikimedia Commons — [Pancakes with Berries by Herson Rodriguez](https://commons.wikimedia.org/wiki/File:Pancakes_with_Berries_%28Unsplash%29.jpg) and [Honey on pancakes with walnuts by Mae Mu](https://commons.wikimedia.org/wiki/File:Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg).
+
 ## Sound
 
 Click or press a key inside the walk to start ambience. Open Sound with V. Music changes the current room, hall or yard for everyone in a saved world, or just this visit in a sample. The defaults are keys in rooms, piano in the hall and birds in the yard. Choose a [built-in loop](public/sounds/README.md) or none for silence. Volume and mute are personal. They follow a signed-in account across worlds. Sample walks keep them for that visit. Lifting a piece (including taking one from the catalogue) and successfully setting it down play different short sounds. Both load on entry and follow volume and mute. Panels soften only the ambience, and a hidden tab suspends it. Each door crossfades over 1.5 seconds. The mixer retains recently heard loops for twelve seconds and prefetches up to two adjacent tracks. See [the CC0 recordings](public/sounds/README.md) and [MP3 upload contract](docs/mcp.md).

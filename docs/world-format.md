@@ -18,7 +18,7 @@ For the exact length and openings, use `spaces(get_world.rooms)` in [shared/spac
 
 | Shape | What appears in the world | Player action |
 | --- | --- | --- |
-| words | Text, optional link | Edit text |
+| words | Text, optional link and one optional picture or url | Edit text and link |
 | list | Items with optional ticks, dates, details and links | Add an item or tick a task |
 | pages | Titled or dated entries | Append a page |
 | feed | Latest 100 lines | Add a line |
@@ -40,9 +40,15 @@ The walking client reads the world and cursor, then fills content in batches. Ev
 
 Each room may set `sound` to a [built-in name](../shared/sounds.mjs) from `get_guide.sounds`, `none` or the id returned by a successful MP3 upload. An omitted sound follows the room kind. Legacy values `room`, `hall` and `yard` resolve to `keys`, `piano` and `birds` respectively. Optional `volume` runs from 0 to 1 and defaults to 1. The player's master volume and mute are private to the account. See [the recordings](../public/sounds/README.md).
 
+## Photo cards
+
+Use `{"kind":"card","title":"Berry pancakes","content":{"text":"**20 minutes**","url":"https://example.org/berries.jpg","link":"https://example.org/recipe"}}` with `create_thing`. For `upsert_things`, add a stable `ref` to each object in `things`. Replace `url` with `picture` for a completed image upload in this world. Public HTTPS images need CORS for the wall. Use at most one image and keep its field in whole content replacements.
+
+Card reserves 1.2 × 1.5 m times size. A short title leaves a square centre crop below it. An untitled photo fills the face. With no available photo the face shows text. E shows the uncropped image, Markdown and optional HTTPS link for any words kind. Only Card puts the photo on the wall. Players can edit text and link. Set images through MCP.
+
 ## Written faces
 
-A wall piece with the words shape always owns its catalogue footprint. Once all these minimums are reserved, the game tries progressively smaller boards around each fixed centre, in stable thing id order. Existing expanded faces count as obstacles for placement. A change to the writing or room can change how much extra space is available. The saved centre and size never change on their own. Both services use `wallBoxes` from shared/space.mjs with the current text. The client also uses these dimensions for the carry preview and yard stands.
+A wall piece with the words shape always owns its catalogue footprint. Cards always keep this size. For other wall writing, once all these minimums are reserved, the game tries progressively smaller boards around each fixed centre, in stable thing id order. Existing expanded faces count as obstacles for placement. A change to the writing or room can change how much extra space is available. The saved centre and size never change on their own. Both services use `wallBoxes` from shared/space.mjs with the current text. The client also uses these dimensions for the carry preview and yard stands.
 
 Before the player's scale, signs, posters, chalkboards and slates use 1.4 × 1, 2 × 1.2, 2.6 × 1.6 or 3.2 × 2.1 m. Notes use 1.4 × 1, 1.4 × 1.35, 1.55 × 1.7 or 1.8 × 2.1 m. The paper can be narrower than this reservation. An easel grows its canvas upward on its stand and keeps its floor footprint. Font metrics affect wrapping only. The wall is a preview and the dialog has the complete text.
 

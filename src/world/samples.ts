@@ -43,6 +43,28 @@ function exhibit(shape: Shape, kind: string, full: boolean): Content {
       ...(kind === 'checklist' || (kind === 'board' && i === 1) ? { done: i === 1 || i === 4 } : {}),
     };
   });
+  if (kind === 'card') {
+    const recipe = `**20 minutes · serves two**
+
+## Ingredients
+- 120 g flour
+- 1 tsp baking powder
+- 1 egg
+- 150 ml milk
+- 1 tbsp melted butter
+- Fresh berries and maple syrup
+
+## Method
+1. Mix the flour and baking powder.
+2. Whisk the egg with the milk and butter.
+3. Stir together and ladle into a warm pan.
+4. Flip when bubbles appear. Serve with berries and syrup.`;
+    return {
+      text: full ? recipe.replaceAll('berries', 'walnuts').replaceAll('maple syrup', 'honey') + '\n\n' + rows.map(r => '## Variation ' + r.id + '\nTry a pinch of cinnamon and finish with sliced autumn fruit.').join('\n\n') : recipe,
+      url: '/demo/images/' + (full ? 'walnuts' : 'berries') + '.jpg',
+      link: 'https://commons.wikimedia.org/wiki/Category:Pancakes',
+    };
+  }
   if (kind === 'flashcards') return {prompt:'Recall the route', cards:rows.map(r=>({id:r.id, front:r.text, back:r.detail}))};
   if (shape === 'list') return { items: rows };
   const sample = examples[shape];
@@ -123,6 +145,7 @@ export function sampleWorld(id: string): Snapshot {
       if (!interactive.includes(t.kind)) continue;
       const shape = kinds[t.kind]!.shape;
       if (shape) t.content = exhibit(shape, t.kind, false);
+      if (t.kind === 'card') t.title = 'Berry pancakes';
       if (t.kind === 'slate') t.title = 'What is on your mind today as you look back at the week and plan the one ahead?';
       t.place.x = 4;
       if (t.place.surface === 'floor') t.place.y = 4;
@@ -131,7 +154,7 @@ export function sampleWorld(id: string): Snapshot {
           ...t,
           id: t.kind + (full ? '-full' : '-empty'),
           place: { ...t.place, x: full ? 6.6 : 1.4 },
-          title: full ? 'A few things to see on the way back home' : 'Empty ' + t.kind,
+          title: full ? t.kind === 'card' ? 'Sunday morning pancakes with toasted walnuts and honey' : 'A few things to see on the way back home' : 'Empty ' + t.kind,
           content: full && shape ? exhibit(shape, t.kind, true) : null,
         });
     }
